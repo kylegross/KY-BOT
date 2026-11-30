@@ -33,6 +33,14 @@ def option(value, label, selected=False):
     return f'<option value="{value}"{" selected" if selected else ""}>{escape(label)}</option>'
 
 
+def server_icon(guild):
+    if guild.icon:
+        url = guild.icon.with_size(64).with_format("webp").url
+        return f'<img class="server-icon" src="{escape(url)}" alt="" width="28" height="28">'
+    initials = "".join(word[0] for word in re.findall(r"[^\W_]+", guild.name)[:2]).upper() or "?"
+    return f'<span class="server-icon server-initials" aria-hidden="true">{escape(initials)}</span>'
+
+
 def form(action, title, fields, button, *, upload=False):
     enctype = ' enctype="multipart/form-data"' if upload else ""
     return (
@@ -90,17 +98,30 @@ class DashboardCommandCenter:
             ):
                 eligible.append(guild)
         eligible.sort(key=lambda guild: guild.name.casefold())
-        options = option("", "Command guide only", selected is None)
-        options += "".join(option(guild.id, guild.name, guild.id == selected) for guild in eligible)
-        notice = (
-            "" if eligible else "<p>No servers with KY BOT and Administrator access were found.</p>"
+        label = '<p id="dashboard-server">Select a server</p>'
+        if not eligible:
+            return (
+                f'<div class="server-picker">{label}'
+                "<p>No servers with KY BOT and Administrator access were found.</p></div>"
+            )
+        guild = next((guild for guild in eligible if guild.id == selected), None)
+        current = (
+            server_icon(guild) + f"<span>{escape(guild.name)}</span>"
+            if guild is not None
+            else "<span>Command guide only</span>"
+        )
+        guide_current = ' aria-current="true"' if guild is None else ""
+        options = "".join(
+            f'<li><a href="{MANAGE}?server={item.id}"'
+            f"{' aria-current=true' if item.id == selected else ''}>"
+            f"{server_icon(item)}<span>{escape(item.name)}</span></a></li>"
+            for item in eligible
         )
         return (
-            f'<div class="server-picker"><form method="get" action="{MANAGE}">'
-            '<label for="dashboard-server">Select a server</label>'
-            f'<select id="dashboard-server" name="server">{options}</select>'
-            '<button class="button" type="submit">Open</button></form>'
-            f"{notice}</div>"
+            f'<div class="server-picker">{label}<details class="server-select">'
+            f'<summary>{current}</summary><ul aria-labelledby="dashboard-server">'
+            f'<li><a href="{ROOT}"{guide_current}><span>Command guide only</span></a></li>'
+            f"{options}</ul></details></div>"
         )
 
     def signed_in_user(self, request):

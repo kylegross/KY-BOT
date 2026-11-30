@@ -76,9 +76,13 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             name="Test <Server>",
             unavailable=False,
             owner_id=999,
+            icon=Mock(),
             text_channels=[],
             get_member=Mock(return_value=member),
             fetch_member=AsyncMock(return_value=member),
+        )
+        guild.icon.with_size.return_value.with_format.return_value.url = (
+            "https://cdn.discordapp.com/icons/456/example.webp?size=64"
         )
         stored = GuildSettings(guild.id)
         repository = SimpleNamespace(
@@ -106,8 +110,16 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             ),
         )
         unavailable = SimpleNamespace(id=999, name="Unavailable server", unavailable=True)
+        iconless = SimpleNamespace(
+            id=321,
+            name="Other Server",
+            unavailable=False,
+            owner_id=123,
+            icon=None,
+            get_member=Mock(return_value=None),
+        )
         bot = SimpleNamespace(
-            guilds=[guild, member_only, unavailable],
+            guilds=[guild, member_only, unavailable, iconless],
             is_ready=lambda: True,
             get_guild=lambda guild_id: guild if guild_id == guild.id else None,
             server_settings=service,
@@ -127,6 +139,11 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             guide = await response.text()
             self.assertIn("Select a server", guide)
             self.assertIn("Test &lt;Server&gt;", guide)
+            self.assertIn('src="https://cdn.discordapp.com/icons/456/example.webp?size=64"', guide)
+            self.assertIn('aria-hidden="true">OS</span><span>Other Server</span>', guide)
+            self.assertIn(
+                "https://cdn.discordapp.com/icons/", response.headers["Content-Security-Policy"]
+            )
             self.assertNotIn(member_only.name, guide)
             self.assertNotIn(unavailable.name, guide)
             self.assertNotIn("Publish to Discord", guide)
@@ -137,7 +154,9 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.headers["Location"], ROOT + "manage/456/overview")
             path = ROOT + "manage/456/welcome"
             response = await client.get(path, cookies=cookies)
-            self.assertIn("Save message", await response.text())
+            selected = await response.text()
+            self.assertIn('summary><img class="server-icon"', selected)
+            self.assertIn("Save message", selected)
             self.assertEqual(
                 (await client.get(ROOT + "manage/555/welcome", cookies=cookies)).status, 404
             )
@@ -245,7 +264,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("<code>/community settings</code>", page)
             self.assertEqual(page.count('<details class="guide-card"'), 10)
             self.assertNotIn('<details class="guide-card" open', page)
-            self.assertIn('<summary>Getting Started</summary>', page)
+            self.assertIn("<summary>Getting Started</summary>", page)
             self.assertIn('<details class="guide-card" id="automation">', page)
             response = await client.get(ROOT + "command-guide.js")
             self.assertEqual(response.status, 200)
