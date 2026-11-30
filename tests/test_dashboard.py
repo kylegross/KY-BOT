@@ -243,6 +243,12 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             response = await client.get(ROOT, cookies=cookies)
             page = await response.text()
             self.assertIn("<code>/community settings</code>", page)
+            self.assertEqual(page.count('<details class="guide-card"'), 10)
+            self.assertNotIn('<details class="guide-card" open', page)
+            self.assertIn('<summary>Getting Started</summary>', page)
+            self.assertIn('<details class="guide-card" id="automation">', page)
+            response = await client.get(ROOT + "command-guide.js")
+            self.assertEqual(response.status, 200)
             for text in ("Member Commands", "Admin Commands", "General Settings", "Ask for Advice"):
                 self.assertIn(text, page)
             for topic in ("member-commands", "admin-commands"):
