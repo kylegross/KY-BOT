@@ -26,7 +26,7 @@ where = ["src"]
 "ky_bot.checklists" = ["assets/*.png"]
 "ky_bot.storage" = ["schema.sql"]
 "ky_bot.askdm" = ["assets/*.png"]
-"ky_bot.dashboard" = ["static/*.html", "static/*.css", "static/*.js"]
+"ky_bot.dashboard" = ["static/*.html", "static/*.css", "static/*.js", "static/art/*.png"]
 
 [tool.ruff]
 target-version = "py311"

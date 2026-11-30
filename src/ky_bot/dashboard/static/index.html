@@ -4,12 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>KY BOT Dashboard</title>
+  <link rel="icon" href="art/ky-bot-icon.png" type="image/png">
   <link rel="stylesheet" href="dashboard.css">
 </head>
 <body class="dashboard">
   <a class="skip-link" href="#main-menu">Skip to main menu</a>
   <aside class="sidebar">
-    <a class="brand" href="#main-menu"><strong>KY BOT</strong><span>Dashboard</span></a>
+    <a class="brand" href="#main-menu">
+      <img class="brand-icon" src="art/ky-bot-icon.png" alt="" width="1254" height="1254">
+      <img class="brand-wordmark" src="art/ky-bot-wordmark.png" alt="KY BOT" width="312" height="63">
+      <span>Dashboard</span>
+    </a>
     <nav aria-label="Dashboard">
       <a class="nav-home" href="#main-menu">Home</a>
       <div class="nav-group">
@@ -46,16 +51,19 @@
   </aside>
   <main id="main-menu" tabindex="-1">
     <header class="intro">
-      <h1>Main Menu</h1>
-      <p>Find KY BOT commands and see where to manage each feature in Discord.</p>
-      <div class="shortcuts">
-        <a class="button primary" href="#member-commands">Member Commands</a>
-        <a class="button" href="#admin-commands">Admin Commands</a>
+      <img class="app-banner" src="art/ky-bot-banner.png" alt="" width="2112" height="744">
+      <div class="intro-content">
+        <h1><img class="display-title" src="art/main-menu.png" alt="Main Menu" width="473" height="63"></h1>
+        <p>Find KY BOT commands and see where to manage each feature in Discord.</p>
+        <div class="shortcuts">
+          <a class="button primary" href="#member-commands">Member Commands</a>
+          <a class="button" href="#admin-commands">Admin Commands</a>
+        </div>
       </div>
     </header>
 
     <section id="member-commands" aria-labelledby="member-title" class="guide">
-      <h2 id="member-title">Member Commands</h2>
+      <h2 id="member-title" class="section-title"><img src="art/member-commands.png" alt="Member Commands" width="899" height="63"></h2>
       <div class="guide-grid">
         <article>
           <h3>Getting Started</h3>
@@ -84,7 +92,7 @@
 
     <section id="admin-commands" aria-labelledby="admin-title" class="guide">
       <header>
-        <h2 id="admin-title">Admin Commands</h2>
+        <h2 id="admin-title" class="section-title"><img src="art/admin-commands.png" alt="Admin Commands" width="811" height="63"></h2>
         <p>Use these in Discord with the required server permissions.</p>
       </header>
       <div class="guide-grid">

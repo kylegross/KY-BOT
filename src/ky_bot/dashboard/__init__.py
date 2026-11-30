@@ -32,7 +32,8 @@ async def response_headers(request, handler):
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Content-Security-Policy"] = (
-        "default-src 'none'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; "
+        "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; "
+        "frame-ancestors 'none'; "
         "base-uri 'none'; form-action 'self'"
     )
     if isinstance(response, web.HTTPException):
@@ -161,6 +162,7 @@ def create_app(settings: DashboardSettings, http: ClientSession) -> web.Applicat
     app.router.add_get(ROOT, dashboard.index)
     app.router.add_get(ROOT + "dashboard.css", stylesheet)
     app.router.add_get(ROOT + "sign-in.js", browser_script)
+    app.router.add_static(ROOT + "art/", STATIC / "art")
     app.router.add_get(ROOT + "auth/login", dashboard.login)
     app.router.add_get(CALLBACK, dashboard.callback)
     app.router.add_post(ROOT + "auth/logout", dashboard.logout)
