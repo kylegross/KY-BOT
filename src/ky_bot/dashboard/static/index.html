@@ -6,34 +6,38 @@
   <title>KY BOT Dashboard</title>
   <link rel="stylesheet" href="dashboard.css">
 </head>
-<body>
+<body class="dashboard">
   <a class="skip-link" href="#main-menu">Skip to main menu</a>
   <aside class="sidebar">
     <a class="brand" href="#main-menu"><strong>KY BOT</strong><span>Dashboard</span></a>
     <nav aria-label="Dashboard">
-      <a href="#main-menu">Main Menu</a>
-      <a href="#member-commands">Member Commands</a>
-      <a href="#admin-commands">Admin Commands</a>
-      <div class="feature-navigation">
+      <a class="nav-home" href="#main-menu">Home</a>
+      <div class="nav-group">
+        <p class="nav-heading">Command Guide</p>
+        <a href="#member-commands">Member Commands</a>
+        <a href="#admin-commands">Admin Commands</a>
+      </div>
+      <div class="nav-group">
         <p class="nav-heading">Command Center</p>
-        <span>Welcome Experience</span>
+        <a href="#server-setup">Welcome Experience</a>
         <details>
           <summary>General Settings</summary>
-          <ul>
-            <li>AutoDelete</li><li>AutoThread</li><li>AutoReact</li>
-          </ul>
+          <a href="#automation">AutoDelete</a>
+          <a href="#automation">AutoThread</a>
+          <a href="#automation">AutoReact</a>
         </details>
         <details>
           <summary>Community Features</summary>
-          <ul>
-            <li>Leveling</li><li>Confessions</li><li>Media Removal</li>
-            <li>Ask for Advice</li><li>Ask to DM/FR</li>
-          </ul>
+          <a href="#community-admin">Leveling</a>
+          <a href="#community-admin">Confessions</a>
+          <a href="#community-admin">Media Removal</a>
+          <a href="#community-admin">Ask for Advice</a>
+          <a href="#community-admin">Ask to DM/FR</a>
         </details>
-        <span>Moderation</span>
-        <span>Tickets</span>
-        <span>Logs</span>
-        <span>Manage Embeds</span>
+        <a href="#moderation">Moderation</a>
+        <a href="#tickets">Tickets</a>
+        <a href="#server-setup">Logs</a>
+        <a href="#publishing">Manage Embeds</a>
       </div>
     </nav>
     <form class="sign-out" method="post" action="/dashboard/auth/logout">
@@ -43,41 +47,87 @@
   <main id="main-menu" tabindex="-1">
     <header class="intro">
       <h1>Main Menu</h1>
-      <p>Find KY BOT slash commands to use in Discord.</p>
+      <p>Find KY BOT commands and see where to manage each feature in Discord.</p>
+      <div class="shortcuts">
+        <a class="button primary" href="#member-commands">Member Commands</a>
+        <a class="button" href="#admin-commands">Admin Commands</a>
+      </div>
     </header>
-    <div class="command-groups">
-      <section id="member-commands" aria-labelledby="member-title" tabindex="-1">
-        <header class="section-heading">
-          <h2 id="member-title">Member Commands</h2>
-        </header>
-        <dl>
-          <div><dt><code>/help</code></dt><dd>Explore KY BOT and its available tools.</dd></div>
-          <div><dt><code>/advice</code></dt><dd>Privately ask a question or seek advice.</dd></div>
-          <div><dt><code>/confess</code></dt><dd>Privately submit an anonymous confession.</dd></div>
-          <div><dt><code>/remove-media</code></dt><dd>Review and remove your own media.</dd></div>
-          <div><dt><code>/header</code></dt><dd>Create a KY BOT header with your own image.</dd></div>
-          <div><dt><code>/footer</code></dt><dd>Create a KY BOT footer with your own background.</dd></div>
-          <div><dt><code>/ping</code></dt><dd>Check whether KY BOT is responding.</dd></div>
-        </dl>
-      </section>
-      <section id="admin-commands" aria-labelledby="admin-title" tabindex="-1">
-        <header class="section-heading">
-          <h2 id="admin-title">Admin Commands</h2>
-          <p>These commands require the relevant Discord permissions.</p>
-        </header>
-        <dl>
-          <div><dt><code>/settings</code></dt><dd>Open settings for this server.</dd></div>
-          <div><dt><code>/create embed</code></dt><dd>Open the custom embed editor.</dd></div>
-          <div><dt><code>/create checklist</code></dt><dd>Create or update a channel checklist.</dd></div>
-          <div><dt><code>/ticket setup</code></dt><dd>Configure support tickets and staff access.</dd></div>
-          <div><dt><code>/autoreact</code></dt><dd>Configure automatic emoji reactions.</dd></div>
-          <div><dt><code>/autothread</code></dt><dd>Configure automatic threads.</dd></div>
-          <div><dt><code>/autodelete</code></dt><dd>Configure automatic message cleanup.</dd></div>
-          <div><dt><code>/purge</code></dt><dd>Review a one-time message cleanup.</dd></div>
-          <div><dt><code>/timeout</code>, <code>/kick</code>, <code>/ban</code></dt><dd>Review moderation actions for a member.</dd></div>
-        </dl>
-      </section>
-    </div>
+
+    <section id="member-commands" aria-labelledby="member-title" class="guide">
+      <h2 id="member-title">Member Commands</h2>
+      <div class="guide-grid">
+        <article>
+          <h3>Getting Started</h3>
+          <dl>
+            <div><dt><code>/help</code></dt><dd>Explore KY BOT and its available tools.</dd></div>
+            <div><dt><code>/ping</code></dt><dd>Check whether KY BOT is responding.</dd></div>
+          </dl>
+        </article>
+        <article>
+          <h3>Community &amp; Privacy</h3>
+          <dl>
+            <div><dt><code>/advice</code></dt><dd>Privately ask an anonymous question.</dd></div>
+            <div><dt><code>/confess</code></dt><dd>Privately submit an anonymous confession.</dd></div>
+            <div><dt><code>/remove-media</code></dt><dd>Review and remove your own media.</dd></div>
+          </dl>
+        </article>
+        <article>
+          <h3>Design Tools</h3>
+          <dl>
+            <div><dt><code>/header</code></dt><dd>Create a KY BOT header with your own image.</dd></div>
+            <div><dt><code>/footer</code></dt><dd>Create a KY BOT footer with your own background.</dd></div>
+          </dl>
+        </article>
+      </div>
+    </section>
+
+    <section id="admin-commands" aria-labelledby="admin-title" class="guide">
+      <header>
+        <h2 id="admin-title">Admin Commands</h2>
+        <p>Use these in Discord with the required server permissions.</p>
+      </header>
+      <div class="guide-grid">
+        <article id="server-setup">
+          <h3>Server Setup &amp; Logs</h3>
+          <dl><div><dt><code>/settings</code></dt><dd>Open the Command Center for the welcome experience, server activity logs, and other settings.</dd></div></dl>
+        </article>
+        <article id="automation">
+          <h3>General Settings</h3>
+          <dl>
+            <div><dt><code>/autodelete</code></dt><dd>Configure automatic message cleanup.</dd></div>
+            <div><dt><code>/autothread</code></dt><dd>Configure automatic threads.</dd></div>
+            <div><dt><code>/autoreact</code></dt><dd>Configure automatic emoji reactions.</dd></div>
+            <div><dt><code>/purge</code></dt><dd>Review a one-time message cleanup.</dd></div>
+          </dl>
+        </article>
+        <article id="community-admin">
+          <h3>Community Features</h3>
+          <dl>
+            <div><dt><code>/settings</code></dt><dd>Open Community Features to configure Leveling, Confessions, Media Removal, Ask for Advice, and Ask to DM/FR.</dd></div>
+            <div><dt><code>/xp add</code>, <code>/xp remove</code>, <code>/xp level</code></dt><dd>Adjust a member’s XP or level.</dd></div>
+          </dl>
+        </article>
+        <article id="moderation">
+          <h3>Moderation</h3>
+          <dl>
+            <div><dt><code>/timeout</code></dt><dd>Review a custom timeout for a member.</dd></div>
+            <div><dt><code>/kick</code>, <code>/ban</code></dt><dd>Review a kick or ban for a member.</dd></div>
+          </dl>
+        </article>
+        <article id="tickets">
+          <h3>Tickets</h3>
+          <dl><div><dt><code>/ticket setup</code></dt><dd>Configure support panels, ticket types, staff, and logs.</dd></div></dl>
+        </article>
+        <article id="publishing">
+          <h3>Embeds &amp; Checklists</h3>
+          <dl>
+            <div><dt><code>/create embed</code></dt><dd>Open the custom embed editor.</dd></div>
+            <div><dt><code>/create checklist</code></dt><dd>Create or update a channel checklist.</dd></div>
+          </dl>
+        </article>
+      </div>
+    </section>
   </main>
 </body>
 </html>

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sign in · KY BOT Dashboard</title>
   <link rel="stylesheet" href="dashboard.css">
+  <script src="sign-in.js" defer></script>
 </head>
 <body class="sign-in-page">
   <main class="sign-in">
@@ -12,6 +13,16 @@
     <p>Sign in to view the member and admin command guide.</p>
     <!-- sign-in notice -->
     <a class="button primary" href="/dashboard/auth/login">Sign in with Discord</a>
+    <details class="browser-help">
+      <summary>Discord app opening instead?</summary>
+      <p>Copy this link into Chrome, Safari, or Firefox. Start sign-in there and finish it in the same browser.</p>
+      <label for="dashboard-url">Dashboard link</label>
+      <div class="copy-row">
+        <input id="dashboard-url" type="url" value="{{dashboard_url}}" readonly>
+        <button class="button" id="copy-link" type="button" hidden>Copy link</button>
+      </div>
+      <p id="copy-status" role="status"></p>
+    </details>
   </main>
 </body>
 </html>

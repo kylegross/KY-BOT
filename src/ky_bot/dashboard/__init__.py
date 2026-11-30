@@ -32,7 +32,7 @@ async def response_headers(request, handler):
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Content-Security-Policy"] = (
-        "default-src 'none'; style-src 'self'; frame-ancestors 'none'; "
+        "default-src 'none'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; "
         "base-uri 'none'; form-action 'self'"
     )
     if isinstance(response, web.HTTPException):
@@ -60,7 +60,10 @@ class Dashboard:
             else ""
         )
         return web.Response(
-            text=html.replace("<!-- sign-in notice -->", notice), content_type="text/html"
+            text=html.replace("<!-- sign-in notice -->", notice).replace(
+                "{{dashboard_url}}", self.settings.origin + ROOT
+            ),
+            content_type="text/html",
         )
 
     async def login(self, request):
@@ -151,9 +154,13 @@ def create_app(settings: DashboardSettings, http: ClientSession) -> web.Applicat
     async def stylesheet(request):
         return web.FileResponse(STATIC / "dashboard.css")
 
+    async def browser_script(request):
+        return web.FileResponse(STATIC / "sign-in.js")
+
     app.router.add_get("/dashboard", dashboard_redirect)
     app.router.add_get(ROOT, dashboard.index)
     app.router.add_get(ROOT + "dashboard.css", stylesheet)
+    app.router.add_get(ROOT + "sign-in.js", browser_script)
     app.router.add_get(ROOT + "auth/login", dashboard.login)
     app.router.add_get(CALLBACK, dashboard.callback)
     app.router.add_post(ROOT + "auth/logout", dashboard.logout)

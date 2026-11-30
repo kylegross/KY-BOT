@@ -40,8 +40,13 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
     async def test_discord_redirect_session_and_sign_out(self):
         async with TestClient(TestServer(create_app(CONFIG, None))) as client:
             response = await client.get(ROOT)
-            self.assertIn("Sign in with Discord", await response.text())
+            sign_in = await response.text()
+            self.assertIn("Sign in with Discord", sign_in)
+            self.assertIn('value="' + CONFIG.origin + ROOT + '"', sign_in)
+            self.assertNotIn("Member Commands", sign_in)
             self.assertEqual(response.headers["Cache-Control"], "no-store")
+            response = await client.get(ROOT + "sign-in.js")
+            self.assertEqual(response.status, 200)
 
             response = await client.get(ROOT + "auth/login", allow_redirects=False)
             location = urlsplit(response.headers["Location"])
@@ -80,6 +85,9 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             page = await response.text()
             for text in ("Member Commands", "Admin Commands", "General Settings", "Ask for Advice"):
                 self.assertIn(text, page)
+            for topic in ("member-commands", "admin-commands", "automation", "community-admin"):
+                self.assertIn(f'href="#{topic}"', page)
+                self.assertIn(f'id="{topic}"', page)
             response = await client.get(ROOT + "dashboard.css")
             self.assertEqual(response.status, 200)
 
