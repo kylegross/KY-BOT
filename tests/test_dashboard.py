@@ -83,6 +83,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             cookies = {SESSION_COOKIE: session.value}
             response = await client.get(ROOT, cookies=cookies)
             page = await response.text()
+            self.assertIn("<code>/community settings</code>", page)
             for text in ("Member Commands", "Admin Commands", "General Settings", "Ask for Advice"):
                 self.assertIn(text, page)
             for topic in ("member-commands", "admin-commands", "automation", "community-admin"):

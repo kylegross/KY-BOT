@@ -13,6 +13,13 @@ if TYPE_CHECKING:
 
 
 class ServerSettings(commands.Cog):
+    community = app_commands.Group(
+        name="community",
+        description="Manage KY BOT community features.",
+        guild_only=True,
+        default_permissions=discord.Permissions(administrator=True),
+    )
+
     def __init__(self, bot: "KYBot") -> None:
         self.bot = bot
         from ky_bot.admin_functions.command_center import CommandCenterPanels
@@ -74,7 +81,6 @@ class ServerSettings(commands.Cog):
     @app_commands.checks.has_permissions(administrator=True)
     async def settings_command(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)
-        settings = await self.bot.server_settings.repository.get(interaction.guild_id)
         existing = self.panels.entries.get(interaction.guild_id)
         if existing:
             from ky_bot.admin_functions.command_center import command_center_link
@@ -84,16 +90,26 @@ class ServerSettings(commands.Cog):
                 allowed_mentions=discord.AllowedMentions.none(),
             )
             return
+        await self.show_settings(interaction, "overview")
+
+    @community.command(name="settings", description="Open the Community Features settings.")
+    @app_commands.checks.has_permissions(administrator=True)
+    async def community_settings(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        await self.show_settings(interaction, "community")
+
+    async def show_settings(self, interaction: discord.Interaction, section: str) -> None:
         view = SettingsView(interaction.user.id, interaction.guild_id, self.bot.server_settings)
-        view.settings = settings
+        view.settings = await self.bot.server_settings.repository.get(interaction.guild_id)
         view.guild = interaction.guild
         _, profiles = await self.bot.server_settings.repository.get_designs(interaction.guild_id)
         from ky_bot.design.menu_design import profile_for
 
-        if "settings:overview" in profiles:
-            view.design = profile_for(profiles, "settings:overview")
-        view.show_section("overview")
-        attachments = settings_files("overview", view.design)
+        key = f"settings:{section}"
+        if key in profiles:
+            view.design = profile_for(profiles, key)
+        view.show_section(section)
+        attachments = settings_files(section, view.design)
         try:
             view.message = await interaction.edit_original_response(
                 view=view,
