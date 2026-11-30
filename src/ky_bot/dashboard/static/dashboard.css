@@ -48,7 +48,8 @@ nav summary { cursor: pointer; }
 nav details a { padding-left: 1.75rem; color: var(--muted); }
 .nav-home { background: var(--selected); font-weight: 650; }
 .nav-group { margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 0.7rem; }
-.nav-heading { padding: 0.35rem 0.75rem; font-size: 0.875rem; font-weight: 650; }
+.nav-heading { padding: 0.35rem 0.75rem; }
+.nav-heading img { display: block; width: auto; height: auto; max-height: 0.75rem; max-width: 100%; }
 .sign-out { margin: auto 0.75rem 0; padding-top: 1rem; }
 
 main { width: 100%; max-width: 82rem; padding: clamp(1rem, 4vw, 3.5rem); }
@@ -78,7 +79,7 @@ article h3 { padding: 0.85rem 1rem; }
 dl div { border-top: 1px solid var(--border); padding: 0.75rem 1rem; }
 dt { color: var(--accent); font-weight: 650; }
 dd { margin-top: 0.15rem; font-size: 0.9375rem; }
-code { font-size: 0.925rem; overflow-wrap: anywhere; }
+code, kbd { font-size: 0.925rem; overflow-wrap: anywhere; }
 [id] { scroll-margin-top: 1rem; }
 article:target { border-color: var(--accent); }
 

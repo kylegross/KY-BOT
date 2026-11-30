@@ -18,12 +18,12 @@
     <nav aria-label="Dashboard">
       <a class="nav-home" href="#main-menu">Home</a>
       <div class="nav-group">
-        <p class="nav-heading">Command Guide</p>
+        <p class="nav-heading"><img src="art/command-guide.png" alt="Command Guide" width="734" height="63"></p>
         <a href="#member-commands">Member Commands</a>
         <a href="#admin-commands">Admin Commands</a>
       </div>
       <div class="nav-group">
-        <p class="nav-heading">Command Center</p>
+        <p class="nav-heading"><img src="art/command-center.png" alt="Command Center" width="806" height="63"></p>
         <a href="#server-setup">Welcome Experience</a>
         <details>
           <summary>General Settings</summary>
@@ -76,15 +76,24 @@
           <h3>Community &amp; Privacy</h3>
           <dl>
             <div><dt><code>/advice</code></dt><dd>Privately ask an anonymous question.</dd></div>
+            <div><dt><code>/ask-advice</code></dt><dd>Another way to open the anonymous advice form.</dd></div>
             <div><dt><code>/confess</code></dt><dd>Privately submit an anonymous confession.</dd></div>
-            <div><dt><code>/remove-media</code></dt><dd>Review and remove your own media.</dd></div>
+            <div><dt><code>/ticket manage</code></dt><dd>Open the controls available to you inside a ticket channel.</dd></div>
           </dl>
         </article>
         <article>
-          <h3>Design Tools</h3>
+          <h3>Emojis &amp; Stickers</h3>
           <dl>
-            <div><dt><code>/header</code></dt><dd>Create a KY BOT header with your own image.</dd></div>
-            <div><dt><code>/footer</code></dt><dd>Create a KY BOT footer with your own background.</dd></div>
+            <div><dt><code>/steal set</code></dt><dd>Save a destination server where you have Create Expressions or Manage Expressions permission.</dd></div>
+            <div><dt><code>/steal emoji</code></dt><dd>Copy custom emojis from text or a message to your destination.</dd></div>
+            <div><dt><code>/steal sticker</code></dt><dd>Copy a posted sticker to your destination.</dd></div>
+          </dl>
+        </article>
+        <article>
+          <h3>Message Commands</h3>
+          <dl>
+            <div><dt><kbd>Steal emojis / stickers</kbd></dt><dd>Open a message’s Apps menu to copy its custom emojis or stickers.</dd></div>
+            <div><dt><kbd>Delete header/footer</kbd></dt><dd>Open the Apps menu on an artwork post to delete your own export. Other posts require Manage Messages permission.</dd></div>
           </dl>
         </article>
       </div>
@@ -107,20 +116,25 @@
             <div><dt><code>/autothread</code></dt><dd>Configure automatic threads.</dd></div>
             <div><dt><code>/autoreact</code></dt><dd>Configure automatic emoji reactions.</dd></div>
             <div><dt><code>/purge</code></dt><dd>Review a one-time message cleanup.</dd></div>
+            <div><dt><code>/nsfw toggle</code></dt><dd>Set a channel’s age restriction and optionally configure flash logs.</dd></div>
           </dl>
         </article>
         <article id="community-admin">
           <h3>Community Features</h3>
           <dl>
             <div><dt><code>/community settings</code></dt><dd>Open Community Features to configure Leveling, Confessions, Media Removal, Ask for Advice, and Ask to DM/FR.</dd></div>
-            <div><dt><code>/xp add</code>, <code>/xp remove</code>, <code>/xp level</code></dt><dd>Adjust a member’s XP or level.</dd></div>
+            <div><dt><code>/xp add</code></dt><dd>Add XP to a member.</dd></div>
+            <div><dt><code>/xp remove</code></dt><dd>Remove XP from a member.</dd></div>
+            <div><dt><code>/xp level</code></dt><dd>Set a member’s XP to the start of a specific level.</dd></div>
+            <div><dt><code>/remove-media</code></dt><dd>Review permanent removal of a member’s uploaded images and videos.</dd></div>
           </dl>
         </article>
         <article id="moderation">
           <h3>Moderation</h3>
           <dl>
             <div><dt><code>/timeout</code></dt><dd>Review a custom timeout for a member.</dd></div>
-            <div><dt><code>/kick</code>, <code>/ban</code></dt><dd>Review a kick or ban for a member.</dd></div>
+            <div><dt><code>/kick</code></dt><dd>Review and kick a member.</dd></div>
+            <div><dt><code>/ban</code></dt><dd>Review and ban a member.</dd></div>
           </dl>
         </article>
         <article id="tickets">

@@ -92,7 +92,13 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             response = await client.get(ROOT + "dashboard.css")
             self.assertEqual(response.status, 200)
             self.assertLess(page.index('class="brand-icon"'), page.index('class="brand-wordmark"'))
-            for asset in ("ky-bot-icon", "ky-bot-banner", "ky-bot-wordmark"):
+            for asset in (
+                "ky-bot-icon",
+                "ky-bot-banner",
+                "ky-bot-wordmark",
+                "command-guide",
+                "command-center",
+            ):
                 response = await client.get(ROOT + f"art/{asset}.png")
                 self.assertEqual(response.status, 200)
                 self.assertEqual(response.content_type, "image/png")
