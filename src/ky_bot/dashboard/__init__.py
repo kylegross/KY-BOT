@@ -1,0 +1,173 @@
+"""Serve the KY BOT command guide and Discord sign-in on Railway."""
+
+import logging
+import secrets
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+from urllib.parse import urlencode
+
+from aiohttp import ClientError, ClientSession, ClientTimeout, web
+
+from ky_bot.config import DashboardSettings
+
+log = logging.getLogger(__name__)
+STATIC = Path(__file__).with_name("static")
+ROOT = "/dashboard/"
+CALLBACK = ROOT + "auth/callback"
+SESSION_COOKIE = "__Host-ky_dashboard"
+STATE_COOKIE = "__Host-ky_dashboard_state"
+COOKIE_OPTIONS = dict(path="/", secure=True, httponly=True, samesite="Lax")
+SESSION_TTL = 3600
+DISCORD_API = "https://discord.com/api/v10"
+
+
+@web.middleware
+async def response_headers(request, handler):
+    try:
+        response = await handler(request)
+    except web.HTTPException as error:
+        response = error
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'none'; style-src 'self'; frame-ancestors 'none'; "
+        "base-uri 'none'; form-action 'self'"
+    )
+    if isinstance(response, web.HTTPException):
+        raise response
+    return response
+
+
+class Dashboard:
+    def __init__(self, settings: DashboardSettings, http: ClientSession):
+        self.settings = settings
+        self.http = http
+        self.redirect_uri = settings.origin + CALLBACK
+        self.sessions: dict[str, tuple[str, float]] = {}
+
+    async def index(self, request):
+        key = request.cookies.get(SESSION_COOKIE, "")
+        session = self.sessions.get(key)
+        if session and session[1] > time.monotonic():
+            return web.FileResponse(STATIC / "index.html")
+        self.sessions.pop(key, None)
+        html = (STATIC / "signin.html").read_text(encoding="utf-8")
+        notice = (
+            '<p role="alert">Discord sign-in could not be completed. Try again.</p>'
+            if request.query.get("signin") == "failed"
+            else ""
+        )
+        return web.Response(
+            text=html.replace("<!-- sign-in notice -->", notice), content_type="text/html"
+        )
+
+    async def login(self, request):
+        state = secrets.token_urlsafe(32)
+        params = urlencode(
+            {
+                "client_id": self.settings.client_id,
+                "redirect_uri": self.redirect_uri,
+                "response_type": "code",
+                "scope": "identify",
+                "state": state,
+            }
+        )
+        response = web.HTTPSeeOther(f"https://discord.com/oauth2/authorize?{params}")
+        response.set_cookie(STATE_COOKIE, state, max_age=600, **COOKIE_OPTIONS)
+        raise response
+
+    async def discord_user(self, code: str) -> str:
+        async with self.http.post(
+            DISCORD_API + "/oauth2/token",
+            data={
+                "client_id": self.settings.client_id,
+                "client_secret": self.settings.client_secret,
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": self.redirect_uri,
+            },
+            allow_redirects=False,
+        ) as response:
+            tokens = await response.json()
+        async with self.http.get(
+            DISCORD_API + "/users/@me",
+            headers={"Authorization": "Bearer " + tokens["access_token"]},
+            allow_redirects=False,
+        ) as response:
+            user = await response.json()
+        user_id = user["id"]
+        if not isinstance(user_id, str) or not user_id.isascii() or not user_id.isdecimal():
+            raise ValueError("Discord returned an invalid user ID.")
+        return user_id
+
+    async def callback(self, request):
+        state = request.query.get("state", "")
+        expected = request.cookies.get(STATE_COOKIE, "")
+        code = request.query.get("code", "")
+        user_id = None
+        if (
+            expected
+            and secrets.compare_digest(state.encode(), expected.encode())
+            and code
+            and not request.query.get("error")
+            and request.query.get("iss", "https://discord.com") == "https://discord.com"
+        ):
+            try:
+                user_id = await self.discord_user(code)
+            except (ClientError, TimeoutError, ValueError, KeyError, TypeError):
+                log.warning("KY BOT dashboard Discord sign-in failed.")
+
+        response = web.HTTPSeeOther(ROOT if user_id else ROOT + "?signin=failed")
+        response.set_cookie(STATE_COOKIE, "", max_age=0, **COOKIE_OPTIONS)
+        if user_id:
+            self.sessions.pop(request.cookies.get(SESSION_COOKIE, ""), None)
+            now = time.monotonic()
+            self.sessions = {key: entry for key, entry in self.sessions.items() if entry[1] > now}
+            if len(self.sessions) >= 2048:
+                self.sessions.pop(next(iter(self.sessions)))
+            key = secrets.token_urlsafe(32)
+            self.sessions[key] = (user_id, now + SESSION_TTL)
+            response.set_cookie(SESSION_COOKIE, key, max_age=SESSION_TTL, **COOKIE_OPTIONS)
+        raise response
+
+    async def logout(self, request):
+        if request.headers.get("Origin") != self.settings.origin:
+            raise web.HTTPForbidden()
+        self.sessions.pop(request.cookies.get(SESSION_COOKIE, ""), None)
+        response = web.HTTPSeeOther(ROOT)
+        response.set_cookie(SESSION_COOKIE, "", max_age=0, **COOKIE_OPTIONS)
+        raise response
+
+
+def create_app(settings: DashboardSettings, http: ClientSession) -> web.Application:
+    dashboard = Dashboard(settings, http)
+    app = web.Application(middlewares=[response_headers])
+
+    async def dashboard_redirect(request):
+        raise web.HTTPSeeOther(ROOT)
+
+    async def stylesheet(request):
+        return web.FileResponse(STATIC / "dashboard.css")
+
+    app.router.add_get("/dashboard", dashboard_redirect)
+    app.router.add_get(ROOT, dashboard.index)
+    app.router.add_get(ROOT + "dashboard.css", stylesheet)
+    app.router.add_get(ROOT + "auth/login", dashboard.login)
+    app.router.add_get(CALLBACK, dashboard.callback)
+    app.router.add_post(ROOT + "auth/logout", dashboard.logout)
+    return app
+
+
+@asynccontextmanager
+async def serve_dashboard(settings: DashboardSettings):
+    async with ClientSession(timeout=ClientTimeout(total=10), raise_for_status=True) as http:
+        runner = web.AppRunner(create_app(settings, http), access_log=None)
+        await runner.setup()
+        try:
+            await web.TCPSite(runner, "0.0.0.0", settings.port).start()
+            log.info("KY BOT dashboard listening on port %s", settings.port)
+            yield
+        finally:
+            await runner.cleanup()

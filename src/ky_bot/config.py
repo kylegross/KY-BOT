@@ -1,14 +1,54 @@
 """Validated environment configuration; environment values override .env."""
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
 
 class ConfigurationError(ValueError):
     """A safe-to-display configuration error (never includes secret values)."""
+
+
+@dataclass(frozen=True, slots=True)
+class DashboardSettings:
+    origin: str
+    client_id: str
+    client_secret: str = field(repr=False)
+    port: int
+
+    @classmethod
+    def from_env(cls) -> "DashboardSettings | None":
+        origin = os.getenv("KY_DASHBOARD_ORIGIN", "").strip()
+        client_id = os.getenv("KY_DASHBOARD_CLIENT_ID", "").strip()
+        secret = os.getenv("KY_DASHBOARD_CLIENT_SECRET", "").strip()
+        if not any((origin, client_id, secret)):
+            return None
+        if not all((origin, client_id, secret)):
+            raise ConfigurationError("Set all three KY_DASHBOARD variables to enable sign-in.")
+        try:
+            parsed = urlsplit(origin)
+            if (
+                parsed.scheme != "https"
+                or not parsed.hostname
+                or not re.fullmatch(r"https://[a-z0-9.-]+(?::[0-9]+)?", origin)
+                or parsed.port == 0
+            ):
+                raise ValueError
+        except ValueError:
+            raise ConfigurationError("KY_DASHBOARD_ORIGIN must be an HTTPS origin.") from None
+        if not re.fullmatch(r"[0-9]{17,20}", client_id):
+            raise ConfigurationError("KY_DASHBOARD_CLIENT_ID must be a Discord application ID.")
+        try:
+            port = int(os.getenv("PORT", "8080"))
+            if not 1 <= port <= 65535:
+                raise ValueError
+        except ValueError:
+            raise ConfigurationError("PORT must be a whole number from 1 to 65535.") from None
+        return cls(origin, client_id, secret, port)
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,6 +61,7 @@ class Settings:
     database_path: Path = Path("data/ky-bot.sqlite3")
     footer_font_path: Path | None = None
     database_url: str | None = field(default=None, repr=False)
+    dashboard: DashboardSettings | None = None
 
     @classmethod
     def from_env(cls, env_file: Path = Path(".env")) -> "Settings":
@@ -61,4 +102,5 @@ class Settings:
             Path(database_path),
             Path(font_path) if font_path else None,
             database_url or None,
+            DashboardSettings.from_env(),
         )

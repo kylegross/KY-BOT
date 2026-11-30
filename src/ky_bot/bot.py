@@ -9,6 +9,7 @@ from discord.ext import commands
 from ky_bot.admin_functions.settings_repository import open_settings
 from ky_bot.admin_functions.settings_service import SettingsService
 from ky_bot.config import Settings
+from ky_bot.dashboard import serve_dashboard
 from ky_bot.errors import CommandTree
 
 log = logging.getLogger(__name__)
@@ -89,6 +90,8 @@ class KYBot(commands.Bot):
             log.info("Synced %s global commands", len(synced))
         else:
             log.info("Command sync skipped (COMMAND_SYNC=none)")
+        if self.settings.dashboard:
+            await self.resources.enter_async_context(serve_dashboard(self.settings.dashboard))
 
     async def on_ready(self) -> None:
         log.info(

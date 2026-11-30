@@ -252,8 +252,8 @@ Attach a persistent volume at `/data`, then set these service variables:
 | `LOG_DIR` | `/data/logs` |
 | `COMMAND_SYNC` | `none` when commands are already registered |
 
-Keep one replica, Serverless disabled, and restart policy On Failure. Leave the
-HTTP healthcheck and public domain unset; this bot is a background worker.
+Keep one replica, Serverless disabled, and restart policy On Failure. For a
+bot-only service, leave the HTTP healthcheck and public domain unset.
 Stop any local bot instance before deploying, and look for `KY BOT online` in
 Railway logs. Verify `/ping`, `/help`, `/settings`, and `/footer` in Discord.
 If commands need registering, use `guild` with `DEV_GUILD_ID` for testing, or
@@ -268,6 +268,24 @@ set to its Linux path, such as `/data/fonts/Vonca.otf`.
 Railway references: [Dockerfiles](https://docs.railway.com/builds/dockerfiles),
 [variables](https://docs.railway.com/variables), and
 [volumes](https://docs.railway.com/volumes).
+
+### KY BOT dashboard
+
+To enable the command guide with Discord sign-in, add a public domain in the
+existing KY BOT service's networking settings, then set these service variables.
+
+| Variable | Value |
+| --- | --- |
+| `KY_DASHBOARD_ORIGIN` | The service's public HTTPS origin with no path or trailing slash |
+| `KY_DASHBOARD_CLIENT_ID` | The KY BOT Discord application's ID |
+| `KY_DASHBOARD_CLIENT_SECRET` | The same application's OAuth2 client secret |
+
+In the Discord Developer Portal, register the origin followed by
+`/dashboard/auth/callback` under **OAuth2 → Redirects**. After deploying, open
+`/dashboard/` on that origin. The HTTP listener uses Railway's `PORT` or
+`8080` when the variable is absent. The guide requests only the Discord
+`identify` scope. Its sessions expire after one hour or on restart.
+
 ## KY BOT typography
 
 VONCA is the standard for all designed visual text. Use Bold for display titles, Medium for

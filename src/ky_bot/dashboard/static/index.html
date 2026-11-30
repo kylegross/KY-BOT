@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KY BOT Dashboard</title>
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-menu">Skip to main menu</a>
+  <aside class="sidebar">
+    <a class="brand" href="#main-menu"><strong>KY BOT</strong><span>Dashboard</span></a>
+    <nav aria-label="Dashboard">
+      <a href="#main-menu">Main Menu</a>
+      <a href="#member-commands">Member Commands</a>
+      <a href="#admin-commands">Admin Commands</a>
+      <div class="feature-navigation">
+        <p class="nav-heading">Command Center</p>
+        <span>Welcome Experience</span>
+        <details>
+          <summary>General Settings</summary>
+          <ul>
+            <li>AutoDelete</li><li>AutoThread</li><li>AutoReact</li>
+          </ul>
+        </details>
+        <details>
+          <summary>Community Features</summary>
+          <ul>
+            <li>Leveling</li><li>Confessions</li><li>Media Removal</li>
+            <li>Ask for Advice</li><li>Ask to DM/FR</li>
+          </ul>
+        </details>
+        <span>Moderation</span>
+        <span>Tickets</span>
+        <span>Logs</span>
+        <span>Manage Embeds</span>
+      </div>
+    </nav>
+    <form class="sign-out" method="post" action="/dashboard/auth/logout">
+      <button class="button" type="submit">Sign out</button>
+    </form>
+  </aside>
+  <main id="main-menu" tabindex="-1">
+    <header class="intro">
+      <h1>Main Menu</h1>
+      <p>Find KY BOT slash commands to use in Discord.</p>
+    </header>
+    <div class="command-groups">
+      <section id="member-commands" aria-labelledby="member-title" tabindex="-1">
+        <header class="section-heading">
+          <h2 id="member-title">Member Commands</h2>
+        </header>
+        <dl>
+          <div><dt><code>/help</code></dt><dd>Explore KY BOT and its available tools.</dd></div>
+          <div><dt><code>/advice</code></dt><dd>Privately ask a question or seek advice.</dd></div>
+          <div><dt><code>/confess</code></dt><dd>Privately submit an anonymous confession.</dd></div>
+          <div><dt><code>/remove-media</code></dt><dd>Review and remove your own media.</dd></div>
+          <div><dt><code>/header</code></dt><dd>Create a KY BOT header with your own image.</dd></div>
+          <div><dt><code>/footer</code></dt><dd>Create a KY BOT footer with your own background.</dd></div>
+          <div><dt><code>/ping</code></dt><dd>Check whether KY BOT is responding.</dd></div>
+        </dl>
+      </section>
+      <section id="admin-commands" aria-labelledby="admin-title" tabindex="-1">
+        <header class="section-heading">
+          <h2 id="admin-title">Admin Commands</h2>
+          <p>These commands require the relevant Discord permissions.</p>
+        </header>
+        <dl>
+          <div><dt><code>/settings</code></dt><dd>Open settings for this server.</dd></div>
+          <div><dt><code>/create embed</code></dt><dd>Open the custom embed editor.</dd></div>
+          <div><dt><code>/create checklist</code></dt><dd>Create or update a channel checklist.</dd></div>
+          <div><dt><code>/ticket setup</code></dt><dd>Configure support tickets and staff access.</dd></div>
+          <div><dt><code>/autoreact</code></dt><dd>Configure automatic emoji reactions.</dd></div>
+          <div><dt><code>/autothread</code></dt><dd>Configure automatic threads.</dd></div>
+          <div><dt><code>/autodelete</code></dt><dd>Configure automatic message cleanup.</dd></div>
+          <div><dt><code>/purge</code></dt><dd>Review a one-time message cleanup.</dd></div>
+          <div><dt><code>/timeout</code>, <code>/kick</code>, <code>/ban</code></dt><dd>Review moderation actions for a member.</dd></div>
+        </dl>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

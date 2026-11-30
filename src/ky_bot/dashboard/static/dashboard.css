@@ -1,0 +1,116 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  color: #eef0f4;
+  background: #141518;
+  --surface: #1c1e23;
+  --border: #353840;
+  --muted: #b4b9c4;
+  --accent: #dde4f4;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr);
+  min-height: 100vh;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  min-height: 100vh;
+  max-height: 100vh;
+  overflow-y: auto;
+  padding: 2rem 1rem;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.brand, nav a {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.brand { margin: 0 0.75rem 2rem; }
+.brand strong { display: block; font-size: 1.2rem; letter-spacing: 0.08em; }
+.brand span { color: var(--muted); font-size: 0.875rem; }
+
+nav { display: grid; gap: 0.25rem; }
+nav a { border-radius: 0.4rem; padding: 0.65rem 0.75rem; font-size: 0.9375rem; }
+nav > a:first-child { background: #30343d; font-weight: 600; }
+nav a:hover { background: #383d47; }
+body:has(section:target) nav > a:first-child { background: transparent; font-weight: 400; }
+body:has(#member-commands:target) nav a[href="#member-commands"],
+body:has(#admin-commands:target) nav a[href="#admin-commands"] { background: #30343d; }
+
+.feature-navigation { margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 0.75rem; }
+.feature-navigation > span, .nav-heading, summary { display: block; padding: 0.35rem 0.75rem; }
+.nav-heading { font-size: 0.875rem; font-weight: 650; }
+.feature-navigation > span, .feature-navigation li, summary { color: var(--muted); font-size: 0.875rem; }
+summary { display: list-item; cursor: pointer; }
+.feature-navigation ul { margin: 0.25rem 0 0.5rem; padding-left: 2rem; }
+.sign-out { margin: 1.25rem 0.75rem 0; }
+.button {
+  display: inline-block;
+  padding: 0.55rem 0.85rem;
+  color: inherit;
+  background: #30343d;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.button:hover { background: #383d47; }
+.primary { background: var(--accent); color: #141518; font-weight: 650; }
+.primary:hover { background: #f4f6fa; }
+.sign-in-page { grid-template-columns: 1fr; place-items: center; padding: 1rem; }
+.sign-in { max-width: 32rem; border: 1px solid var(--border); border-radius: 0.65rem; background: var(--surface); }
+.sign-in p { margin-top: 0.75rem; }
+.sign-in .button { margin-top: 1.25rem; }
+
+main { width: 100%; max-width: 83rem; padding: clamp(1.25rem, 4vw, 4rem); }
+.intro { margin-bottom: 2rem; }
+h1, h2, p, dl, dd { margin: 0; }
+h1 { font-size: clamp(2rem, 4vw, 3rem); line-height: 1.15; letter-spacing: -0.04em; }
+h2 { font-size: 1.25rem; }
+p, dd { color: var(--muted); }
+.intro p, .section-heading p { margin-top: 0.45rem; }
+.section-heading p { font-size: 0.875rem; }
+
+.command-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+
+section { border: 1px solid var(--border); border-radius: 0.65rem; background: var(--surface); }
+.section-heading { padding: 1rem 1.15rem; }
+section:target { border-color: #8893a8; }
+dl div { border-top: 1px solid var(--border); padding: 0.85rem 1.15rem; }
+dt { color: var(--accent); font-weight: 600; }
+dd { margin-top: 0.2rem; }
+code { font-size: 0.9375rem; overflow-wrap: anywhere; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.skip-link { position: fixed; z-index: 1; top: 0.5rem; left: 0.5rem; padding: 0.5rem; background: var(--surface); color: inherit; }
+.skip-link:not(:focus) { clip-path: inset(50%); }
+
+@media (max-width: 64rem) {
+  .command-groups { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 42rem) {
+  body { grid-template-columns: 1fr; }
+  .sidebar { position: static; min-height: auto; max-height: none; padding: 1rem; border: 0; border-bottom: 1px solid var(--border); }
+  .brand { margin: 0 0 0.75rem; }
+  nav { display: flex; flex-wrap: wrap; }
+  nav a { padding: 0.45rem 0.6rem; }
+  .feature-navigation { flex-basis: 100%; }
+}
