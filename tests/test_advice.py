@@ -12,6 +12,7 @@ from ky_bot.advice.command import Advice, Confirm
 from ky_bot.advice.menus import Admin
 from ky_bot.advice.panels import access_panel, artwork_bytes, post_panel, submission_panel
 from ky_bot.advice.store import Store, defaults, validate
+from ky_bot.confessions.headings import DIVIDER
 
 
 class AdviceTests(unittest.IsolatedAsyncioTestCase):
@@ -356,6 +357,38 @@ class AdviceTests(unittest.IsolatedAsyncioTestCase):
                 )
             )
         self.assertEqual((await self.store.panel(1, 10))[1], 2)
+
+    async def test_question_uses_confession_styling_and_keeps_hidden_delivery_id(self):
+        post = await self.submit()
+        bot_user = SimpleNamespace(id=999)
+        cog = Advice(SimpleNamespace(user=bot_user))
+        with patch("ky_bot.advice.panels.heading_image", return_value=b"image") as heading:
+            view = post_panel(post, self.config)
+        self.assertEqual(heading.call_args.args[0], self.config["title"] + DIVIDER + "1")
+        self.assertTrue(heading.call_args.kwargs["numbered"])
+        text = [
+            child.content
+            for child in view.walk_children()
+            if isinstance(child, discord.ui.TextDisplay)
+        ]
+        self.assertEqual(text, ["## " + post["body"]])
+        for review in (False, True):
+            components = post_panel(post, self.config, review=review).to_components()
+            message = SimpleNamespace(
+                author=bot_user,
+                content="",
+                components=[SimpleNamespace(to_dict=lambda: components[0])],
+            )
+
+            async def history(**kwargs):
+                yield message
+
+            channel = SimpleNamespace(
+                guild=SimpleNamespace(me=bot_user),
+                permissions_for=lambda member: SimpleNamespace(read_message_history=True),
+                history=history,
+            )
+            self.assertIs(await cog.find_delivery(channel, post["id"]), message)
 
     async def test_delivery_reuses_existing_public_message_and_notifies_once(self):
         await self.configure(notifications=True)

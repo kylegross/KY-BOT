@@ -63,6 +63,7 @@ def defaults():
         sticky_every=0,
         text_color=None,
         line_color=None,
+        line_finish=None,
         saved_colors={},
         text_finish="dark_silver",
         sections=[],
@@ -130,6 +131,8 @@ def validate(data, *, publish=False):
     data["footer_palette"] = parse_palette(data.get("footer_palette"))
     data["text_color"] = text_colour(data["text_color"])
     data["line_color"] = text_colour(data["line_color"])
+    if data["line_finish"] not in (None, "off", *FINISHES):
+        raise ValueError("Choose a valid heading line finish.")
     from ky_bot.design.saved_colors import validate_colors
 
     data["saved_colors"] = validate_colors(data["saved_colors"])
@@ -245,9 +248,11 @@ def image_upload(raw):
 
 
 def render(data):
+    from ky_bot.design.collection import COLOURS
     from ky_bot.design.menu_design import FINISHES
 
     data = validate(data)
+    line_color = data["line_color"] or COLOURS.get(data["line_finish"])
     view = discord.ui.LayoutView(timeout=None)
     panel = discord.ui.Container(accent_colour=int(data["color"], 16))
     attachments = []
@@ -261,7 +266,9 @@ def render(data):
                     text,
                     data["text_finish"],
                     data["text_color"],
-                    line_color=data["line_color"],
+                    line_color=line_color,
+                    show_line=data["line_finish"] != "off",
+                    line_width=2 if line_color else 1,
                     shimmer=True,
                 )
                 attachments.append(discord.File(io.BytesIO(image), filename=name, description=""))

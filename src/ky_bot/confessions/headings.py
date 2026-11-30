@@ -61,7 +61,16 @@ def lettering(text):
 
 
 @lru_cache(maxsize=128)
-def title_image(title, finish="silver_neon", text_color=None, *, shimmer=False, line_color=None):
+def title_image(
+    title,
+    finish="silver_neon",
+    text_color=None,
+    *,
+    shimmer=False,
+    line_color=None,
+    centered=False,
+    numbered=False,
+):
     def paint(mask):
         if shimmer:
             from ky_bot.design.image_text import metallic_ink
@@ -69,10 +78,13 @@ def title_image(title, finish="silver_neon", text_color=None, *, shimmer=False, 
             return metallic_ink(mask, finish, text_color)
         return text_ink(mask, finish, text_color)
 
-    if title == PROMPT:
+    if title == PROMPT or centered:
         mask = lettering(title)
-        # Two compact menu-sized lines; the archived prompt mask was oversized.
-        mask = mask.resize((round(mask.width * 66 / mask.height), 66), Image.Resampling.LANCZOS)
+        # The packaged Confessions prompt already contains two lines.
+        height = 66 if title == PROMPT else 26
+        width = round(mask.width * height / mask.height)
+        mask = mask.resize((width, height), Image.Resampling.LANCZOS)
+        mask = ImageOps.contain(mask, (960, height), Image.Resampling.LANCZOS)
         image = Image.new("RGBA", (1120, mask.height + 32))
         left = (1120 - mask.width) // 2 + 2
         image.alpha_composite(paint(mask), (left, 16))
@@ -97,7 +109,14 @@ def title_image(title, finish="silver_neon", text_color=None, *, shimmer=False, 
     height, gap = 26, 16
     scaled = []
     for index, glyph in enumerate(glyphs):
-        target_height = 28 if len(parts) == 2 and index == 1 else height
+        if len(parts) == 2 and index == 1:
+            target_height = 28
+        elif numbered:
+            if bounds := glyph.getbbox():
+                glyph = glyph.crop(bounds)
+            target_height = 24
+        else:
+            target_height = height
         scaled.append(
             glyph.resize(
                 (max(1, round(glyph.width * target_height / glyph.height)), target_height),

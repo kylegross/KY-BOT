@@ -8,7 +8,7 @@ from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont
 SECTION_HEADING_LEFT = 6
 
 
-def section_rule(image, ink_right, style, text_color=None):
+def section_rule(image, ink_right, style, text_color=None, *, width=1):
     """Continue a decorative section heading with the Command Center's fine right-hand rule."""
     from ky_bot.design.collection import COLOURS
 
@@ -19,7 +19,7 @@ def section_rule(image, ink_right, style, text_color=None):
 
         color = ImageColor.getrgb(text_colour(text_color) or COLOURS[style]) + (120,)
         ImageDraw.Draw(image).line(
-            (left, image.height // 2, right, image.height // 2), fill=color, width=1
+            (left, image.height // 2, right, image.height // 2), fill=color, width=width
         )
 
 

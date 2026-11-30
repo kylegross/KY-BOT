@@ -6,7 +6,8 @@ import discord
 from PIL import Image, ImageDraw, ImageOps
 
 from ky_bot.confessions.appearance import configured_artwork, standard_artwork
-from ky_bot.confessions.headings import lettering, title_image
+from ky_bot.confessions.cards import large_submission_text
+from ky_bot.confessions.headings import DIVIDER, lettering, title_image
 from ky_bot.design.collection import COLOURS
 from ky_bot.design.image_text import metallic_ink
 from ky_bot.views.media import NoAltMediaGalleryItem
@@ -20,7 +21,7 @@ def artwork_bytes(config, kind):
     return configured_artwork(config, kind, renderer=standard_artwork)
 
 
-def heading_image(text, config, decorated=False):
+def heading_image(text, config, decorated=False, *, centered=False, numbered=False):
     if not decorated:
         return title_image(
             text,
@@ -28,6 +29,8 @@ def heading_image(text, config, decorated=False):
             config["text_color"],
             shimmer=True,
             line_color=config.get("line_color"),
+            centered=centered,
+            numbered=numbered,
         )
     mask = ImageOps.contain(lettering(text), (760, 32), Image.Resampling.LANCZOS)
     image = Image.new("RGBA", (1120, mask.height + 32))
@@ -60,10 +63,11 @@ class Panel(discord.ui.LayoutView):
         self.files[name] = data
         self.panel.add_item(discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://" + name)))
 
-    def heading(self, text, config, decorated=False):
+    def heading(self, text, config, decorated=False, *, centered=False, numbered=False):
         if text.strip():
             self.image(
-                f"advice_heading_{len(self.files)}.png", heading_image(text, config, decorated)
+                f"advice_heading_{len(self.files)}.png",
+                heading_image(text, config, decorated, centered=centered, numbered=numbered),
             )
 
     def footer(self, config, *, divider=True):
@@ -112,7 +116,7 @@ def submission_panel(channel, config, *, preview=False):
     from .command import Action
 
     view = Panel(config)
-    view.heading(config["panel_title"], config, True)
+    view.heading(config["panel_title"], config, centered=True)
     button = Action(channel, "ask", label=config["submit_label"])
     button.item.disabled = preview
     text = safe(config["panel_text"])
@@ -131,12 +135,13 @@ def post_panel(post, config, *, review=False):
     view = Panel(config)
     number = post["data"]["number"]
     title = (
-        f"{config['response_title']} · QUESTION #{number}"
+        f"{config['response_title']} · QUESTION{DIVIDER}{number}"
         if post["parent"]
-        else f"{config['title']} #{number}"
+        else f"{config['title']}{DIVIDER}{number}"
     )
-    view.heading(title, config)
-    view.panel.add_item(discord.ui.TextDisplay(safe(post["body"])))
+    view.heading(title, config, numbered=True)
+    body = safe(post["body"]) if review or post["parent"] else large_submission_text(post["body"])
+    view.panel.add_item(discord.ui.TextDisplay(body))
     if post["parent"]:
         name = post["data"].get("public_author")
         view.panel.add_item(
@@ -165,7 +170,5 @@ def post_panel(post, config, *, review=False):
                 )
             )
         )
-    # Stable reference also lets delivery recovery find a post after a connection failure.
-    view.panel.add_item(discord.ui.TextDisplay(f"-# Reference: {post['id']}"))
     view.footer(config)
     return view

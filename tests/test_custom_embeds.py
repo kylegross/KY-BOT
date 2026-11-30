@@ -416,15 +416,39 @@ class CustomEmbedTests(unittest.IsolatedAsyncioTestCase):
         session.page = "formatting"
         view = Editor(session)
         pickers = [item for item in view.walk_children() if isinstance(item, discord.ui.Select)]
-        self.assertEqual(len(pickers), 3)
-        self.assertEqual(len(pickers[-1].options), 5)
-        pickers[-1]._values = ["gold"]
+        self.assertEqual(len(pickers), 4)
+        self.assertEqual(len(pickers[-2].options), 5)
+        pickers[-2]._values = ["gold"]
         with patch.object(session, "show", new=AsyncMock()):
-            await pickers[-1].callback(self.interaction())
+            await pickers[-2].callback(self.interaction())
+        view.stop()
+        session.row = await self.store.get(1, self.ident)
+        view = Editor(session)
+        line_picker = next(
+            item
+            for item in view.walk_children()
+            if isinstance(item, discord.ui.Select)
+            and item.placeholder == "Choose a heading line color"
+        )
+        line_picker._values = ["red_iridescent"]
+        with patch.object(session, "show", new=AsyncMock()):
+            await line_picker.callback(self.interaction())
         saved = (await self.store.get(1, self.ident))["draft"]
         self.assertEqual(saved["text_finish"], "gold")
         self.assertIsNone(saved["text_color"])
+        self.assertEqual(saved["line_finish"], "red_iridescent")
         view.stop()
+
+    async def test_decorative_heading_line_renders_preset_custom_and_hidden(self):
+        draft = defaults() | dict(sections=[dict(heading="Exposure", body="Text")])
+        for changes, expected in (
+            ({"line_finish": "gold"}, (232, 196, 124, 120)),
+            ({"line_color": "#39DCCB"}, (57, 220, 203, 120)),
+            ({"line_finish": "off"}, (0, 0, 0, 0)),
+        ):
+            _, (attachment,) = render(draft | changes)
+            with Image.open(attachment.fp) as image:
+                self.assertEqual(image.getpixel((image.width - 9, image.height // 2)), expected)
 
     async def test_all_editor_pages_and_modals_fit_discord_limits(self):
         await self.save(header=image_upload(self.png()), footer=image_upload(self.png()))
@@ -477,6 +501,7 @@ class CustomEmbedTests(unittest.IsolatedAsyncioTestCase):
             "footer_text",
             "name",
             "color",
+            "line_color",
             "count",
             "format",
             "header",

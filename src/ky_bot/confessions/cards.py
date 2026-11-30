@@ -17,6 +17,15 @@ def safe(text):
     return discord.utils.escape_mentions(str(text))
 
 
+def large_submission_text(body):
+    lines = safe(body).splitlines()
+    content = "\n".join("## " + line if line.strip() else "" for line in lines)
+    if len(content) > 3000:
+        # Keep all words visible for unusually line-heavy submissions.
+        return "## " + " ".join(lines)
+    return content
+
+
 def privacy(config):
     parts = ["Your name and avatar will not appear in the public channel."]
     if config["approval"]:
@@ -64,6 +73,8 @@ class Card(discord.ui.LayoutView):
         timeout=None,
         show_footer_text=True,
         large_body=False,
+        submission_prompt=False,
+        numbered_title=False,
     ):
         super().__init__(timeout=timeout)
         panel = discord.ui.Container(accent_colour=int(config["color"], 16))
@@ -75,19 +86,13 @@ class Card(discord.ui.LayoutView):
             config.get("text_finish", "silver_neon"),
             config.get("text_color"),
             line_color=config.get("line_color"),
+            centered=submission_prompt,
+            numbered=numbered_title,
         )
         panel.add_item(
             discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://confession_title.png"))
         )
-        content = safe(body)
-        if large_body:
-            # Native Discord headings are larger and bold, including wrapped lines.
-            content = "\n".join(
-                "## " + line if line.strip() else "" for line in content.splitlines()
-            )
-            if len(content) > 3000:
-                # Keep all words visible for unusually line-heavy submissions.
-                content = "## " + " ".join(safe(body).splitlines())
+        content = large_submission_text(body) if large_body else safe(body)
         panel.add_item(discord.ui.TextDisplay(content))
         if detail:
             panel.add_item(discord.ui.TextDisplay(detail))
@@ -139,6 +144,7 @@ def post_card(config, post, *, staff=False, buttons=()):
         buttons=buttons,
         show_footer_text=staff and config["footer_text"] != "KY BOT · Confessions",
         large_body=not staff,
+        numbered_title=True,
     )
 
 

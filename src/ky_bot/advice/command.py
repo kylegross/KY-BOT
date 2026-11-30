@@ -462,7 +462,8 @@ class Advice(commands.Cog):
         async for message in channel.history(limit=None, after=after, oldest_first=True):
             if message.author.id != self.bot.user.id:
                 continue
-            # Components V2 content is nested in message components.
+            # Post and review buttons carry their delivery ID in their custom IDs.
+            # Nested text also matches older posts and separate logs.
             if marker in (message.content or "") or any(
                 marker in str(component.to_dict()) for component in message.components
             ):

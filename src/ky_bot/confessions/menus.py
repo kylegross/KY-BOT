@@ -1017,6 +1017,7 @@ class Admin(discord.ui.LayoutView):
                     config,
                     config["panel_title"],
                     config["panel_text"],
+                    submission_prompt=True,
                     detail="Private preview · No submission will be sent.",
                     show_footer_text=config["footer_text"] != "KY BOT · Confessions",
                     buttons=[discord.ui.Button(label=config["submit_label"], disabled=True)],

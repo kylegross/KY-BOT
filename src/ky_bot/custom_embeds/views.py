@@ -391,6 +391,8 @@ class Session:
             changes = {"saved_colors": colors}
             if target:
                 changes[target] = color.removeprefix("#") if target == "color" else color
+                if target == "line_color":
+                    changes["line_finish"] = None
             async with self.lock:
                 async with self.cog.lock(self.ident):
                     revision = await self.cog.store.save(
@@ -441,6 +443,7 @@ class EditModal(discord.ui.Modal):
                 "name": "Saved draft name",
                 "color": "Custom highlight color",
                 "text_color": "Panel heading color",
+                "line_color": "Custom heading line color",
                 "section_add": "Add section",
                 "section_edit": "Edit section",
                 "count": "Sticky message count",
@@ -520,12 +523,14 @@ class EditModal(discord.ui.Modal):
                     7,
                     False,
                 ),
+            ],
+            "line_color": [
                 (
                     "line_color",
-                    "Line hex (blank follows text)",
+                    "Heading line color · #RRGGBB",
                     draft.get("line_color") or "",
                     7,
-                    False,
+                    True,
                 ),
             ],
             "section_add": [
@@ -588,6 +593,8 @@ class EditModal(discord.ui.Modal):
                     changes = dict(sections=sections)
                 elif self.mode == "color":
                     changes["color"] = color(changes["color"])
+                elif self.mode == "line_color":
+                    changes["line_finish"] = None
                 elif self.mode == "count":
                     try:
                         count = int(changes["sticky_every"])
@@ -787,6 +794,36 @@ class Editor(Base):
 
             finish.callback = choose_finish
             self.panel.add_item(discord.ui.ActionRow(finish))
+            self.text("**TRAILING HEADING LINE**\nChoose a line color for decorative headings.")
+            line_selection = "__custom" if data["line_color"] else data["line_finish"] or "match"
+            line = discord.ui.Select(
+                placeholder="Choose a heading line color",
+                options=[
+                    discord.SelectOption(label=label, value=key, default=key == line_selection)
+                    for key, label in {
+                        "match": "Match heading",
+                        "off": "No trailing line",
+                        **FINISHES,
+                        "__custom": "Custom color…",
+                    }.items()
+                ],
+            )
+
+            async def choose_line(i):
+                selection = line.values[0]
+                if selection == "__custom":
+                    await i.response.send_modal(EditModal(s, "line_color"))
+                    return
+                await i.response.defer()
+                await s.save(
+                    i,
+                    revision,
+                    line_finish=None if selection == "match" else selection,
+                    line_color=None,
+                )
+
+            line.callback = choose_line
+            self.panel.add_item(discord.ui.ActionRow(line))
             self.row(
                 "**SAVED CUSTOM COLORS**\nName and reuse text, line and highlight colors.",
                 button("Saved colors", s.open_saved_colors),

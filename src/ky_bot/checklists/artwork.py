@@ -21,7 +21,9 @@ def png(image):
     return stream.getvalue()
 
 
-def title_image(title, style, text_color=None, line_color=None, *, shimmer=False):
+def title_image(
+    title, style, text_color=None, line_color=None, *, shimmer=False, show_line=True, line_width=1
+):
     from ky_bot.design.typography import TypographyError, UnsupportedCharacterError
 
     text = title.upper()
@@ -44,7 +46,14 @@ def title_image(title, style, text_color=None, line_color=None, *, shimmer=False
         ink = text_ink(mask, style, text_color)
     label = Image.new("RGBA", (1120, mask.height + 32))
     label.alpha_composite(ink, (SECTION_HEADING_LEFT, 16))
-    section_rule(label, SECTION_HEADING_LEFT + mask.width, style, line_color or text_color)
+    if show_line:
+        section_rule(
+            label,
+            SECTION_HEADING_LEFT + mask.width,
+            style,
+            line_color or text_color,
+            width=line_width,
+        )
     return png(label)
 
 
