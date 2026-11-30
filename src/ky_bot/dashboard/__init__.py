@@ -173,10 +173,14 @@ def create_app(settings: DashboardSettings, http: ClientSession, bot=None) -> we
     async def browser_script(request):
         return web.FileResponse(STATIC / "sign-in.js")
 
+    async def guide_script(request):
+        return web.FileResponse(STATIC / "command-guide.js")
+
     app.router.add_get("/dashboard", dashboard_redirect)
     app.router.add_get(ROOT, dashboard.index)
     app.router.add_get(ROOT + "dashboard.css", stylesheet)
     app.router.add_get(ROOT + "sign-in.js", browser_script)
+    app.router.add_get(ROOT + "command-guide.js", guide_script)
     app.router.add_static(ROOT + "art/", STATIC / "art")
     app.router.add_get(ROOT + "auth/login", dashboard.login)
     app.router.add_get(CALLBACK, dashboard.callback)

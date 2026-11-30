@@ -6,6 +6,7 @@
   <title>KY BOT Dashboard</title>
   <link rel="icon" href="art/ky-bot-icon.png" type="image/png">
   <link rel="stylesheet" href="dashboard.css">
+  <script src="command-guide.js" defer></script>
 </head>
 <body class="dashboard">
   <a class="skip-link" href="#main-menu">Skip to main menu</a>
@@ -44,37 +45,37 @@
     <section id="member-commands" aria-labelledby="member-title" class="guide">
       <h2 id="member-title" class="section-title"><img src="art/member-commands.png" alt="Member Commands" width="899" height="63"></h2>
       <div class="guide-grid">
-        <article>
-          <h3>Getting Started</h3>
+        <details class="guide-card">
+          <summary>Getting Started</summary>
           <dl>
             <div><dt><code>/help</code></dt><dd>Explore KY BOT and its available tools.</dd></div>
             <div><dt><code>/ping</code></dt><dd>Check whether KY BOT is responding.</dd></div>
           </dl>
-        </article>
-        <article>
-          <h3>Community &amp; Privacy</h3>
+        </details>
+        <details class="guide-card">
+          <summary>Community &amp; Privacy</summary>
           <dl>
             <div><dt><code>/advice</code></dt><dd>Privately ask an anonymous question.</dd></div>
             <div><dt><code>/ask-advice</code></dt><dd>Another way to open the anonymous advice form.</dd></div>
             <div><dt><code>/confess</code></dt><dd>Privately submit an anonymous confession.</dd></div>
             <div><dt><code>/ticket manage</code></dt><dd>Open the controls available to you inside a ticket channel.</dd></div>
           </dl>
-        </article>
-        <article>
-          <h3>Emojis &amp; Stickers</h3>
+        </details>
+        <details class="guide-card">
+          <summary>Emojis &amp; Stickers</summary>
           <dl>
             <div><dt><code>/steal set</code></dt><dd>Save a destination server where you have Create Expressions or Manage Expressions permission.</dd></div>
             <div><dt><code>/steal emoji</code></dt><dd>Copy custom emojis from text or a message to your destination.</dd></div>
             <div><dt><code>/steal sticker</code></dt><dd>Copy a posted sticker to your destination.</dd></div>
           </dl>
-        </article>
-        <article>
-          <h3>Message Commands</h3>
+        </details>
+        <details class="guide-card">
+          <summary>Message Commands</summary>
           <dl>
             <div><dt><kbd>Steal emojis / stickers</kbd></dt><dd>Open a message’s Apps menu to copy its custom emojis or stickers.</dd></div>
             <div><dt><kbd>Delete header/footer</kbd></dt><dd>Open the Apps menu on an artwork post to delete your own export. Other posts require Manage Messages permission.</dd></div>
           </dl>
-        </article>
+        </details>
       </div>
     </section>
 
@@ -84,12 +85,12 @@
         <p>Use these in Discord with the required server permissions.</p>
       </header>
       <div class="guide-grid">
-        <article id="server-setup">
-          <h3>Server Setup &amp; Logs</h3>
+        <details class="guide-card" id="server-setup">
+          <summary>Server Setup &amp; Logs</summary>
           <dl><div><dt><code>/settings</code></dt><dd>Open the Command Center for the welcome experience, server activity logs, and other settings.</dd></div></dl>
-        </article>
-        <article id="automation">
-          <h3>General Settings</h3>
+        </details>
+        <details class="guide-card" id="automation">
+          <summary>General Settings</summary>
           <dl>
             <div><dt><code>/autodelete</code></dt><dd>Configure automatic message cleanup.</dd></div>
             <div><dt><code>/autothread</code></dt><dd>Configure automatic threads.</dd></div>
@@ -97,9 +98,9 @@
             <div><dt><code>/purge</code></dt><dd>Review a one-time message cleanup.</dd></div>
             <div><dt><code>/nsfw toggle</code></dt><dd>Set a channel’s age restriction and optionally configure flash logs.</dd></div>
           </dl>
-        </article>
-        <article id="community-admin">
-          <h3>Community Features</h3>
+        </details>
+        <details class="guide-card" id="community-admin">
+          <summary>Community Features</summary>
           <dl>
             <div><dt><code>/community settings</code></dt><dd>Open Community Features to configure Leveling, Confessions, Media Removal, Ask for Advice, and Ask to DM/FR.</dd></div>
             <div><dt><code>/xp add</code></dt><dd>Add XP to a member.</dd></div>
@@ -107,26 +108,26 @@
             <div><dt><code>/xp level</code></dt><dd>Set a member’s XP to the start of a specific level.</dd></div>
             <div><dt><code>/remove-media</code></dt><dd>Review permanent removal of a member’s uploaded images and videos.</dd></div>
           </dl>
-        </article>
-        <article id="moderation">
-          <h3>Moderation</h3>
+        </details>
+        <details class="guide-card" id="moderation">
+          <summary>Moderation</summary>
           <dl>
             <div><dt><code>/timeout</code></dt><dd>Review a custom timeout for a member.</dd></div>
             <div><dt><code>/kick</code></dt><dd>Review and kick a member.</dd></div>
             <div><dt><code>/ban</code></dt><dd>Review and ban a member.</dd></div>
           </dl>
-        </article>
-        <article id="tickets">
-          <h3>Tickets</h3>
+        </details>
+        <details class="guide-card" id="tickets">
+          <summary>Tickets</summary>
           <dl><div><dt><code>/ticket setup</code></dt><dd>Configure support panels, ticket types, staff, and logs.</dd></div></dl>
-        </article>
-        <article id="publishing">
-          <h3>Embeds &amp; Checklists</h3>
+        </details>
+        <details class="guide-card" id="publishing">
+          <summary>Embeds &amp; Checklists</summary>
           <dl>
             <div><dt><code>/create embed</code></dt><dd>Open the custom embed editor.</dd></div>
             <div><dt><code>/create checklist</code></dt><dd>Create or update a channel checklist.</dd></div>
           </dl>
-        </article>
+        </details>
       </div>
     </section>
   </main>
