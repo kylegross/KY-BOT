@@ -1,10 +1,13 @@
 import unittest
-from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
+import discord
 from aiohttp import ClientSession, web
 from aiohttp.test_utils import TestClient, TestServer
 
+from ky_bot.admin_functions.settings_repository import GuildSettings
 from ky_bot.config import DashboardSettings
 from ky_bot.dashboard import CALLBACK, ROOT, SESSION_COOKIE, STATE_COOKIE, Dashboard, create_app
 
@@ -12,6 +15,104 @@ CONFIG = DashboardSettings("https://ky.example", "123456789012345678", "secret",
 
 
 class DashboardTests(unittest.IsolatedAsyncioTestCase):
+    async def test_admin_controls_require_a_selected_server_and_live_permissions(self):
+        member = SimpleNamespace(
+            id=123, bot=False, guild_permissions=discord.Permissions(administrator=True)
+        )
+        guild = SimpleNamespace(
+            id=456,
+            name="Test <Server>",
+            unavailable=False,
+            owner_id=999,
+            text_channels=[],
+            get_member=Mock(return_value=member),
+            fetch_member=AsyncMock(return_value=member),
+        )
+        stored = GuildSettings(guild.id)
+        repository = SimpleNamespace(
+            get=AsyncMock(return_value=stored),
+            set_welcome_channel=AsyncMock(),
+            clear_log_channel=AsyncMock(),
+            clear_member_log_channel=AsyncMock(),
+        )
+        service = SimpleNamespace(
+            repository=repository,
+            set_welcome_channel=AsyncMock(),
+            set_log_channel=AsyncMock(),
+            set_member_log_channel=AsyncMock(),
+            set_welcome_message=AsyncMock(),
+        )
+        member_only = SimpleNamespace(
+            id=789,
+            name="Member-only server",
+            unavailable=False,
+            owner_id=999,
+            get_member=Mock(
+                return_value=SimpleNamespace(
+                    bot=False, guild_permissions=discord.Permissions(manage_guild=True)
+                )
+            ),
+        )
+        unavailable = SimpleNamespace(id=999, name="Unavailable server", unavailable=True)
+        bot = SimpleNamespace(
+            guilds=[guild, member_only, unavailable],
+            is_ready=lambda: True,
+            get_guild=lambda guild_id: guild if guild_id == guild.id else None,
+            server_settings=service,
+        )
+        async with TestClient(TestServer(create_app(CONFIG, None, bot))) as client:
+            login = await client.get(ROOT + "auth/login", allow_redirects=False)
+            state = login.cookies[STATE_COOKIE].value
+            with patch.object(Dashboard, "discord_user", new=AsyncMock(return_value="123")):
+                response = await client.get(
+                    CALLBACK,
+                    params={"code": "test", "state": state},
+                    cookies={STATE_COOKIE: state},
+                    allow_redirects=False,
+                )
+            cookies = {SESSION_COOKIE: response.cookies[SESSION_COOKIE].value}
+            response = await client.get(ROOT, cookies=cookies)
+            guide = await response.text()
+            self.assertIn("Select a server", guide)
+            self.assertIn("Test &lt;Server&gt;", guide)
+            self.assertNotIn(member_only.name, guide)
+            self.assertNotIn(unavailable.name, guide)
+            self.assertNotIn("Publish to Discord", guide)
+
+            response = await client.get(
+                ROOT + "manage/?server=456", cookies=cookies, allow_redirects=False
+            )
+            self.assertEqual(response.headers["Location"], ROOT + "manage/456/overview")
+            path = ROOT + "manage/456/welcome"
+            response = await client.get(path, cookies=cookies)
+            self.assertIn("Save message", await response.text())
+            self.assertEqual(
+                (await client.get(ROOT + "manage/555/welcome", cookies=cookies)).status, 404
+            )
+            fields = {"action": "message", "message": "Hello {member}!"}
+            response = await client.post(path, cookies=cookies, data=fields)
+            self.assertEqual(response.status, 403)
+            member.guild_permissions = discord.Permissions.none()
+            guide = await (await client.get(ROOT, cookies=cookies)).text()
+            self.assertNotIn("Test &lt;Server&gt;", guide)
+            response = await client.get(ROOT + "manage/?server=456", cookies=cookies)
+            self.assertEqual(response.status, 403)
+            response = await client.post(
+                path, cookies=cookies, data=fields, headers={"Origin": CONFIG.origin}
+            )
+            self.assertEqual(response.status, 403)
+            service.set_welcome_message.assert_not_awaited()
+            member.guild_permissions = discord.Permissions(administrator=True)
+            response = await client.post(
+                path,
+                cookies=cookies,
+                data=fields,
+                headers={"Origin": CONFIG.origin},
+                allow_redirects=False,
+            )
+            self.assertEqual(response.headers["Location"], path + "?saved=1")
+            service.set_welcome_message.assert_awaited_once_with(456, "Hello {member}!")
+
     async def test_exchanges_code_for_discord_identity(self):
         async def token(request):
             self.assertEqual(
@@ -86,8 +187,9 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("<code>/community settings</code>", page)
             for text in ("Member Commands", "Admin Commands", "General Settings", "Ask for Advice"):
                 self.assertIn(text, page)
-            for topic in ("member-commands", "admin-commands", "automation", "community-admin"):
+            for topic in ("member-commands", "admin-commands"):
                 self.assertIn(f'href="#{topic}"', page)
+            for topic in ("member-commands", "admin-commands", "automation", "community-admin"):
                 self.assertIn(f'id="{topic}"', page)
             response = await client.get(ROOT + "dashboard.css")
             self.assertEqual(response.status, 200)

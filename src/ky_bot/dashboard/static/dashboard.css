@@ -109,6 +109,29 @@ article:target { border-color: var(--accent); }
 .copy-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.35rem; }
 .copy-row input { flex: 1 1 16rem; min-width: 0; padding: 0.5rem; border: 1px solid var(--border); border-radius: 0.4rem; background: #10141b; color: inherit; font: inherit; }
 
+.server-picker { margin-bottom: 1.25rem; padding: 0.8rem 1rem; border: 1px solid var(--border); border-radius: 0.6rem; background: var(--surface); }
+.server-picker form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.server-picker p { margin-top: 0.35rem; }
+.server-picker select { flex: 1 1 12rem; max-width: 30rem; }
+.settings-heading { margin-bottom: 1rem; }
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 0.85rem; }
+.setting { padding: 1rem; }
+.setting h2 { font-size: 1.15rem; margin-bottom: 0.75rem; }
+.setting form, .setting label { display: grid; gap: 0.5rem; }
+.setting form > .button { justify-self: start; margin-top: 0.35rem; }
+.setting input, .setting select, .setting textarea, .server-picker select {
+  min-width: 0;
+  padding: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: #10141b;
+  color: inherit;
+  font: inherit;
+}
+.setting textarea { resize: vertical; }
+main > [role="alert"], main > [role="status"] { margin-bottom: 1rem; }
+main > p a { color: var(--accent); }
+
 [hidden] { display: none; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .skip-link { position: fixed; z-index: 1; top: 0.5rem; left: 0.5rem; padding: 0.5rem; background: var(--surface); color: inherit; }

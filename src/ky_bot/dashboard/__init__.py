@@ -47,13 +47,28 @@ class Dashboard:
         self.http = http
         self.redirect_uri = settings.origin + CALLBACK
         self.sessions: dict[str, tuple[str, float]] = {}
+        self.command_center = None
 
-    async def index(self, request):
+    def session_user(self, request):
         key = request.cookies.get(SESSION_COOKIE, "")
         session = self.sessions.get(key)
         if session and session[1] > time.monotonic():
-            return web.FileResponse(STATIC / "index.html")
+            return int(session[0])
         self.sessions.pop(key, None)
+        return None
+
+    async def index(self, request):
+        user_id = self.session_user(request)
+        if user_id is not None:
+            if self.command_center:
+                html = (STATIC / "index.html").read_text(encoding="utf-8")
+                return web.Response(
+                    text=html.replace(
+                        "<!-- server selection -->", self.command_center.selector(user_id)
+                    ),
+                    content_type="text/html",
+                )
+            return web.FileResponse(STATIC / "index.html")
         html = (STATIC / "signin.html").read_text(encoding="utf-8")
         notice = (
             '<p role="alert">Discord sign-in could not be completed. Try again.</p>'
@@ -145,9 +160,9 @@ class Dashboard:
         raise response
 
 
-def create_app(settings: DashboardSettings, http: ClientSession) -> web.Application:
+def create_app(settings: DashboardSettings, http: ClientSession, bot=None) -> web.Application:
     dashboard = Dashboard(settings, http)
-    app = web.Application(middlewares=[response_headers])
+    app = web.Application(middlewares=[response_headers], client_max_size=9 * 1024 * 1024)
 
     async def dashboard_redirect(request):
         raise web.HTTPSeeOther(ROOT)
@@ -166,13 +181,18 @@ def create_app(settings: DashboardSettings, http: ClientSession) -> web.Applicat
     app.router.add_get(ROOT + "auth/login", dashboard.login)
     app.router.add_get(CALLBACK, dashboard.callback)
     app.router.add_post(ROOT + "auth/logout", dashboard.logout)
+    if bot is not None:
+        from .command_center import DashboardCommandCenter
+
+        dashboard.command_center = DashboardCommandCenter(dashboard, bot)
+        dashboard.command_center.register(app.router)
     return app
 
 
 @asynccontextmanager
-async def serve_dashboard(settings: DashboardSettings):
+async def serve_dashboard(settings: DashboardSettings, bot):
     async with ClientSession(timeout=ClientTimeout(total=10), raise_for_status=True) as http:
-        runner = web.AppRunner(create_app(settings, http), access_log=None)
+        runner = web.AppRunner(create_app(settings, http, bot), access_log=None)
         await runner.setup()
         try:
             await web.TCPSite(runner, "0.0.0.0", settings.port).start()

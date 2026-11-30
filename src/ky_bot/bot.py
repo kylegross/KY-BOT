@@ -91,7 +91,7 @@ class KYBot(commands.Bot):
         else:
             log.info("Command sync skipped (COMMAND_SYNC=none)")
         if self.settings.dashboard:
-            await self.resources.enter_async_context(serve_dashboard(self.settings.dashboard))
+            await self.resources.enter_async_context(serve_dashboard(self.settings.dashboard, self))
 
     async def on_ready(self) -> None:
         log.info(
