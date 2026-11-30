@@ -6,15 +6,67 @@ from urllib.parse import parse_qs, urlsplit
 import discord
 from aiohttp import ClientSession, web
 from aiohttp.test_utils import TestClient, TestServer
+from multidict import MultiDict
 
+from ky_bot.admin_functions.autoreact.store import Store as ReactionStore
 from ky_bot.admin_functions.settings_repository import GuildSettings
 from ky_bot.config import DashboardSettings
 from ky_bot.dashboard import CALLBACK, ROOT, SESSION_COOKIE, STATE_COOKIE, Dashboard, create_app
+from ky_bot.dashboard.command_center import DashboardCommandCenter
 
 CONFIG = DashboardSettings("https://ky.example", "123456789012345678", "secret", 8080)
 
 
 class DashboardTests(unittest.IsolatedAsyncioTestCase):
+    def test_autoreact_edits_the_live_rule_store_and_rejects_stale_actions(self):
+        store = ReactionStore(":memory:")
+        self.addCleanup(store.db.close)
+        controller = DashboardCommandCenter(
+            None,
+            SimpleNamespace(
+                get_cog=lambda name: SimpleNamespace(store=store) if name == "AutoReact" else None
+            ),
+        )
+        channel = Mock(spec=discord.TextChannel)
+        channel.id = 7
+        channel.name = "reactions"
+        channel.permissions_for.return_value = discord.Permissions(
+            view_channel=True, read_message_history=True, add_reactions=True
+        )
+        another = Mock(spec=discord.TextChannel)
+        another.id, another.name = 8, "more-reactions"
+        another.permissions_for = channel.permissions_for
+        channels = {7: channel, 8: another}
+        guild = SimpleNamespace(
+            id=11, text_channels=list(channels.values()), get_channel=channels.get
+        )
+        channel.guild = guild
+        another.guild = guild
+        guild.me = object()
+        create = MultiDict(channel="7", revision="", emojis="👍", content="image", threads="1")
+        create.add("channel", "8")
+        create.add("revision", "")
+        self.assertEqual(controller.save_reaction_rule(guild, create, "save"), [7, 8])
+        rule = store.get(11, 7)
+        self.assertEqual(rule["settings"]["emojis"], ["👍"])
+        self.assertEqual(rule["settings"]["content"], ["image"])
+        self.assertTrue(rule["settings"]["threads"])
+        self.assertEqual(store.get(11, 8)["settings"], rule["settings"])
+        self.assertIn("Configure Reactions", controller.reaction_forms(guild, ["7", "8"]))
+        current = MultiDict(channel="7", revision=rule["revision"])
+        controller.save_reaction_rule(guild, current, "off")
+        self.assertFalse(store.get(11, 7)["enabled"])
+        with self.assertRaisesRegex(ValueError, "rule changed"):
+            controller.save_reaction_rule(guild, current, "on")
+        current["revision"] = store.get(11, 7)["revision"]
+        controller.save_reaction_rule(guild, current, "on")
+        current["revision"] = store.get(11, 7)["revision"]
+        with self.assertRaisesRegex(ValueError, "Confirm"):
+            controller.save_reaction_rule(guild, current, "remove")
+        current["confirm"] = "1"
+        controller.save_reaction_rule(guild, current, "remove")
+        self.assertIsNone(store.get(11, 7))
+
     async def test_admin_controls_require_a_selected_server_and_live_permissions(self):
         member = SimpleNamespace(
             id=123, bot=False, guild_permissions=discord.Permissions(administrator=True)

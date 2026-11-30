@@ -129,6 +129,13 @@ article:target { border-color: var(--accent); }
   font: inherit;
 }
 .setting textarea { resize: vertical; }
+.channel-picker { display: flex; align-items: end; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 1rem; }
+.channel-picker label { display: grid; gap: 0.3rem; }
+.channel-picker select { padding: 0.55rem; border: 1px solid var(--border); border-radius: 0.4rem; background: var(--surface); font: inherit; color: inherit; }
+.reaction-list { margin-bottom: 1rem; }
+.reaction-list a { color: var(--accent); }
+.setting fieldset { min-width: 0; border: 1px solid var(--border); border-radius: 0.4rem; }
+.setting .check { display: flex; gap: 0.4rem; align-items: baseline; }
 main > [role="alert"], main > [role="status"] { margin-bottom: 1rem; }
 main > p a { color: var(--accent); }
 

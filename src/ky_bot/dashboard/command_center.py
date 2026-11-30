@@ -2,10 +2,13 @@
 
 import re
 from html import escape
+from urllib.parse import urlencode
 
 import discord
 from aiohttp import web
 
+from ky_bot.admin_functions.autoreact import service as reactions
+from ky_bot.admin_functions.autoreact.store import CONTENT, FILTERS, defaults
 from ky_bot.design.footers import MAX_UPLOAD
 
 from . import ROOT
@@ -14,6 +17,7 @@ MANAGE = ROOT + "manage/"
 SECTIONS = {
     "overview": "Command Center Setup",
     "welcome": "Welcome Experience",
+    "autoreact": "AutoReact",
     "logs": "Logs",
 }
 EXCLUDABLE = {
@@ -150,7 +154,14 @@ class DashboardCommandCenter:
 
     def layout(self, guild, user_id, title, content, *, notice="", error=False):
         links = "".join(
-            f'<a href="{MANAGE}{guild.id}/{key}">{label}</a>' for key, label in SECTIONS.items()
+            f'<a href="{MANAGE}{guild.id}/{key}">{label}</a>'
+            for key, label in SECTIONS.items()
+            if key != "autoreact"
+        )
+        general = (
+            f"<details{' open' if title == SECTIONS['autoreact'] else ''}>"
+            "<summary>General Settings</summary>"
+            f'<a href="{MANAGE}{guild.id}/autoreact">AutoReact</a></details>'
         )
         status_code = 400 if error else 200
         status = (
@@ -172,7 +183,7 @@ class DashboardCommandCenter:
 <span>Dashboard</span></a>
 <nav aria-label="Dashboard"><a href="{ROOT}">Command Guide</a>
 <div class="nav-group"><p class="nav-heading">
-<img src="{ROOT}art/command-center.png" alt="Command Center"></p>{links}</div></nav>
+<img src="{ROOT}art/command-center.png" alt="Command Center"></p>{links}{general}</div></nav>
 <form class="sign-out" method="post" action="{ROOT}auth/logout">
 <button class="button" type="submit">Sign out</button></form></aside>
 <main id="configuration">{self.selector(user_id, guild.id)}
@@ -182,6 +193,11 @@ class DashboardCommandCenter:
 
     async def settings_page(self, request, guild, member, *, notice="", error=False):
         section = request.match_info["section"]
+        if section == "autoreact":
+            content = self.reaction_forms(guild, request.query.getall("channel", []))
+            return self.layout(
+                guild, member.id, SECTIONS[section], content, notice=notice, error=error
+            )
         saved = await self.bot.server_settings.repository.get(guild.id)
         if section == "overview":
             channel = saved.command_center_channel_id
@@ -287,6 +303,148 @@ class DashboardCommandCenter:
         artwork = await self.bot.server_settings.render_welcome_card(member)
         return web.Response(body=artwork, content_type="image/png")
 
+    def reaction_store(self):
+        cog = self.bot.get_cog("AutoReact")
+        if cog is None:
+            raise web.HTTPServiceUnavailable(text="AutoReact is unavailable.")
+        return cog.store
+
+    def reaction_forms(self, guild, selected):
+        store = self.reaction_store()
+        rules = {rule["channel"]: rule for rule in store.list(guild.id)}
+        channels = {channel.id: channel for channel in guild.text_channels}
+        try:
+            channel_ids = list(dict.fromkeys(map(snowflake, selected)))
+        except ValueError:
+            channel_ids = []
+        channel_ids = [cid for cid in channel_ids if cid in channels][:25]
+        picker = (
+            '<form class="channel-picker" method="get">'
+            '<label>Destination channels<select name="channel" multiple size="5" required>'
+            + "".join(
+                option(cid, "#" + channel.name, cid in channel_ids)
+                for cid, channel in channels.items()
+            )
+            + "</select></label>"
+            + '<button class="button" type="submit">Open channels</button></form>'
+        )
+        rules_list = "".join(
+            f'<li><a href="?channel={cid}">#{escape(channels[cid].name)}</a> '
+            f"{'Enabled' if rule['enabled'] else 'Paused'}</li>"
+            for cid, rule in rules.items()
+            if cid in channels
+        )
+        listing = (
+            '<article class="setting reaction-list"><h2>Saved Rules</h2>'
+            + (f"<ul>{rules_list}</ul>" if rules_list else "<p>No reaction rules are saved.</p>")
+            + "</article>"
+        )
+        if not channel_ids:
+            return picker + listing
+        saved_rules = [rules[cid] for cid in channel_ids if cid in rules]
+        settings = saved_rules[0]["settings"] if saved_rules else defaults()
+        identity = ""
+        for cid in channel_ids:
+            revision = escape(rules[cid]["revision"]) if cid in rules else ""
+            identity += (
+                f'<input type="hidden" name="channel" value="{cid}">'
+                f'<input type="hidden" name="revision" value="{revision}">'
+            )
+        fields = identity + field(
+            "emojis",
+            "Emojis",
+            " ".join(settings["emojis"]),
+            'required maxlength="2000" placeholder="Paste emojis or :server_emoji:"',
+        )
+        fields += (
+            "<fieldset><legend>Trigger content</legend>"
+            "<p>Clear All posts to use specific triggers.</p>"
+            + "".join(
+                f'<label class="check"><input type="checkbox" name="content" value="{value}"'
+                f"{' checked' if value in settings['content'] else ''}>{label}</label>"
+                for value, label in CONTENT.items()
+            )
+            + "</fieldset><fieldset><legend>Filters</legend>"
+            + "".join(
+                f'<label class="check"><input type="checkbox" name="{key}" value="1"'
+                f"{' checked' if settings[key] else ''}>{label}</label>"
+                for key, label in FILTERS.items()
+            )
+            + "</fieldset>"
+        )
+        if any(rule["settings"] != settings for rule in saved_rules):
+            controls = (
+                '<article class="setting"><h2>Configure Reactions</h2>'
+                "<p>These channels have different settings. Open one channel to edit its rule.</p>"
+                "</article>"
+            )
+        else:
+            controls = form("save", "Configure Reactions", fields, "Save rules")
+        if saved_rules:
+            if any(rule["enabled"] for rule in saved_rules):
+                controls += form("off", "Pause Reactions", identity, "Pause rules")
+            if any(not rule["enabled"] for rule in saved_rules):
+                controls += form("on", "Resume Reactions", identity, "Resume rules")
+            controls += form(
+                "remove",
+                "Remove Rule",
+                identity + '<label class="check"><input type="checkbox" name="confirm" value="1" '
+                "required>Remove the selected rules. Existing reactions stay on messages.</label>",
+                "Remove rules",
+            )
+        return picker + listing + '<div class="settings-grid">' + controls + "</div>"
+
+    def save_reaction_rule(self, guild, fields, action):
+        channel_ids = list(map(snowflake, fields.getall("channel", [])))
+        if not 1 <= len(channel_ids) <= 25 or len(set(channel_ids)) != len(channel_ids):
+            raise ValueError("Choose up to 25 distinct text channels in this server.")
+        channels = [guild.get_channel(cid) for cid in channel_ids]
+        if any(not isinstance(channel, discord.TextChannel) for channel in channels):
+            raise ValueError("Choose text channels in this server.")
+        revisions = fields.getall("revision", [])
+        if len(revisions) != len(channels) or any(
+            not isinstance(revision, str) or len(revision) > 64 for revision in revisions
+        ):
+            raise ValueError("Reload the rule and try again.")
+        expected = {
+            cid: revision or None for cid, revision in zip(channel_ids, revisions, strict=True)
+        }
+        store = self.reaction_store()
+        if action == "save":
+            existing = [
+                rule["settings"] for rule in store.list(guild.id) if rule["channel"] in expected
+            ]
+            if existing and any(settings != existing[0] for settings in existing):
+                raise ValueError(
+                    "These channels have different settings. Open one rule to edit it."
+                )
+            for channel in channels:
+                reactions.permissions(channel)
+            text = fields.get("emojis")
+            if not isinstance(text, str) or len(text) > 2000:
+                raise ValueError("Enter up to 2,000 characters of emojis.")
+            content = fields.getall("content", [])
+            if any(not isinstance(value, str) for value in content):
+                raise ValueError("Choose content types from the form.")
+            settings = {
+                "emojis": reactions.parse_emojis(text, guild),
+                "content": content,
+                **{key: fields.get(key) == "1" for key in FILTERS},
+            }
+            store.save(guild.id, channel_ids, settings, expected)
+        elif action in ("on", "off", "remove") and any(revisions):
+            selected = {cid: revision for cid, revision in expected.items() if revision}
+            if action == "on":
+                for channel in channels:
+                    if channel.id in selected:
+                        reactions.permissions(channel)
+            if action == "remove" and fields.get("confirm") != "1":
+                raise ValueError("Confirm that you want to remove this rule.")
+            store.action(guild.id, selected, action)
+        else:
+            raise ValueError("Choose an AutoReact rule action.")
+        return channel_ids
+
     async def save(self, request):
         if request.headers.get("Origin") != self.dashboard.settings.origin:
             raise web.HTTPForbidden()
@@ -296,14 +454,17 @@ class DashboardCommandCenter:
         guild, member = await self.administrator(request)
         fields = await request.post()
         try:
-            await self.save_setting(section, guild, fields)
+            channels = await self.save_setting(section, guild, fields)
         except ValueError as error:
             return await self.settings_page(request, guild, member, notice=str(error), error=True)
         except discord.HTTPException:
             return await self.settings_page(
                 request, guild, member, notice="Discord could not complete the change.", error=True
             )
-        raise web.HTTPSeeOther(f"{MANAGE}{guild.id}/{section}?saved=1")
+        destination = f"{MANAGE}{guild.id}/{section}?saved=1"
+        if section == "autoreact":
+            destination += "&" + urlencode([("channel", cid) for cid in channels])
+        raise web.HTTPSeeOther(destination)
 
     async def save_setting(self, section, guild, fields):
         service = self.bot.server_settings
@@ -311,6 +472,8 @@ class DashboardCommandCenter:
         action = fields.get("action")
         if not isinstance(action, str):
             raise ValueError("Choose a settings action.")
+        if section == "autoreact":
+            return self.save_reaction_rule(guild, fields, action)
         if (section, action) == ("overview", "publish"):
             await service.command_center_panels.publish(guild, snowflake(fields.get("channel")))
         elif (section, action) == ("welcome", "message"):
