@@ -70,7 +70,6 @@ function initReactionEditor(root) {
   const choice = browser.querySelector("[data-emoji-choice]");
   const selectedLabel = choice.querySelector("summary");
   const optionsPanel = choice.querySelector(".emoji-options");
-  const selectedPreview = browser.querySelector("[data-emoji-selected-preview]");
   const hoverPreview = browser.querySelector("[data-emoji-hover-preview]");
   let selectedEmoji;
   let orderIndex = -1;
@@ -122,7 +121,6 @@ function initReactionEditor(root) {
     selectedLabel.replaceChildren(
       option ? emojiLabel(option.value, option.textContent) : "No matching usable emojis"
     );
-    selectedPreview.replaceChildren(...(option ? [emojiIcon(option.value)] : []));
     hoverPreview.hidden = true;
     updateButtons();
   };

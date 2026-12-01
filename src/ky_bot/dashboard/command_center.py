@@ -134,8 +134,8 @@ def reaction_emoji_controls(guild):
         '<details class="emoji-choice" data-emoji-choice>'
         '<summary class="button" aria-label="Available emojis"></summary>'
         '<div class="emoji-options"></div></details>'
-        '<div class="emoji-previews" aria-hidden="true"><div data-emoji-selected-preview></div>'
-        '<div class="emoji-hover-preview" data-emoji-hover-preview hidden></div></div></div></div>'
+        '<div class="emoji-hover-preview" data-emoji-hover-preview aria-hidden="true" hidden>'
+        '</div></div></div>'
         f"<template>{choices}</template>"
         '<button class="button" type="button" data-emoji-add>Add emoji</button>'
         '<div>Reaction order<div class="emoji-order" data-emoji-order role="group" '

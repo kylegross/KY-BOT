@@ -379,22 +379,13 @@ article:target { border-color: var(--accent); }
 .reaction-disabled > * { margin-top: 0.65rem; }
 [data-reaction-editor][aria-busy="true"] { opacity: 0.5; }
 .emoji-choice-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 2.75rem;
-  align-items: start;
-  gap: 0.55rem;
+  position: relative;
   margin-top: 0.35rem;
 }
 .emoji-choice > summary.button { display: flex; }
-.emoji-previews { position: relative; }
-[data-emoji-selected-preview] {
-  display: grid;
-  place-items: center;
-  height: 2.75rem;
-}
 .emoji-hover-preview {
   position: absolute;
-  top: calc(100% + 0.35rem);
+  top: 3.1rem;
   right: 0;
   z-index: 2;
   padding: 0.5rem;
