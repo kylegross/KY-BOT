@@ -77,14 +77,20 @@ def color_field(name, label, value, *, palette=False):
     return (
         f'<fieldset class="color-field" data-color-field{palette_attribute}>'
         f"<legend>{escape(label)}</legend>"
+        '<div class="color-picker">'
+        '<div class="color-wheel" data-color-wheel data-color-visual aria-hidden="true" hidden>'
+        '<span class="color-thumb"></span>'
+        '<span class="color-popover" data-color-popover hidden></span></div>'
+        '<div class="color-controls">'
         '<div class="color-visual" data-color-visual hidden>'
-        '<div class="color-wheel" data-color-wheel aria-hidden="true"><span></span></div>'
+        '<div class="color-preview" aria-hidden="true"></div>'
         '<label>Hue<input data-hue type="range" min="0" max="359"></label>'
         '<label>Saturation<input data-saturation type="range" min="0" max="100"></label>'
         '<label>Brightness<input data-brightness type="range" min="0" max="100"></label>'
         "</div>"
         f'<label>HEX<input name="{name}" value="{escape(value)}" type="text" required '
-        'pattern="#?[0-9A-Fa-f]{6}" maxlength="7" spellcheck="false" data-hex></label></fieldset>'
+        'pattern="#?[0-9A-Fa-f]{6}" maxlength="7" spellcheck="false" data-hex></label>'
+        "</div></div></fieldset>"
     )
 
 

@@ -76,6 +76,7 @@ function hsvToHex(hue, saturation, brightness) {
 
 for (const field of document.querySelectorAll("[data-color-field]")) {
   const wheel = field.querySelector("[data-color-wheel]");
+  const popover = field.querySelector("[data-color-popover]");
   const hex = field.querySelector("[data-hex]");
   const hue = field.querySelector("[data-hue]");
   const saturation = field.querySelector("[data-saturation]");
@@ -87,7 +88,7 @@ for (const field of document.querySelectorAll("[data-color-field]")) {
     wheel.style.setProperty("--wheel-x", (50 + radius * Math.cos(angle)) + "%");
     wheel.style.setProperty("--wheel-y", (50 + radius * Math.sin(angle)) + "%");
     wheel.style.setProperty("--wheel-shade", 1 - Number(brightness.value) / 100);
-    wheel.style.setProperty("--wheel-color", "#" + hex.value.replace(/^#/, ""));
+    field.style.setProperty("--selected-color", "#" + hex.value.replace(/^#/, ""));
   };
   const readHex = () => {
     if (!/^#?[0-9a-f]{6}$/i.test(hex.value)) return false;
@@ -118,11 +119,16 @@ for (const field of document.querySelectorAll("[data-color-field]")) {
     writeHex();
   };
   wheel.addEventListener("pointerdown", event => {
+    if (!event.isPrimary || event.button !== 0) return;
     wheel.setPointerCapture(event.pointerId);
     point(event);
+    popover.hidden = false;
   });
   wheel.addEventListener("pointermove", event => {
     if (wheel.hasPointerCapture(event.pointerId)) point(event);
+  });
+  wheel.addEventListener("lostpointercapture", () => {
+    popover.hidden = true;
   });
   for (const control of [hue, saturation, brightness]) {
     control.addEventListener("input", writeHex);
@@ -137,5 +143,5 @@ for (const field of document.querySelectorAll("[data-color-field]")) {
     }
   });
   readHex();
-  field.querySelector("[data-color-visual]").hidden = false;
+  for (const visual of field.querySelectorAll("[data-color-visual]")) visual.hidden = false;
 }
