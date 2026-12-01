@@ -12,7 +12,11 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from ky_bot.admin_functions.settings_service import SETTINGS_TITLES  # noqa: E402
 from ky_bot.design.collection import floral_background  # noqa: E402
-from ky_bot.design.footers import centered_overlay, rectangular_frame  # noqa: E402
+from ky_bot.design.footers import (  # noqa: E402
+    HEADER_SIDE_INSET,
+    centered_overlay,
+    rectangular_frame,
+)
 from ky_bot.design.headers import render_header  # noqa: E402
 from ky_bot.design.typography import section_heading_mask  # noqa: E402
 
@@ -40,7 +44,11 @@ def main() -> None:
     header = build_header(framed=False)
     # Same source width, outline color and thickness produce the same displayed border.
     # Keep the entire outline inside Discord's rounded media clipping area.
-    header.alpha_composite(rectangular_frame("silver_neon", header.size, radius=24, matte=True))
+    header.alpha_composite(
+        rectangular_frame(
+            "silver_neon", header.size, radius=24, matte=True, side_inset=HEADER_SIDE_INSET
+        )
+    )
     save_artwork(header, ROOT / "src/ky_bot/design/assets/header/ky_header_command_center.png")
     footer = build_footer()
     save_artwork(footer, ROOT / "src/ky_bot/design/assets/footer/ky_footer_command_center.png")

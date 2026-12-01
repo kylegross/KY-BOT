@@ -7,7 +7,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 from ky_bot.design.collection import COLOURS
-from ky_bot.design.footers import FooterError, read_upload, rectangular_frame
+from ky_bot.design.footers import HEADER_SIDE_INSET, FooterError, read_upload, rectangular_frame
 from ky_bot.design.typography import TypographyError, divided_title_mask, text_mask
 
 SIZE = (1600, 520)
@@ -37,9 +37,11 @@ def overlay(
     result = tint(asset(f"{style}_brand.png"))
     if framed:
         # The brand sits above the frame, within the top-left interior safe area.
-        frame = rectangular_frame(style, (SIZE[0], height), matte=matte)
+        frame = rectangular_frame(
+            style, (SIZE[0], height), matte=matte, side_inset=HEADER_SIDE_INSET
+        )
         brand = result.crop((100, 68, 371, 149)).resize((190, 57), Image.Resampling.LANCZOS)
-        frame.alpha_composite(brand, (24, 24))
+        frame.alpha_composite(brand, (HEADER_SIDE_INSET + 8, 24))
         return frame
     # Borderless layouts can place the mark closer to the actual image corner.
     corner = Image.new("RGBA", (SIZE[0], height))

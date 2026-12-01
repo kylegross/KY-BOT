@@ -48,20 +48,20 @@ class MetallicPaletteTests(unittest.IsolatedAsyncioTestCase):
 
         expected = {
             "gold": (
-                "e5b81f462ea2130bbfd8d4bbe677814a211bbbde3e38ad5f1f5c6fb6336aa77a",
-                "1c1c1fc530f4dcab1121b4bd6a8f0eff102ee567889af86e614d4ef83c78db7d",
+                "89911a5cfe4b481d24058cc9e695a080293419f25ec08e49b66001a565de1174",
+                "849605d63cd1a9f83ca1d206ad79b5995fa06cd14bf2a40d68a6b521cd2b55a6",
             ),
             "dark_silver": (
-                "b3201f6d508de186ef1d9b6d586501d195dc943c7fec7a6c5b97da1b6d31fd79",
-                "251a6484e5b76f310524d6bdabe90238c95df541abb7a323d7c84c219ccfd0ae",
+                "504b1e649cf5cf2d7c6552fea2a6cf391907064681adb2cb5776eaf7754f3e5f",
+                "7a11ddd713d6a23cbfbc13aa950643550429c1e748f705a4b36f84ada4ad474f",
             ),
             "silver_neon": (
-                "788256d0be0d12143174166f8ed394edfcb6b82ea8bfab92f206978cef1b6c8b",
-                "23247e75d0d6a80cc2c0611e623147ca30a95aec5352731052365f1ea57e7466",
+                "d6016a0863c8b6610d8f2d20ec0527ddc91ff6b776c9c1af04999f7165d3cf27",
+                "498e4c6bf215d5219c51b658b173646798c832ae5bfd493ba5cf9598c2fc0176",
             ),
             "red_iridescent": (
-                "54d1eac984540dc9febbd559a7892cd7b579428150f5da09584f02c6846959a0",
-                "1ae6214d223a417b16a122ee34673141cc50c868cf303c8458c04c179117d17d",
+                "3c1de90c7d0e5cce4ea86d254110d7c4d38722f5c5d0947e1778c1136b0f2327",
+                "4f8e00ace946b77ac7cb0f70c41ca16970f108956f71fa36e2533a95aa6839f3",
             ),
         }
         for style, original in expected.items():

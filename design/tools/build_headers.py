@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw, ImageOps
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 from ky_bot.design.collection import floral_background  # noqa: E402
-from ky_bot.design.footers import rectangular_frame  # noqa: E402
+from ky_bot.design.footers import HEADER_SIDE_INSET, rectangular_frame  # noqa: E402
 from ky_bot.design.headers import SIZE, STYLES, overlay, render_header  # noqa: E402
 from ky_bot.design.typography import text_mask  # noqa: E402
 
@@ -27,7 +27,7 @@ def main():
         (OUTPUT / directory).mkdir(parents=True, exist_ok=True)
     lettering = text_mask("KY BOT", role="heading", size=40, min_size=40, max_width=200)
     for style in STYLES:
-        frame = rectangular_frame(style, SIZE)
+        frame = rectangular_frame(style, SIZE, side_inset=HEADER_SIDE_INSET)
         save_artwork(frame, OUTPUT / "layers" / f"ky_header_{style}_frame.png")
 
         icon = Image.open(ROOT / f"src/ky_bot/design/assets/footer/{style}_icon.png").convert(

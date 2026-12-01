@@ -63,17 +63,19 @@ def capsule() -> Image.Image:
     return mask.resize(SIZE, Image.Resampling.LANCZOS)
 
 
-FRAME_INSET = 16
+FRAME_INSET = 10
+# Wide header galleries lose a few pixels at each side when Discord scales to fit.
+HEADER_SIDE_INSET = 16
 FRAME_MATTE = (8, 9, 11, 255)
 
 
-def frame_layer(size, color, *, radius=8, matte=False):
+def frame_layer(size, color, *, radius=8, matte=False, side_inset=FRAME_INSET):
     """Draw a uniform outline and optionally mask the artwork outside it."""
     width, height = size
     inset = FRAME_INSET
     frame = Image.new("RGBA", size, FRAME_MATTE if matte else (0, 0, 0, 0))
     ImageDraw.Draw(frame).rounded_rectangle(
-        (inset, inset, width - 1 - inset, height - 1 - inset),
+        (side_inset, inset, width - 1 - side_inset, height - 1 - inset),
         radius=radius,
         fill=(0, 0, 0, 0),
         outline=color,
@@ -83,7 +85,12 @@ def frame_layer(size, color, *, radius=8, matte=False):
 
 
 def rectangular_frame(
-    style: str, size: tuple[int, int], *, radius: int = 8, matte: bool = False
+    style: str,
+    size: tuple[int, int],
+    *,
+    radius: int = 8,
+    matte: bool = False,
+    side_inset: int = FRAME_INSET,
 ) -> Image.Image:
     """A quiet, proportionate outline that matches the illustrated floral collection."""
     from ky_bot.design.collection import COLOURS
@@ -92,7 +99,9 @@ def rectangular_frame(
 
     if style not in STYLES:
         raise FooterError("Choose silver neon, gold, dark silver, or iridescent red.")
-    return frame_layer(size, base_color(COLOURS[style]), radius=radius, matte=matte)
+    return frame_layer(
+        size, base_color(COLOURS[style]), radius=radius, matte=matte, side_inset=side_inset
+    )
 
 
 def metal(mask: Image.Image, style: str, *, sheen: float = 1.0) -> Image.Image:
