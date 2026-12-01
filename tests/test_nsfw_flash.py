@@ -189,6 +189,39 @@ class FlashTests(unittest.IsolatedAsyncioTestCase):
         ):
             self.assertEqual(violates(self.message(content=text)), expected)
 
+    async def test_spoilered_gif_survives_discord_preview_updates(self):
+        self.logs.set_spoilers(1, 10, True)
+        link = "https://tenor.com/view/wave-1234"
+        message = self.message(content=f"||{link}||")
+        await self.logs.on_message(message)
+        message.embeds = [
+            discord.Embed.from_dict(
+                {
+                    "type": "gifv",
+                    "url": "https://media.tenor.com/resolved.gif",
+                    "video": {"url": "https://media.tenor.com/resolved.mp4"},
+                }
+            )
+        ]
+        self.source.fetch_message = AsyncMock(return_value=message)
+        await self.logs.on_edit(
+            NS(guild_id=1, channel_id=10, message_id=message.id, data={"embeds": [{}]})
+        )
+        message.delete.assert_not_awaited()
+        for content in (link, f"||{link}|| {link}", f"||{link}|| https://example.com/a.wav"):
+            message.content = content
+            self.assertTrue(violates(message))
+
+    async def test_spoilered_gif_and_audio_uploads_are_allowed(self):
+        for mime in ("image/gif", "audio/ogg"):
+            for spoiler in (False, True):
+                upload = self.upload(spoiler=spoiler, kind=mime)
+                message = self.message(attachments=[upload])
+                self.assertEqual(violates(message), not spoiler)
+        voice = self.upload(kind="audio/ogg")
+        voice.is_voice_message = lambda: True
+        self.assertFalse(violates(self.message(attachments=[voice])))
+
     async def test_slash_and_menu_settings_preserve_other_channel_configuration(self):
         await self.cog.apply(self.i, 10, adult=True, require_spoilers=True)
         self.assertTrue(self.logs.spoiler_required(1, 10))

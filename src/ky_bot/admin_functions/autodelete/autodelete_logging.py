@@ -293,7 +293,7 @@ class ActivityLogs:
         self.finish_deletion(message, True)
         notice = (
             f"Your post in #{message.channel.name} was removed because this channel requires "
-            "spoiler tags on images and videos. Mark uploads as Spoiler, or wrap media links "
+            "spoiler tags on media, including GIFs. Mark uploads as Spoiler, or wrap media links "
             "in ||spoilers||, then repost. KY BOT did not download or save your media."
         )
         try:
@@ -301,7 +301,7 @@ class ActivityLogs:
         except discord.HTTPException:
             try:
                 await message.channel.send(
-                    "A media post was removed. Please mark images/videos as spoilers and repost.",
+                    "A media post was removed. Mark media as spoilers or wrap its link in ||spoilers||.",
                     allowed_mentions=discord.AllowedMentions.none(),
                     delete_after=12,
                 )
