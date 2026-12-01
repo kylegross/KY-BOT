@@ -6,11 +6,11 @@
   </a>
   <nav aria-label="Dashboard">
     <a class="nav-home" href="{{guide_url}}#main-menu">Home</a>
-    <div class="nav-group">
-      <p class="nav-heading"><img src="/dashboard/art/command-guide.png" alt="Command Guide" width="734" height="63"></p>
+    <details class="nav-group" open>
+      <summary><img class="sidebar-title" src="/dashboard/art/command-guide.png" alt="Command Guide" width="734" height="63"></summary>
       <a href="{{guide_url}}#member-commands">Member Commands</a>
       <a href="{{guide_url}}#admin-commands">Admin Commands</a>
-    </div>
+    </details>
     <!-- server navigation -->
   </nav>
   <form class="sign-out" method="post" action="/dashboard/auth/logout">

@@ -198,7 +198,8 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Advice Author Logs", logs)
             self.assertIn("Save destinations", logs)
             self.assertIn('value="777" selected', logs)
-            self.assertIn('alt="Members &amp; Invites"', logs)
+            self.assertIn("<summary>Members &amp; Invites</summary>", logs)
+            self.assertIn("<summary>Logs</summary>", logs)
             self.assertNotIn("All Logs", logs)
             response = await client.post(
                 logs_path,
@@ -234,11 +235,14 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
                 ROOT + "manage/?server=456&page=guide", cookies=cookies, allow_redirects=False
             )
             self.assertEqual(response.headers["Location"], guide_path)
-            guide_sidebar = guide.split('<nav aria-label="Dashboard">', 1)[1].split("</div>", 1)[0]
+            guide_sidebar = guide.split('<nav aria-label="Dashboard">', 1)[1].split(
+                "</details>", 1
+            )[0]
             selected_sidebar = selected.split('<nav aria-label="Dashboard">', 1)[1].split(
-                "</div>", 1
+                "</details>", 1
             )[0]
             self.assertEqual(selected_sidebar.replace(guide_path + "#", ROOT + "#"), guide_sidebar)
+            self.assertIn('<details class="nav-group" open>', guide_sidebar)
             response = await client.get(guide_path, cookies=cookies)
             selected_guide = await response.text()
             self.assertIn('class="server-picker server-picker-selected"', selected_guide)

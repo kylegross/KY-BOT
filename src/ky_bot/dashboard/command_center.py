@@ -201,14 +201,7 @@ class DashboardCommandCenter:
                 for key, label in entries
             )
             opened = " open" if any(key == section for key, _ in entries) else ""
-            artwork = {"Members & Invites": "members-invites", "Logs": "settings-logs"}
-            label = (
-                f'<img class="sidebar-title" src="{ROOT}art/{artwork[title]}.png" '
-                f'alt="{escape(title)}">'
-                if title in artwork
-                else escape(title)
-            )
-            return f"<details{opened}><summary>{label}</summary>{links}</details>"
+            return f"<details{opened}><summary>{escape(title)}</summary>{links}</details>"
 
         groups = [
             group(
