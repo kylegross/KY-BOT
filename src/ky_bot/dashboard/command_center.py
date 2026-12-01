@@ -112,7 +112,7 @@ def reaction_emoji_controls(guild):
     choices = "".join(
         f'<option value="{escape(r["emoji"])}" data-group="{escape(r["group"])}"'
         f"{' disabled' if r.get('disabled') else ''}>"
-        f"{escape(r['emoji'])} {escape(r['name'])}</option>"
+        f"{escape(r['name'])}</option>"
         for r in records
     )
     return (
@@ -130,8 +130,9 @@ def reaction_emoji_controls(guild):
         '<label>Emoji category<select data-emoji-group><option value="">All</option>'
         f"{groups}</select></label>"
         '<label>Search emojis<input type="search" data-emoji-search></label>'
-        "<label>Available emojis<select data-emoji-choice></select></label>"
-        '<img data-emoji-preview alt="" width="28" height="28" hidden>'
+        '<div>Available emojis<details class="emoji-choice" data-emoji-choice>'
+        '<summary class="button" aria-label="Available emojis"></summary>'
+        '<div class="emoji-options"></div></details></div>'
         f"<template>{choices}</template>"
         '<button class="button" type="button" data-emoji-add>Add emoji</button>'
         '<label>Reaction order<select data-emoji-order size="4"></select></label>'

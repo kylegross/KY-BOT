@@ -68,7 +68,9 @@ function initReactionEditor(root) {
   const group = browser.querySelector("[data-emoji-group]");
   const search = browser.querySelector("[data-emoji-search]");
   const choice = browser.querySelector("[data-emoji-choice]");
-  const preview = browser.querySelector("[data-emoji-preview]");
+  const selectedLabel = choice.querySelector("summary");
+  const optionsPanel = choice.querySelector(".emoji-options");
+  let selectedEmoji;
   const order = browser.querySelector("[data-emoji-order]");
   const add = browser.querySelector("[data-emoji-add]");
   const status = browser.querySelector("[data-emoji-status]");
@@ -80,38 +82,69 @@ function initReactionEditor(root) {
     .flatMap(token => /^(?:<a?:\w+:\d+>|:\w+:)$/.test(token)
       ? [token] : Array.from(segmenter.segment(token), part => part.segment));
   const key = value => value.match(/^<a?:\w+:(\d+)>$/)?.[1] || value.replace(/\uFE0F/gu, "");
-  const updateButtons = () => {
-    const custom = choice.value.match(/^<(a?):\w+:(\d+)>$/);
-    preview.hidden = !custom;
+  const emojiLabel = option => {
+    const label = document.createElement("span");
+    label.className = "emoji-option-label";
+    const custom = option.value.match(/^<(a?):\w+:(\d+)>$/);
+    const icon = document.createElement(custom ? "img" : "span");
+    icon.className = "emoji-option-icon";
     if (custom) {
       const extension = custom[1] ? "gif" : "webp";
-      const url = `https://cdn.discordapp.com/emojis/${custom[2]}.${extension}?size=64`;
-      if (preview.src !== url) preview.src = url;
+      icon.src = `https://cdn.discordapp.com/emojis/${custom[2]}.${extension}?size=64`;
+      icon.alt = "";
+      icon.loading = "lazy";
+    } else {
+      icon.textContent = option.value;
+      icon.setAttribute("aria-hidden", "true");
     }
+    const divider = document.createElement("span");
+    divider.textContent = "|";
+    divider.setAttribute("aria-hidden", "true");
+    label.append(icon, divider, option.textContent);
+    return label;
+  };
+  const updateButtons = () => {
     const index = order.selectedIndex;
     for (const button of moves) {
       const delta = Number(button.dataset.emojiMove);
       button.disabled = index < 0 || index + delta < 0 || index + delta >= order.length;
     }
-    add.disabled = !choice.value || Boolean(choice.selectedOptions[0]?.disabled) || order.length >= 20;
+    add.disabled = !selectedEmoji || order.length >= 20;
+  };
+  const selectEmoji = option => {
+    selectedEmoji = option;
+    selectedLabel.replaceChildren(option ? emojiLabel(option) : "No matching usable emojis");
+    updateButtons();
   };
   const updateCatalog = () => {
     const query = search.value.trim().toLowerCase();
     const used = new Set(tokens().map(key));
     const matches = catalog.filter(option =>
       (!group.value || option.dataset.group === group.value) &&
-      option.textContent.toLowerCase().includes(query) && !used.has(key(option.value))
+      (option.textContent.toLowerCase().includes(query) || option.value.includes(query)) &&
+      !used.has(key(option.value))
     );
-    choice.replaceChildren();
+    optionsPanel.replaceChildren();
     for (const [label, server] of [["Server emojis", true], ["Standard emojis", false]]) {
       const options = matches.filter(option => (option.dataset.group === "Server") === server);
       if (!options.length) continue;
-      const section = document.createElement("optgroup");
-      section.label = label;
-      section.append(...options.map(option => option.cloneNode(true)));
-      choice.append(section);
+      const heading = document.createElement("p");
+      heading.textContent = label;
+      optionsPanel.append(heading);
+      for (const option of options) {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.disabled = option.disabled;
+        row.append(emojiLabel(option));
+        row.addEventListener("click", () => {
+          selectEmoji(option);
+          choice.open = false;
+          selectedLabel.focus();
+        });
+        optionsPanel.append(row);
+      }
     }
-    if (!matches.length) choice.add(new Option("No matching emojis", ""));
+    selectEmoji(matches.includes(selectedEmoji) ? selectedEmoji : matches.find(item => !item.disabled));
     for (const source of sources) {
       source.setAttribute("aria-pressed", String(source.dataset.emojiSource === group.value));
     }
@@ -129,7 +162,13 @@ function initReactionEditor(root) {
     updateButtons();
   };
   group.addEventListener("change", updateCatalog);
-  choice.addEventListener("change", updateButtons);
+  choice.addEventListener("keydown", event => {
+    if (event.key === "Escape" && choice.open) {
+      event.preventDefault();
+      choice.open = false;
+      selectedLabel.focus();
+    }
+  });
   for (const source of sources) {
     source.addEventListener("click", () => {
       group.value = source.dataset.emojiSource;
@@ -142,8 +181,8 @@ function initReactionEditor(root) {
   input.addEventListener("input", () => updateOrder());
   add.addEventListener("click", () => {
     const values = tokens();
-    if (!choice.value || values.length >= 20) return;
-    const value = choice.value;
+    if (!selectedEmoji || values.length >= 20) return;
+    const value = selectedEmoji.value;
     write([...values, value], values.length);
     status.textContent = `Added ${value}.`;
   });
