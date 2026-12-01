@@ -44,7 +44,7 @@ SETTINGS_TABLES = (
     "ticket_events",
     "ticket_archives",
 )
-CHECKLIST_TABLES = ("boards", "categories", "tasks", "logs", "subtasks")
+CHECKLIST_TABLES = ("boards", "categories", "tasks", "logs", "subtasks", "checklist_reminders")
 TABLES = SETTINGS_TABLES + CHECKLIST_TABLES
 
 
@@ -58,6 +58,7 @@ def snapshot(path, tables):
             row[0] for row in source.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
         optional = {
+            "checklist_reminders",
             "subtasks",
             "embed_designs",
             "server_custom_colors",

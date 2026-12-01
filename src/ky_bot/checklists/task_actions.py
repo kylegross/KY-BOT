@@ -113,7 +113,15 @@ class TaskActions(discord.ui.LayoutView):
             "Edit",
             category,
         )
-        row("TEXT & ORDER", "Edit the text or move the task within its category.", "Edit", edit)
+        if not task["done"]:
+            from ky_bot.checklists.schedule import open_schedule
+
+            async def schedule(interaction):
+                await open_schedule(service, interaction, task)
+
+            due = f"Due <t:{task['due_at']}:F>" if task.get("due_at") else "No due date"
+            row("DUE DATE & REMINDER", due + " · Optional personal DM.", "Schedule", schedule)
+        row("TEXT & ORDER", "Edit the text or reorder within its priority.", "Edit", edit)
         row("DELETE TASK", "Discussion and completion history are retained.", "Delete", delete)
         panel.add_item(discord.ui.Separator(spacing=discord.SeparatorSpacing.small))
         row("PRIVATE CONTROLS", "Visible only to you.", "Close", close)

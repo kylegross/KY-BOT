@@ -54,6 +54,16 @@ class ChecklistLogs(discord.ui.LayoutView):
             )
         )
         panel.add_item(discord.ui.ActionRow(self.logs))
+        if self.channel:
+            schedule = discord.ui.Button(label="Choose a task")
+            schedule.callback = self.open_schedule
+            panel.add_item(
+                discord.ui.Section(
+                    "**DUE DATES & REMINDERS**\n"
+                    "-# Set an optional due date or a personal DM reminder.",
+                    accessory=schedule,
+                )
+            )
         if self.back_menu is not None:
 
             async def back(i):
@@ -146,6 +156,18 @@ class ChecklistLogs(discord.ui.LayoutView):
         )
         destination = f"<#{board['log_channel']}>" if board["log_channel"] else "Off"
         await self.show(interaction, f"Checklist: <#{self.channel}> · Logging: {destination}")
+
+    async def open_schedule(self, interaction):
+        from ky_bot.checklists.schedule import SchedulePicker, check_access
+
+        await administrator(interaction)
+        check_access(self.service, interaction, self.channel)
+        picker = SchedulePicker(self.service, self.channel, interaction.user.id)
+        if not picker.children:
+            return await send_private(interaction, "This checklist has no open tasks.")
+        await interaction.response.send_message(
+            f"Choose a task in <#{self.channel}>.", view=picker, ephemeral=True
+        )
 
     async def choose_logs(self, interaction):
         await administrator(interaction)

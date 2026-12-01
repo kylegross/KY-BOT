@@ -102,6 +102,8 @@ for _name in (
     "update_board",
     "add",
     "set_done",
+    "set_due",
+    "set_reminder",
     "thread",
     "sent",
     "add_category",

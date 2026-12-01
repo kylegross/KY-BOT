@@ -37,8 +37,14 @@ class ChecklistStore:
                 id INTEGER PRIMARY KEY AUTOINCREMENT, channel INTEGER NOT NULL,
                 task INTEGER NOT NULL, title TEXT NOT NULL, actor INTEGER NOT NULL,
                 created REAL NOT NULL, sent INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS checklist_reminders (
+                task BIGINT NOT NULL, member BIGINT NOT NULL, at_time BIGINT,
+                before_due BIGINT, PRIMARY KEY(task,member));
         """)
         task_columns = {row["name"] for row in self.db.execute("PRAGMA table_info(tasks)")}
+        if "due_at" not in task_columns:
+            with self.db:
+                self.db.execute("ALTER TABLE tasks ADD COLUMN due_at BIGINT")
         log_columns = {row["name"] for row in self.db.execute("PRAGMA table_info(logs)")}
         if "log_channel" not in log_columns:
             with self.db:
@@ -310,6 +316,11 @@ class ChecklistStore:
                 "DELETE FROM subtasks WHERE task IN (SELECT id FROM tasks WHERE channel=?)",
                 (channel,),
             )
+            self.db.execute(
+                "DELETE FROM checklist_reminders WHERE task IN "
+                "(SELECT id FROM tasks WHERE channel=?)",
+                (channel,),
+            )
             self.db.execute("DELETE FROM tasks WHERE channel=?", (channel,))
             self.db.execute("DELETE FROM categories WHERE channel=?", (channel,))
             self.db.execute("DELETE FROM boards WHERE channel=?", (channel,))
@@ -356,6 +367,59 @@ class ChecklistStore:
             raise ValueError("This task is no longer available.")
         return dict(row)
 
+    def set_due(self, tid, revision, due_at):
+        task = self.task(tid)
+        with self.db:
+            cursor = self.db.execute(
+                "UPDATE tasks SET due_at=?,revision=revision+1 "
+                "WHERE id=? AND revision=? AND deleted=0",
+                (due_at, tid, revision),
+            )
+            if not cursor.rowcount:
+                raise ValueError("This task changed. Reopen its scheduling controls.")
+            if due_at is None:
+                self.db.execute(
+                    "DELETE FROM checklist_reminders WHERE task=? AND before_due IS NOT NULL",
+                    (tid,),
+                )
+            self.db.execute(
+                "UPDATE boards SET dirty=1,revision=revision+1 WHERE channel=?", (task["channel"],)
+            )
+
+    def reminder(self, tid, member):
+        row = self.db.execute(
+            "SELECT * FROM checklist_reminders WHERE task=? AND member=?", (tid, member)
+        ).fetchone()
+        return dict(row) if row else None
+
+    def set_reminder(self, tid, member, at_time=None, before_due=None):
+        with self.db:
+            if at_time is None and before_due is None:
+                self.db.execute(
+                    "DELETE FROM checklist_reminders WHERE task=? AND member=?", (tid, member)
+                )
+            else:
+                self.db.execute(
+                    "INSERT INTO checklist_reminders(task,member,at_time,before_due) "
+                    "VALUES (?,?,?,?) "
+                    "ON CONFLICT(task,member) DO UPDATE SET at_time=excluded.at_time,"
+                    "before_due=excluded.before_due",
+                    (tid, member, at_time, before_due),
+                )
+
+    def pending_reminders(self, now):
+        return [
+            dict(row)
+            for row in self.db.execute(
+                "SELECT r.task,r.member,t.title,t.channel,t.due_at FROM checklist_reminders r "
+                "JOIN tasks t ON t.id=r.task JOIN boards b ON b.channel=t.channel "
+                "WHERE t.done=0 AND t.deleted=0 AND "
+                "COALESCE(r.at_time,t.due_at-r.before_due)<=? "
+                "ORDER BY COALESCE(r.at_time,t.due_at-r.before_due),r.task,r.member LIMIT 20",
+                (now,),
+            )
+        ]
+
     def set_done(self, tid, actor, revision, done):
         item = self.task(tid)
         if item["revision"] != revision or bool(item["done"]) == done:
@@ -374,6 +438,7 @@ class ChecklistStore:
                 "UPDATE boards SET dirty=1,revision=revision+1 WHERE channel=?", (item["channel"],)
             )
             if done:
+                self.db.execute("DELETE FROM checklist_reminders WHERE task=?", (tid,))
                 self.db.execute(
                     "INSERT INTO logs(channel,task,title,actor,created,log_channel) "
                     "VALUES (?,?,?,?,?,?)",
@@ -473,6 +538,7 @@ class ChecklistStore:
                 "UPDATE tasks SET deleted=1,deleted_by=?,revision=revision+1 WHERE id=?",
                 (actor, tid),
             )
+            self.db.execute("DELETE FROM checklist_reminders WHERE task=?", (tid,))
             self.db.execute(
                 "UPDATE boards SET dirty=1,revision=revision+1 WHERE channel=?", (task["channel"],)
             )
@@ -544,7 +610,10 @@ class ChecklistStore:
                 t
                 for t in self.tasks(channel)
                 if t["category_id"] == item["category_id"]
-                and (action == "priority" or t["done"] == item["done"])
+                and (
+                    action == "priority"
+                    or (t["done"] == item["done"] and t["priority"] == item["priority"])
+                )
             ]
             table = "tasks"
         elif kind == "category":

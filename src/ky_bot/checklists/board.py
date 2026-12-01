@@ -112,6 +112,8 @@ class BoardView(discord.ui.LayoutView):
                     f"**{title}**\n-# {dots[task['priority']]} "
                     f"{task['priority'].title()} priority · <@{task['author']}>"
                 )
+                if task.get("due_at"):
+                    text += f" · Due <t:{task['due_at']}:f>"
                 panel.add_item(
                     discord.ui.Section(
                         text, accessory=action("Manage", f"task:{task['id']}", manage)
@@ -140,7 +142,7 @@ class BoardView(discord.ui.LayoutView):
 
         panel.add_item(
             discord.ui.Section(
-                "**CATEGORIES**\n-# Add, rename, reorder or sort by priority.",
+                "**CATEGORIES**\n-# Add, rename or reorder categories. Tasks sort by priority.",
                 accessory=action("Manage", "categories", categories_menu),
             )
         )

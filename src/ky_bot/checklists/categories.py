@@ -238,6 +238,8 @@ def rows(items, categories):
         groups.insert(0, (None, "Uncategorized" if categories else None))
     for cid, name in groups:
         tasks = [t for t in items if t["category_id"] == cid]
+        priority = {"high": 0, "medium": 1, "low": 2}
+        tasks.sort(key=lambda task: priority.get(task.get("priority", "medium"), 1))
         result.extend((name, i, task) for i, task in enumerate(tasks, 1))
         if not tasks and name is not None:
             result.append((name, 0, None))

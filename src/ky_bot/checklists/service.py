@@ -519,6 +519,30 @@ class ChecklistService:
             except (discord.HTTPException, ValueError):
                 logging.exception("Checklist completion log pending; will retry")
 
+    async def deliver_reminders(self):
+        for reminder in self.store.pending_reminders(int(time.time())):
+            try:
+                channel = await self.channel(reminder["channel"])
+                board = self.store.board(reminder["channel"])
+                if board and channel.guild.id == board["guild"]:
+                    member = await channel.guild.fetch_member(reminder["member"])
+                    if admin(member, board) and channel.permissions_for(member).view_channel:
+                        due = reminder["due_at"]
+                        suffix = f"\nDue <t:{due}:F>." if due else ""
+                        await member.send(
+                            f"**Checklist reminder**\n{safe(reminder['title'])[:500]}{suffix}"
+                            f"\n<#{reminder['channel']}>",
+                            allowed_mentions=discord.AllowedMentions.none(),
+                        )
+            except (discord.Forbidden, discord.NotFound):
+                pass
+            except discord.HTTPException:
+                logging.warning(
+                    "Checklist reminder delivery will retry for task %s", reminder["task"]
+                )
+                continue
+            self.store.set_reminder(reminder["task"], reminder["member"])
+
     async def run(self):
         await self.client.wait_until_ready()
         while not self.client.is_closed():
@@ -526,6 +550,7 @@ class ChecklistService:
             try:
                 async with self.lock:
                     await self.tick()
+                    await self.deliver_reminders()
             except Exception:
                 logging.exception("Checklist update failed; saved work will be retried")
             try:

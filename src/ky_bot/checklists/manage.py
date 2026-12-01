@@ -130,14 +130,6 @@ class ItemControls(InlineView):
 
         edit.callback = edit_text
         self.add_item(edit)
-        if kind == "task":
-            sort = discord.ui.Button(label="Sort Category by Priority", row=2)
-
-            async def sort_priority(interaction):
-                await change(interaction, action="priority")
-
-            sort.callback = sort_priority
-            self.add_item(sort)
 
     async def interaction_check(self, interaction):
         return await allowed(interaction)
