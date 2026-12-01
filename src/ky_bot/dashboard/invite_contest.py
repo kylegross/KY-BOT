@@ -23,7 +23,7 @@ from ky_bot.design.footers import MAX_UPLOAD, read_upload
 from ky_bot.design.typography import text_mask
 from ky_bot.leveling.store import MAX_XP
 
-from .command_center import MANAGE, channel_select, field, form, option, snowflake
+from .command_center import MANAGE, channel_select, color_field, field, form, option, snowflake
 
 FINISHES = {
     "silver_neon": "Silver Neon",
@@ -94,7 +94,7 @@ async def contest_forms(center, guild):
             PALETTES | {"custom": "Custom"},
             (config["accent"] if config["accent"] in PALETTES else "custom"),
         )
-        + field("accent", "Custom accent", config["accent"], 'type="color"')
+        + color_field("accent", "Accent color", config["accent"], palette=True)
         + '<label class="check"><input type="checkbox" name="framed"'
         + (" checked" if config.get("framed", True) else "")
         + "> Frame the header and footer</label>"
@@ -178,8 +178,8 @@ async def contest_forms(center, guild):
                 + choice("kind", "Prize type", PRIZE_TYPES, prize["kind"])
                 + field("amount", "XP amount", prize["amount"], 'type="number" min="1"')
                 + choice("role", "Reward role", roles, prize["role"])
-                + field("primary", "Gradient start", prize["primary"], 'type="color"')
-                + field("secondary", "Gradient end", prize["secondary"], 'type="color"')
+                + color_field("primary", "Gradient start", prize["primary"])
+                + color_field("secondary", "Gradient end", prize["secondary"])
                 + field("custom", "Custom prize description", prize["custom"], 'maxlength="100"')
             )
             if index < len(config["prizes"]):
@@ -237,6 +237,7 @@ def reward_role(guild, role):
 
 
 def hex_color(value):
+    value = "#" + value.strip().removeprefix("#")
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
         raise ValueError("Choose a six-digit hex color.")
     return value.upper()

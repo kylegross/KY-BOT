@@ -53,9 +53,89 @@ for (const prizeType of document.querySelectorAll('form input[value="prize"][nam
   const update = () => {
     for (const name of new Set(Object.values(fields).flat())) {
       const field = prizeType.form.elements.namedItem(name);
-      field.closest("label").hidden = !fields[prizeType.value].includes(name);
+      (field.closest("[data-color-field]") || field.closest("label")).hidden =
+        !fields[prizeType.value].includes(name);
     }
   };
   prizeType.addEventListener("change", update);
   update();
+}
+
+function hsvToHex(hue, saturation, brightness) {
+  const value = brightness / 100;
+  const chroma = value * saturation / 100;
+  const middle = chroma * (1 - Math.abs((hue / 60) % 2 - 1));
+  const channels = [
+    [chroma, middle, 0], [middle, chroma, 0], [0, chroma, middle],
+    [0, middle, chroma], [middle, 0, chroma], [chroma, 0, middle],
+  ][Math.floor(hue / 60)];
+  return "#" + channels.map(channel => {
+    return Math.round((channel + value - chroma) * 255).toString(16).padStart(2, "0");
+  }).join("").toUpperCase();
+}
+
+for (const field of document.querySelectorAll("[data-color-field]")) {
+  const wheel = field.querySelector("[data-color-wheel]");
+  const hex = field.querySelector("[data-hex]");
+  const hue = field.querySelector("[data-hue]");
+  const saturation = field.querySelector("[data-saturation]");
+  const brightness = field.querySelector("[data-brightness]");
+  const palette = field.hasAttribute("data-use-palette") ? hex.form.elements.namedItem("palette") : null;
+  const paint = () => {
+    const angle = Number(hue.value) * Math.PI / 180;
+    const radius = Number(saturation.value) / 2;
+    wheel.style.setProperty("--wheel-x", (50 + radius * Math.cos(angle)) + "%");
+    wheel.style.setProperty("--wheel-y", (50 + radius * Math.sin(angle)) + "%");
+    wheel.style.setProperty("--wheel-shade", 1 - Number(brightness.value) / 100);
+    wheel.style.setProperty("--wheel-color", "#" + hex.value.replace(/^#/, ""));
+  };
+  const readHex = () => {
+    if (!/^#?[0-9a-f]{6}$/i.test(hex.value)) return false;
+    const [red, green, blue] = hex.value.replace(/^#/, "").match(/../g).map(byte => parseInt(byte, 16));
+    const max = Math.max(red, green, blue);
+    const delta = max - Math.min(red, green, blue);
+    if (delta) {
+      const sector = max === red ? (green - blue) / delta :
+        max === green ? (blue - red) / delta + 2 : (red - green) / delta + 4;
+      hue.value = Math.round((sector * 60 + 360) % 360) % 360;
+    }
+    saturation.value = max ? Math.round(100 * delta / max) : 0;
+    brightness.value = Math.round(100 * max / 255);
+    paint();
+    return true;
+  };
+  const writeHex = () => {
+    hex.value = hsvToHex(+hue.value, +saturation.value, +brightness.value);
+    if (palette) palette.value = "custom";
+    paint();
+  };
+  const point = event => {
+    const rect = wheel.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width * 2 - 1;
+    const y = (event.clientY - rect.top) / rect.height * 2 - 1;
+    hue.value = Math.round((Math.atan2(y, x) * 180 / Math.PI + 360) % 360) % 360;
+    saturation.value = Math.min(100, Math.round(Math.hypot(x, y) * 100));
+    writeHex();
+  };
+  wheel.addEventListener("pointerdown", event => {
+    wheel.setPointerCapture(event.pointerId);
+    point(event);
+  });
+  wheel.addEventListener("pointermove", event => {
+    if (wheel.hasPointerCapture(event.pointerId)) point(event);
+  });
+  for (const control of [hue, saturation, brightness]) {
+    control.addEventListener("input", writeHex);
+  }
+  hex.addEventListener("input", () => {
+    if (readHex() && palette) palette.value = "custom";
+  });
+  palette?.addEventListener("change", () => {
+    if (palette.value !== "custom") {
+      hex.value = palette.value;
+      readHex();
+    }
+  });
+  readHex();
+  field.querySelector("[data-color-visual]").hidden = false;
 }

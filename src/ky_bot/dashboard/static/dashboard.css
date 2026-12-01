@@ -257,6 +257,34 @@ article:target { border-color: var(--accent); }
 .categorized-picker { display: grid; gap: 0.6rem; min-width: 0; }
 .categorized-picker select { width: 100%; }
 .categorized-picker [hidden], .setting label[hidden] { display: none; }
+.setting [data-color-field][hidden], .color-visual[hidden] { display: none; }
+.color-field, .color-visual { display: grid; gap: 0.55rem; }
+.color-wheel {
+  position: relative;
+  width: min(9rem, 100%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    linear-gradient(rgb(0 0 0 / var(--wheel-shade, 0)), rgb(0 0 0 / var(--wheel-shade, 0))),
+    radial-gradient(circle closest-side, white, transparent),
+    conic-gradient(from 90deg, red, yellow, lime, cyan, blue, magenta, red);
+  cursor: crosshair;
+  touch-action: none;
+}
+.color-wheel span {
+  position: absolute;
+  left: var(--wheel-x, 50%);
+  top: var(--wheel-y, 50%);
+  width: 0.85rem;
+  height: 0.85rem;
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #10141b;
+  background: var(--wheel-color, white);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.color-field input[type="range"] { width: 100%; padding: 0; accent-color: var(--accent); }
 [data-log-sources] > p { margin-bottom: 0.6rem; }
 [data-source-card] { margin-top: 0.75rem; }
 .setting form > .button { justify-self: start; margin-top: 0.35rem; }

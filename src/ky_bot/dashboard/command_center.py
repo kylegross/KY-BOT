@@ -72,6 +72,22 @@ def field(name, label, value, attributes=""):
     return f'<label>{label}<input name="{name}" value="{escape(str(value))}" {attributes}></label>'
 
 
+def color_field(name, label, value, *, palette=False):
+    palette_attribute = " data-use-palette" if palette else ""
+    return (
+        f'<fieldset class="color-field" data-color-field{palette_attribute}>'
+        f"<legend>{escape(label)}</legend>"
+        '<div class="color-visual" data-color-visual hidden>'
+        '<div class="color-wheel" data-color-wheel aria-hidden="true"><span></span></div>'
+        '<label>Hue<input data-hue type="range" min="0" max="359"></label>'
+        '<label>Saturation<input data-saturation type="range" min="0" max="100"></label>'
+        '<label>Brightness<input data-brightness type="range" min="0" max="100"></label>'
+        "</div>"
+        f'<label>HEX<input name="{name}" value="{escape(value)}" type="text" required '
+        'pattern="#?[0-9A-Fa-f]{6}" maxlength="7" spellcheck="false" data-hex></label></fieldset>'
+    )
+
+
 def snowflake(value):
     if not isinstance(value, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", value):
         raise ValueError("Choose a valid Discord channel or server.")
@@ -306,7 +322,7 @@ class DashboardCommandCenter:
     def welcome_forms(self, guild, saved):
         appearance = (
             field("title", "Title", saved.welcome_title, 'required maxlength="48"')
-            + field("accent", "Accent color", "#" + saved.welcome_accent, 'required maxlength="7"')
+            + color_field("accent", "Accent color", "#" + saved.welcome_accent)
             + field(
                 "dim",
                 "Background darkening",
