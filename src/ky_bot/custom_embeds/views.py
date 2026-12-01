@@ -607,7 +607,15 @@ class EditModal(discord.ui.Modal):
                     addition = styled(changes["text"], self.style)
                     old = s.row["draft"]["body"]
                     changes = dict(body=old + ("\n\n" if old else "") + addition)
-            await s.save(i, self.revision, **changes)
+            from ky_bot.design.color_review import preview_hex
+
+            async def save(event):
+                if await s.allowed(event):
+                    await event.response.defer()
+                    await s.save(event, self.revision, **changes)
+
+            if not await preview_hex(i, changes, save):
+                await s.save(i, self.revision, **changes)
         except ValueError as error:
             await send_private(i, str(error))
 
@@ -965,6 +973,7 @@ class Editor(Base):
                     ),
                     button("Upload image", modal(key)),
                 )
+                from ky_bot.design.color_review import show_swatches, swatch_option
                 from ky_bot.design.menu_design import FINISHES
 
                 from .artwork import standard_image
@@ -979,10 +988,13 @@ class Editor(Base):
                             default=data[key] == standard_image(key, value),
                         )
                         for value, label in FINISHES.items()
-                    ],
+                    ]
+                    + [swatch_option()],
                 )
 
                 async def standard(i, key=key, picker=picker):
+                    if picker.values[0] == "__swatches":
+                        return await show_swatches(i)
                     await i.response.defer()
                     await s.save(
                         i,
@@ -1202,6 +1214,10 @@ class Editor(Base):
                     "Back" if getattr(s, "return_to", None) is not None else "All embeds", library
                 ),
             )
+        if page in {"formatting", "style"}:
+            from ky_bot.design.color_review import swatch_row
+
+            self.panel.add_item(swatch_row())
         self.finish()
 
     async def preview(self, i):

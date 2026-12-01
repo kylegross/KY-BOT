@@ -570,7 +570,13 @@ class MediaRemovalTests(unittest.IsolatedAsyncioTestCase):
         }
         for key, value in values.items():
             form.fields[key]._value = value
-        await form.on_submit(event())
+        submission = event()
+        await form.on_submit(submission)
+        _, before_confirmation = await self.store.config(1)
+        self.assertEqual(before_confirmation["panel"], menu.config["panel"])
+        preview = submission.response.send_message.await_args.kwargs["view"]
+        self.assertTrue(submission.response.send_message.await_args.kwargs["ephemeral"])
+        await preview.save(event())
         _, saved = await self.store.config(1)
         for key, value in values.items():
             self.assertEqual(saved["panel"][key], "#" + value.removeprefix("#"))

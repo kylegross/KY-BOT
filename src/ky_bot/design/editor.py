@@ -586,6 +586,18 @@ class AppearanceModal(discord.ui.Modal):
                             values[key] = text_colour(values[key])
                 if "title" in values:
                     values["title"] = values["title"] or None
+                from .color_review import preview_hex
+
+                async def save(event):
+                    async with s.lock:
+                        if not await s.allowed(event, self.generation):
+                            return
+                        await event.response.defer()
+                        s.change(**values)
+                        await s.show(event, self.return_page)
+
+                if await preview_hex(interaction, values, save):
+                    return
                 s.change(**values)
             await s.show(interaction, self.return_page)
 
@@ -1177,6 +1189,10 @@ class Editor(discord.ui.LayoutView):
             panel.add_item(discord.ui.ActionRow(*navigation))
         if self.strip_menu:
             group_sections(panel, self.strip_menu)
+        if page in {"header_image", "footer_image", "text_colors", "finish"}:
+            from .color_review import swatch_row
+
+            panel.add_item(swatch_row())
         section_dividers(panel, navigation_on_right=True)
         # Notices (including the post-apply confirmation) need a component too.
         # Sacrifice only decorative rules, never draft data or working controls.

@@ -384,7 +384,7 @@ class CustomEmbedTests(unittest.IsolatedAsyncioTestCase):
                     if isinstance(item, discord.ui.Select)
                     and item.placeholder == f"Choose KY BOT {key} colors"
                 )
-                self.assertEqual([option.value for option in picker.options], list(FINISHES))
+                self.assertEqual([option.value for option in picker.options], [*FINISHES, "__swatches"])
                 picker._values = [finish]
                 with patch.object(session, "show", new=AsyncMock()):
                     await picker.callback(self.interaction())

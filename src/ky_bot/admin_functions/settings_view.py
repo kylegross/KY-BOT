@@ -330,6 +330,9 @@ class SettingsView(discord.ui.LayoutView):
                 f"#{self.settings.welcome_accent} · Darkening {self.settings.welcome_dim}%",
                 self.button("Edit style", self.edit_welcome_style),
             )
+            from ky_bot.design.color_review import swatch_row
+
+            panel.add_item(swatch_row())
             separator()
             row(
                 "**DEFAULT BACKGROUND**\n-# Restore the silver floral artwork.",
@@ -811,13 +814,22 @@ class WelcomeStyleModal(WelcomeDesignModal):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer()
         try:
-            await self.menu.service.set_welcome_appearance(
-                self.menu.guild_id, self.heading.value, self.accent.value, self.darkening.value
-            )
+            from ky_bot.design.color_review import preview_hex
+
+            async def save(event):
+                if not event.response.is_done():
+                    if not event.permissions.administrator or event.guild_id != self.menu.guild_id:
+                        raise ValueError("Administrator access is required.")
+                    await event.response.defer()
+                await self.menu.service.set_welcome_appearance(
+                    self.menu.guild_id, self.heading.value, self.accent.value, self.darkening.value
+                )
+                await self.menu.refresh(event, "Welcome appearance saved.")
+
+            if not await preview_hex(interaction, {"accent": self.accent.value}, save):
+                await save(interaction)
         except ValueError as error:
             await send_private(interaction, str(error))
-            return
-        await self.menu.refresh(interaction, "Welcome appearance saved.")
 
 
 def settings_files(section: str, design=None):

@@ -6,6 +6,7 @@ import discord
 
 from ky_bot.confessions.command import destination
 from ky_bot.confessions.menus import Artwork
+from ky_bot.design.color_review import preview_hex, show_swatches, swatch_option, swatch_row
 from ky_bot.errors import report_error, send_private
 from ky_bot.views.menu_context import display_menu, menu_parent
 from ky_bot.views.save_notice import mark_saved, take_notice
@@ -52,7 +53,19 @@ class Edit(discord.ui.Modal):
             current, _ = await self.menu.cog.store.config(i.guild_id, self.channel)
             if current != self.revision:
                 raise ValueError("Another administrator changed settings. Refresh first.")
-            await self.callback(i, {key: str(value) for key, value in self.fields.items()})
+            values = {key: str(value) for key, value in self.fields.items()}
+
+            async def save(event):
+                await self.menu.allowed(event)
+                if self.menu.channel != self.channel or self.menu.revision != self.revision:
+                    raise ValueError("Settings changed. Reopen this editor.")
+                if (self.menu.section, self.menu.row) != self.selection:
+                    raise ValueError("The selected section or row changed. Reopen this editor.")
+                await event.response.defer()
+                await self.callback(event, values)
+
+            if not await preview_hex(i, values, save):
+                await self.callback(i, values)
         except ValueError as error:
             await send_private(i, str(error))
 
@@ -657,10 +670,13 @@ class Admin(discord.ui.LayoutView):
                         for key, label in COLOR_NAMES.items()
                     ],
                     discord.SelectOption(label="Custom colors…", value="custom", default=custom),
+                    swatch_option(),
                 ],
             )
 
             async def image_colors(click, values):
+                if values[0] == "__swatches":
+                    return await show_swatches(click)
                 if values[0] == "custom":
                     return await self.open_palette(click, kind)
                 await click.response.defer()
@@ -919,6 +935,8 @@ class Admin(discord.ui.LayoutView):
                         file.close()
 
             controls.add_item(self.button("Home", home))
+        if page in {"style", "lettering", "artwork"}:
+            panel.add_item(swatch_row())
         panel.add_item(controls)
         view.footer(menu_config)
         arrange(panel, page)

@@ -94,6 +94,7 @@ class Edit(discord.ui.Modal):
     def __init__(self, menu, title, fields, commit):
         super().__init__(title=title[:45])
         self.menu, self.commit = menu, commit
+        self.revision = menu.revision
         self.fields = {}
         for key, label, value, limit in fields:
             item = discord.ui.TextInput(
@@ -111,7 +112,20 @@ class Edit(discord.ui.Modal):
             if not await self.menu.interaction_check(i):
                 return
             await i.response.defer()
-            await self.commit(i, {key: item.value.strip() for key, item in self.fields.items()})
+            from ky_bot.design.color_review import preview_hex
+
+            values = {key: item.value.strip() for key, item in self.fields.items()}
+
+            async def save(event):
+                if not await self.menu.interaction_check(event):
+                    return
+                if self.menu.revision != self.revision:
+                    raise ValueError("Settings changed. Reopen this editor.")
+                await event.response.defer()
+                await self.commit(event, values)
+
+            if not await preview_hex(i, values, save):
+                await self.commit(i, values)
         except ValueError as error:
             await send_private(i, str(error))
 
@@ -1068,6 +1082,13 @@ class Admin(Panel):
                     offset=self.offset if destination.startswith(("text_", "panel_text_")) else 0,
                 ),
             )
+        if page in {
+            "appearance",
+            "type_lettering",
+        } or page.startswith("panel_text_"):
+            from ky_bot.design.color_review import swatch_row
+
+            self.panel.add_item(swatch_row())
         self.finish()
 
     @property
@@ -1419,9 +1440,7 @@ class Admin(Panel):
             )
             return
         self.text(
-            "**"
-            + position.upper()
-            + " THE BUTTONS**\nThe main header is optional. "
+            "**" + position.upper() + " THE BUTTONS**\nThe main header is optional. "
             "Add extra sections when needed."
         )
         options = blocks(item, position)
@@ -1634,15 +1653,20 @@ class Admin(Panel):
             self.go(self.page, self.selected, pick="finish"),
         )
         if self.pick == "finish":
+            from ky_bot.design.color_review import show_swatches, swatch_option
+
             select_finish = discord.ui.Select(
                 placeholder="Choose a KY BOT finish",
                 options=[
                     discord.SelectOption(label=label, value=key, default=key == finish)
                     for key, label in FINISHES.items()
-                ],
+                ]
+                + [swatch_option()],
             )
 
             async def choose_finish(i):
+                if select_finish.values[0] == "__swatches":
+                    return await show_swatches(i)
                 await self.set_panel_art(
                     i,
                     {

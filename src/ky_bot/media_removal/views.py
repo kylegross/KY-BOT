@@ -168,8 +168,21 @@ class Form(discord.ui.Modal):
         try:
             values = {key: str(field) for key, field in self.fields.items()}
             if self.colors:
+                from ky_bot.design.color_review import preview_hex
                 from ky_bot.design.text_colour import text_colour
 
+                async def save(event):
+                    if not await self.menu.interaction_check(event):
+                        return
+                    await event.response.defer()
+                    panel = self.menu.config["panel"] | {
+                        key: text_colour(value) for key, value in values.items()
+                    }
+                    await self.menu.cog.store.configure(self.menu.guild, self.revision, panel=panel)
+                    await self.menu.show(event, "Saved.")
+
+                if await preview_hex(i, values, save):
+                    return
                 values = {
                     "panel": self.menu.config["panel"]
                     | {key: text_colour(value) for key, value in values.items()}
@@ -386,6 +399,9 @@ class Admin(discord.ui.LayoutView):
             discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://media_settings_footer.png"))
         )
         group_sections(panel, "media_removal")
+        from ky_bot.design.color_review import swatch_row
+
+        panel.add_item(swatch_row())
         section_dividers(panel, navigation_on_right=True)
         self.add_item(panel)
         profile = default_profile("settings:media_removal")

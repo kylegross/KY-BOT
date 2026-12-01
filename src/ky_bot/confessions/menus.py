@@ -152,9 +152,21 @@ class Edit(discord.ui.Modal):
                 values["color"] = values["color"].lstrip("#")
             if self.kind == "header" and self.menu.config["header"]:
                 values["header_title_on_upload"] = True
-            await self.menu.save(i, self.revision, **values)
-            target = self.return_page
-            await self.menu.show(i, target, "Settings saved for this channel only.")
+            from ky_bot.design.color_review import preview_hex
+
+            async def save(event):
+                await self.menu.allowed(event)
+                if self.menu.channel != self.channel or self.menu.revision != self.revision:
+                    raise ValueError("Settings changed. Reopen this editor.")
+                if not event.response.is_done():
+                    await event.response.defer(ephemeral=True)
+                await self.menu.save(event, self.revision, **values)
+                await self.menu.show(
+                    event, self.return_page, "Settings saved for this channel only."
+                )
+
+            if not await preview_hex(i, values, save):
+                await save(i)
         except ValueError as error:
             await send_private(i, str(error))
 
@@ -1248,6 +1260,17 @@ class Admin(discord.ui.LayoutView):
             discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://confession_footer.png"))
         )
         arrange(panel, page)
+        if page in {
+            "appearance",
+            "artwork",
+            "lettering",
+            "header_artwork",
+            "footer_artwork",
+            "image_text",
+        }:
+            from ky_bot.design.color_review import swatch_row
+
+            panel.add_item(swatch_row())
         for child in list(panel.children):
             if isinstance(child, discord.ui.TextDisplay) and child.content == "**QUEUE CONTENT**":
                 panel.remove_item(child)
