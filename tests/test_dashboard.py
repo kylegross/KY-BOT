@@ -113,6 +113,13 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(rule["settings"]["threads"])
         self.assertEqual(store.get(11, 8)["settings"], rule["settings"])
         self.assertIn("Configure Reactions", controller.reaction_forms(guild, ["7", "8"]))
+        guild.text_channels = [channel]
+        listing = controller.reaction_forms(guild, [])
+        self.assertLess(listing.index("Saved Rules"), listing.index("Channel categories"))
+        self.assertIn('href="?channel=7">#reactions</a> · Enabled', listing)
+        self.assertIn("👍 · Photos · Include Thread Replies", listing)
+        self.assertIn("Channel 8 · Enabled", listing)
+        guild.text_channels = list(channels.values())
         current = MultiDict(channel="7", revision=rule["revision"])
         controller.save_reaction_rule(guild, current, "off")
         self.assertFalse(store.get(11, 7)["enabled"])

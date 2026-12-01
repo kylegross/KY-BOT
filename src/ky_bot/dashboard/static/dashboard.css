@@ -270,7 +270,14 @@ article:target { border-color: var(--accent); }
 .setting { padding: 1rem; }
 .setting h2 { font-size: 1.15rem; margin-bottom: 0.75rem; }
 .setting form, .setting label { display: grid; gap: 0.5rem; }
-.categorized-picker { display: grid; gap: 0.6rem; min-width: 0; }
+.categorized-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  align-items: start;
+  gap: 0.6rem;
+  min-width: 0;
+}
+.categorized-picker label { min-width: 0; }
 .categorized-picker select { width: 100%; }
 .categorized-picker [hidden], .setting label[hidden] { display: none; }
 .setting [data-color-field][hidden], .color-field [hidden] { display: none; }
@@ -349,7 +356,8 @@ article:target { border-color: var(--accent); }
   font: inherit;
 }
 .setting textarea { resize: vertical; }
-.channel-picker { display: flex; align-items: end; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 1rem; }
+.channel-picker { display: grid; gap: 0.6rem; margin-bottom: 1rem; }
+.channel-picker > .button { justify-self: end; }
 .channel-picker label { display: grid; gap: 0.3rem; }
 .channel-picker select { padding: 0.55rem; border: 1px solid var(--border); border-radius: 0.4rem; background: var(--surface); font: inherit; color: inherit; }
 .reaction-list { margin-bottom: 1rem; }

@@ -458,17 +458,33 @@ class DashboardCommandCenter:
         )
         saved_groups = {}
         for cid, rule in rules.items():
-            if (channel := channels.get(cid)) is None:
-                continue
+            channel = channels.get(cid)
             category = getattr(channel, "category", None)
-            category_name = getattr(category, "name", None)
-            key = (getattr(category, "id", None), category_name or "Uncategorized")
+            category_name = (
+                "Unavailable channels"
+                if channel is None
+                else (getattr(category, "name", None) or "Uncategorized")
+            )
+            key = (getattr(category, "id", None), category_name)
+            label = (
+                f'<a href="?channel={cid}">#{escape(channel.name)}</a>'
+                if channel is not None
+                else f"Channel {cid}"
+            )
+            settings = rule["settings"]
+            triggers = ", ".join(
+                CONTENT[value] for value in settings["content"] if value in CONTENT
+            )
+            filters = ", ".join(label for key, label in FILTERS.items() if settings[key])
+            emojis = escape(" ".join(settings["emojis"]))
             saved_groups.setdefault(key, []).append(
-                f'<li><a href="?channel={cid}">#{escape(channel.name)}</a> '
-                f"{'Enabled' if rule['enabled'] else 'Paused'}</li>"
+                f"<li>{label} · {'Enabled' if rule['enabled'] else 'Paused'}"
+                f"<p>{emojis} · {escape(triggers)}"
+                + (f" · {escape(filters)}" if filters else "")
+                + "</p></li>"
             )
         rules_list = "".join(
-            f"<details><summary>{escape(name)}</summary><ul>{''.join(links)}</ul></details>"
+            f"<details open><summary>{escape(name)}</summary><ul>{''.join(links)}</ul></details>"
             for (_, name), links in saved_groups.items()
         )
         listing = (
@@ -477,7 +493,7 @@ class DashboardCommandCenter:
             + "</article>"
         )
         if not channel_ids:
-            return picker + listing
+            return listing + picker
         saved_rules = [rules[cid] for cid in channel_ids if cid in rules]
         settings = saved_rules[0]["settings"] if saved_rules else defaults()
         identity = ""
@@ -529,7 +545,7 @@ class DashboardCommandCenter:
                 "required>Remove the selected rules. Existing reactions stay on messages.</label>",
                 "Remove rules",
             )
-        return picker + listing + '<div class="settings-grid">' + controls + "</div>"
+        return listing + picker + '<div class="settings-grid">' + controls + "</div>"
 
     def save_reaction_rule(self, guild, fields, action):
         channel_ids = list(map(snowflake, fields.getall("channel", [])))
