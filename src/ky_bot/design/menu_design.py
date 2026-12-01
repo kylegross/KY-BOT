@@ -66,13 +66,15 @@ def automation_profile(profiles, key):
     return result
 
 
-def automation_files(key, profile, names):
+def automation_files(key, profile, names, *, match_frames=False):
     profile = dict(profile or automation_profile({}, key))
     profile["title"] = "GENERAL SETTINGS 𖥸 " + (profile["title"] or key.upper())
     profile["_rotated_divider"] = True
     from ky_bot.views.menu_strips import strip_files
 
-    return menu_files(profile, profile["title"], key.upper() + " SETTINGS", names) + strip_files(
+    return menu_files(
+        profile, profile["title"], key.upper() + " SETTINGS", names, match_frames=match_frames
+    ) + strip_files(
         "automation", profile["style"], profile.get("text_color"), profile.get("line_color")
     )
 
@@ -87,19 +89,20 @@ def normalized_upload(data, *, icon=False):
     return base64.b64encode(png(image)).decode("ascii")
 
 
-def render_menu(profile, title):
+def render_menu(profile, title, *, match_frames=False):
     from .metallic import using_palette
 
     height = profile["height"]
     with using_palette(profile.get("header_palette")):
-        style = (
+        header_style = (
             "dark_silver"
             if profile.get("header_palette")
             else profile.get("header_finish") or profile["style"]
         )
         header = render_header(
-            decode(profile["header_background"]) or png(floral_background(style, (1600, height))),
-            style,
+            decode(profile["header_background"])
+            or png(floral_background(header_style, (1600, height))),
+            header_style,
             framed=profile["framed"],
             height=height,
             title=profile["title"] or title,
@@ -138,15 +141,19 @@ def render_menu(profile, title):
             footer.alpha_composite(icon, ((1600 - icon.width) // 2, (150 - icon.height) // 2))
         else:
             footer.alpha_composite(centered_overlay(style, size))
-        if profile["framed"]:
-            footer.alpha_composite(rectangular_frame(style, size, matte=True))
+    if profile["framed"]:
+        frame_palette = profile.get("header_palette" if match_frames else "footer_palette")
+        with using_palette(frame_palette):
+            footer.alpha_composite(
+                rectangular_frame(header_style if match_frames else style, size, matte=True)
+            )
     return header, png(footer)
 
 
-def menu_files(profile, title, heading, names):
+def menu_files(profile, title, heading, names, *, match_frames=False):
     from ky_bot.views.menu_strips import category_files
 
-    header, footer = render_menu(profile, title)
+    header, footer = render_menu(profile, title, match_frames=match_frames)
     category = category_files(
         [heading], profile["style"], profile.get("text_color"), profile.get("line_color")
     )[0]

@@ -32,11 +32,12 @@ PAGE_TITLES = {
 }
 
 
-def artwork(design=None):
+def artwork(design=None, *, match_frames=False):
     return automation_files(
         "autodelete",
         design,
         ("autodelete_header.png", "autodelete_footer.png", "autodelete_title.png"),
+        match_frames=match_frames,
     )
 
 
@@ -90,7 +91,7 @@ class Session:
         self.generation += 1
         view = Menu(self, page)
         uploads = (
-            await asyncio.to_thread(artwork, self.design)
+            await asyncio.to_thread(artwork, self.design, match_frames=self.clean)
             if page in ("main", "configure", "rules", "all", "clean")
             else category_files(
                 [PAGE_TITLES[page]], self.design["style"], self.design.get("text_color")

@@ -4,11 +4,48 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import discord
 from discord import app_commands
+from PIL import Image
 
 from ky_bot.admin_functions.autodelete.command import AutoDelete, Menu, Session
+from ky_bot.design.footers import FRAME_INSET, HEADER_SIDE_INSET
 
 
 class PurgeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cleanup_uses_header_frame_color_for_both_artworks(self):
+        channel = Mock(spec=discord.TextChannel)
+        channel.id = 30
+        profiles = {
+            "settings:autodelete": {
+                "header_palette": {"base": "#67B9DA"},
+                "footer_finish": "gold",
+            }
+        }
+
+        async def inspect_artwork(**kwargs):
+            files = {file.filename: file for file in kwargs["attachments"]}
+            for kind, inset in (("header", HEADER_SIDE_INSET), ("footer", FRAME_INSET)):
+                with Image.open(files[f"autodelete_{kind}.png"].fp) as image:
+                    self.assertEqual(
+                        image.getpixel((inset, image.height // 2)), (103, 185, 218, 255)
+                    )
+            kwargs["view"].stop()
+
+        interaction = SimpleNamespace(
+            guild=SimpleNamespace(id=1),
+            user=SimpleNamespace(id=50),
+            channel=channel,
+            channel_id=30,
+            edit_original_response=AsyncMock(side_effect=inspect_artwork),
+        )
+        repository = SimpleNamespace(get_designs=AsyncMock(return_value=(None, profiles)))
+        cog = SimpleNamespace(
+            bot=SimpleNamespace(server_settings=SimpleNamespace(repository=repository))
+        )
+        session = Session(cog, interaction)
+        session.clean = True
+        await session.show(interaction, "clean")
+        interaction.edit_original_response.assert_awaited_once()
+
     async def test_purge_opens_existing_cleanup_for_current_channel_without_deleting(self):
         channel = Mock(spec=discord.TextChannel)
         channel.id = 30
