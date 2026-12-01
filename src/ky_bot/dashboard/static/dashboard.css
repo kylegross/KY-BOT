@@ -268,7 +268,7 @@ article:target { border-color: var(--accent); }
 .categorized-picker [hidden], .setting label[hidden] { display: none; }
 .setting [data-color-field][hidden], .color-field [hidden] { display: none; }
 .color-picker { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem; }
-.color-controls { flex: 1 1 min(100%, 7rem); min-width: 0; }
+.color-controls { flex: 1 1 min(100%, 7rem); min-width: 0; max-width: 20rem; }
 .color-controls, .color-visual { display: grid; gap: 0.55rem; }
 .color-preview, .color-popover {
   background-color: var(--selected-color, white);
@@ -279,7 +279,7 @@ article:target { border-color: var(--accent); }
 .color-wheel {
   position: relative;
   flex: 0 0 auto;
-  width: min(9rem, 40%);
+  width: min(13rem, 46%);
   aspect-ratio: 1;
   border-radius: 50%;
   background:
