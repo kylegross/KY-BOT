@@ -41,12 +41,14 @@ def server_icon(guild):
     return f'<span class="server-icon server-initials" aria-hidden="true">{escape(initials)}</span>'
 
 
-def form(action, title, fields, button, *, upload=False):
+def form(action, title, fields, button, *, upload=False, secondary=""):
     enctype = ' enctype="multipart/form-data"' if upload else ""
+    submit = f'<button class="button primary" type="submit">{button}</button>'
+    controls = f'<div class="setting-actions">{submit}{secondary}</div>' if secondary else submit
     return (
         f'<article class="setting"><h2>{title}</h2><form method="post"{enctype}>'
         f'<input type="hidden" name="action" value="{action}">{fields}'
-        f'<button class="button primary" type="submit">{button}</button></form></article>'
+        f"{controls}</form></article>"
     )
 
 
@@ -233,13 +235,16 @@ class DashboardCommandCenter:
             channel = saved.command_center_channel_id
             message = saved.command_center_message_id
             link = (
-                f'<p><a href="https://discord.com/channels/{guild.id}/{channel}/{message}">'
-                "Open the posted Command Center in Discord</a></p>"
+                f'<a class="button dark-silver" '
+                f'href="https://discord.com/channels/{guild.id}/{channel}/{message}">'
+                "View in Server</a>"
                 if channel and message
                 else ""
             )
             fields = channel_select(guild, "Command Center channel", channel, disable=False)
-            content = link + form("publish", "Publish Command Center", fields, "Publish to Discord")
+            content = form(
+                "publish", "Publish Command Center", fields, "Publish to Discord", secondary=link
+            )
         elif section == "welcome":
             content = self.welcome_forms(guild, saved)
         else:

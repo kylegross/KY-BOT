@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 from urllib.parse import parse_qs, urlsplit
@@ -152,6 +153,19 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
                 ROOT + "manage/?server=456", cookies=cookies, allow_redirects=False
             )
             self.assertEqual(response.headers["Location"], ROOT + "manage/456/overview")
+            overview_path = ROOT + "manage/456/overview"
+            overview = await (await client.get(overview_path, cookies=cookies)).text()
+            self.assertNotIn("View in Server", overview)
+            repository.get.return_value = replace(
+                stored, command_center_channel_id=888, command_center_message_id=999
+            )
+            overview = await (await client.get(overview_path, cookies=cookies)).text()
+            self.assertIn(
+                '<a class="button dark-silver" '
+                'href="https://discord.com/channels/456/888/999">View in Server</a>',
+                overview,
+            )
+            self.assertLess(overview.index("Publish to Discord"), overview.index("View in Server"))
             path = ROOT + "manage/456/welcome"
             response = await client.get(path, cookies=cookies)
             selected = await response.text()
