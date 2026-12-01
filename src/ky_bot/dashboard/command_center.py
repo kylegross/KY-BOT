@@ -224,7 +224,9 @@ class DashboardCommandCenter:
             f'<a href="{base}overview">{SECTIONS["overview"]}</a>'
             f'<a href="{base}welcome">{SECTIONS["welcome"]}</a>' + "".join(groups) + "</div>"
         )
-        return sidebar(base + "guide", navigation)
+        return sidebar(
+            base + "guide", navigation, invite_button=self.dashboard.install_button(another=True)
+        )
 
     async def guide(self, request):
         guild, member = await self.administrator(request)

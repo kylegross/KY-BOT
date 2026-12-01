@@ -218,6 +218,10 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             cookies = {SESSION_COOKIE: response.cookies[SESSION_COOKIE].value}
             response = await client.get(ROOT, cookies=cookies)
             guide = await response.text()
+            self.assertIn("Add KY BOT to Server", guide)
+            self.assertLess(
+                guide.index("Add KY BOT to Server"), guide.index('<nav aria-label="Dashboard">')
+            )
             self.assertIn("Select a server", guide)
             masthead = guide.split('<header class="intro">', 1)[1].split("</header>", 1)[0]
             self.assertIn('class="server-select"', masthead)
@@ -238,6 +242,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.headers["Location"], ROOT + "manage/456/overview")
             overview_path = ROOT + "manage/456/overview"
             overview = await (await client.get(overview_path, cookies=cookies)).text()
+            self.assertIn("Add to another server", overview)
             self.assertNotIn("View in Server", overview)
             repository.get.return_value = replace(
                 stored, command_center_channel_id=888, command_center_message_id=999
@@ -304,6 +309,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('<details class="nav-group" open>', guide_sidebar)
             response = await client.get(guide_path, cookies=cookies)
             selected_guide = await response.text()
+            self.assertIn("Add to another server", selected_guide)
             self.assertIn('class="server-picker server-picker-selected"', selected_guide)
             self.assertIn(f'href="{guide_path}#member-commands"', selected_guide)
             self.assertIn('id="member-commands"', selected_guide)
@@ -364,6 +370,12 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             response = await client.get(ROOT)
             sign_in = await response.text()
             self.assertIn("Sign in with Discord", sign_in)
+            self.assertIn("Add KY BOT to Server", sign_in)
+            self.assertIn(
+                f'href="https://discord.com/oauth2/authorize?client_id={CONFIG.client_id}" '
+                'target="_blank" rel="noopener noreferrer"',
+                sign_in,
+            )
             self.assertIn('src="art/ky-bot-banner.png"', sign_in)
             self.assertIn('src="art/dashboard-title.png" alt="KY BOT Dashboard"', sign_in)
             self.assertIn("manage KY BOT settings", sign_in)

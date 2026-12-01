@@ -22,11 +22,12 @@ SESSION_TTL = 3600
 DISCORD_API = "https://discord.com/api/v10"
 
 
-def sidebar(guide_url=ROOT, server_navigation=""):
+def sidebar(guide_url=ROOT, server_navigation="", *, invite_button=""):
     return (
         (STATIC / "sidebar.html")
         .read_text(encoding="utf-8")
         .replace("{{guide_url}}", guide_url)
+        .replace("<!-- add bot -->", invite_button)
         .replace("<!-- server navigation -->", server_navigation)
     )
 
@@ -69,6 +70,14 @@ class Dashboard:
         self.sessions: dict[str, tuple[str, float]] = {}
         self.command_center = None
 
+    def install_button(self, *, another=False):
+        label = "Add to another server" if another else "Add KY BOT to Server"
+        query = urlencode({"client_id": self.settings.client_id})
+        return (
+            f'<a class="button install-button" href="https://discord.com/oauth2/authorize?{query}" '
+            f'target="_blank" rel="noopener noreferrer">{label}</a>'
+        )
+
     def session_user(self, request):
         key = request.cookies.get(SESSION_COOKIE, "")
         session = self.sessions.get(key)
@@ -83,7 +92,7 @@ class Dashboard:
             picker = (
                 self.command_center.selector(user_id, guide=True) if self.command_center else ""
             )
-            return command_guide(sidebar(), picker)
+            return command_guide(sidebar(invite_button=self.install_button()), picker)
         html = (STATIC / "signin.html").read_text(encoding="utf-8")
         notice = (
             '<p role="alert">Discord sign-in could not be completed. Try again.</p>'
@@ -91,8 +100,10 @@ class Dashboard:
             else ""
         )
         return web.Response(
-            text=html.replace("<!-- sign-in notice -->", notice).replace(
-                "{{dashboard_url}}", self.settings.origin + ROOT
+            text=(
+                html.replace("<!-- sign-in notice -->", notice)
+                .replace("<!-- add bot -->", self.install_button())
+                .replace("{{dashboard_url}}", self.settings.origin + ROOT)
             ),
             content_type="text/html",
         )
