@@ -22,6 +22,25 @@ SESSION_TTL = 3600
 DISCORD_API = "https://discord.com/api/v10"
 
 
+def sidebar(guide_url=ROOT, server_navigation=""):
+    return (
+        (STATIC / "sidebar.html")
+        .read_text(encoding="utf-8")
+        .replace("{{guide_url}}", guide_url)
+        .replace("<!-- server navigation -->", server_navigation)
+    )
+
+
+def command_guide(sidebar_html, server_picker=""):
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    return web.Response(
+        text=html.replace("<!-- dashboard sidebar -->", sidebar_html).replace(
+            "<!-- server selection -->", server_picker
+        ),
+        content_type="text/html",
+    )
+
+
 @web.middleware
 async def response_headers(request, handler):
     try:
@@ -61,15 +80,8 @@ class Dashboard:
     async def index(self, request):
         user_id = self.session_user(request)
         if user_id is not None:
-            if self.command_center:
-                html = (STATIC / "index.html").read_text(encoding="utf-8")
-                return web.Response(
-                    text=html.replace(
-                        "<!-- server selection -->", self.command_center.selector(user_id)
-                    ),
-                    content_type="text/html",
-                )
-            return web.FileResponse(STATIC / "index.html")
+            picker = self.command_center.selector(user_id) if self.command_center else ""
+            return command_guide(sidebar(), picker)
         html = (STATIC / "signin.html").read_text(encoding="utf-8")
         notice = (
             '<p role="alert">Discord sign-in could not be completed. Try again.</p>'

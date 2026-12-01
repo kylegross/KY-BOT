@@ -156,7 +156,24 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             response = await client.get(path, cookies=cookies)
             selected = await response.text()
             self.assertIn('summary><img class="server-icon"', selected)
+            self.assertIn('class="server-picker server-picker-selected"', selected)
+            self.assertLess(
+                selected.index('class="server-picker server-picker-selected"'),
+                selected.index("settings-welcome.png"),
+            )
+            self.assertIn('settings-welcome.png" alt="Welcome Experience"', selected)
             self.assertIn("Save message", selected)
+            guide_path = ROOT + "manage/456/guide"
+            guide_sidebar = guide.split('<nav aria-label="Dashboard">', 1)[1].split("</div>", 1)[0]
+            selected_sidebar = selected.split('<nav aria-label="Dashboard">', 1)[1].split(
+                "</div>", 1
+            )[0]
+            self.assertEqual(selected_sidebar.replace(guide_path + "#", ROOT + "#"), guide_sidebar)
+            response = await client.get(guide_path, cookies=cookies)
+            selected_guide = await response.text()
+            self.assertIn('class="server-picker server-picker-selected"', selected_guide)
+            self.assertIn(f'href="{guide_path}#member-commands"', selected_guide)
+            self.assertIn('id="member-commands"', selected_guide)
             self.assertEqual(
                 (await client.get(ROOT + "manage/555/welcome", cookies=cookies)).status, 404
             )
@@ -271,7 +288,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             for text in ("Member Commands", "Admin Commands", "General Settings", "Ask for Advice"):
                 self.assertIn(text, page)
             for topic in ("member-commands", "admin-commands"):
-                self.assertIn(f'href="#{topic}"', page)
+                self.assertIn(f'href="{ROOT}#{topic}"', page)
             for topic in ("member-commands", "admin-commands", "automation", "community-admin"):
                 self.assertIn(f'id="{topic}"', page)
             response = await client.get(ROOT + "dashboard.css")

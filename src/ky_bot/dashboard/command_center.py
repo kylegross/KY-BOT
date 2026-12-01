@@ -11,7 +11,7 @@ from ky_bot.admin_functions.autoreact import service as reactions
 from ky_bot.admin_functions.autoreact.store import CONTENT, FILTERS, defaults
 from ky_bot.design.footers import MAX_UPLOAD
 
-from . import ROOT
+from . import ROOT, command_guide, sidebar
 
 MANAGE = ROOT + "manage/"
 SECTIONS = {
@@ -84,6 +84,7 @@ class DashboardCommandCenter:
         router.add_get(MANAGE, self.select)
         path = MANAGE + r"{guild:[0-9]{1,20}}/"
         router.add_get(path + "welcome/preview", self.preview)
+        router.add_get(path + "guide", self.guide)
         router.add_get(path + "{section}", self.page)
         router.add_post(path + "{section}", self.save)
 
@@ -117,8 +118,11 @@ class DashboardCommandCenter:
             f"{server_icon(item)}<span>{escape(item.name)}</span></a></li>"
             for item in eligible
         )
+        picker_class = "server-picker server-picker-selected" if guild else "server-picker"
+        if guild:
+            label = '<p class="server-picker-label" id="dashboard-server">Change server</p>'
         return (
-            f'<div class="server-picker">{label}<details class="server-select">'
+            f'<div class="{picker_class}">{label}<details class="server-select">'
             f'<summary>{current}</summary><ul aria-labelledby="dashboard-server">'
             f'<li><a href="{ROOT}"{guide_current}><span>Command guide only</span></a></li>'
             f"{options}</ul></details></div>"
@@ -173,17 +177,31 @@ class DashboardCommandCenter:
             raise web.HTTPForbidden(text="Server administrator permission is required.")
         raise web.HTTPSeeOther(f"{MANAGE}{guild.id}/overview")
 
-    def layout(self, guild, user_id, title, content, *, notice="", error=False):
+    def server_sidebar(self, guild_id, section=None):
+        base = f"{MANAGE}{guild_id}/"
         links = "".join(
-            f'<a href="{MANAGE}{guild.id}/{key}">{label}</a>'
+            f'<a href="{base}{key}">{label}</a>'
             for key, label in SECTIONS.items()
             if key != "autoreact"
         )
         general = (
-            f"<details{' open' if title == SECTIONS['autoreact'] else ''}>"
+            f"<details{' open' if section == 'autoreact' else ''}>"
             "<summary>General Settings</summary>"
-            f'<a href="{MANAGE}{guild.id}/autoreact">AutoReact</a></details>'
+            f'<a href="{base}autoreact">AutoReact</a></details>'
         )
+        navigation = (
+            '<div class="nav-group"><p class="nav-heading">'
+            f'<img src="{ROOT}art/command-center.png" alt="Command Center"></p>'
+            f"{links}{general}</div>"
+        )
+        return sidebar(base + "guide", navigation)
+
+    async def guide(self, request):
+        guild, member = await self.administrator(request)
+        return command_guide(self.server_sidebar(guild.id), self.selector(member.id, guild.id))
+
+    def layout(self, guild, user_id, section, content, *, notice="", error=False):
+        title = SECTIONS[section]
         status_code = 400 if error else 200
         status = (
             f'<p role="{"alert" if error else "status"}">{escape(notice)}</p>' if notice else ""
@@ -198,17 +216,10 @@ class DashboardCommandCenter:
 <link rel="icon" href="{ROOT}art/ky-bot-icon.png" type="image/png"></head>
 <body class="dashboard">
 <a class="skip-link" href="#configuration">Skip to configuration</a>
-<aside class="sidebar">
-<a class="brand" href="{ROOT}"><img class="brand-icon" src="{ROOT}art/ky-bot-icon.png" alt="">
-<img class="brand-wordmark" src="{ROOT}art/ky-bot-wordmark.png" alt="KY BOT">
-<span>Dashboard</span></a>
-<nav aria-label="Dashboard"><a href="{ROOT}">Command Guide</a>
-<div class="nav-group"><p class="nav-heading">
-<img src="{ROOT}art/command-center.png" alt="Command Center"></p>{links}{general}</div></nav>
-<form class="sign-out" method="post" action="{ROOT}auth/logout">
-<button class="button" type="submit">Sign out</button></form></aside>
-<main id="configuration">{self.selector(user_id, guild.id)}
-<header class="settings-heading"><h1>{title}</h1><p>{escape(guild.name)}</p></header>
+{self.server_sidebar(guild.id, section)}
+<main id="configuration">
+<header class="settings-heading">{self.selector(user_id, guild.id)}
+<h1><img src="{ROOT}art/settings-{section}.png" alt="{title}"></h1></header>
 {status}{content}</main></body></html>""",
         )
 
@@ -216,9 +227,7 @@ class DashboardCommandCenter:
         section = request.match_info["section"]
         if section == "autoreact":
             content = self.reaction_forms(guild, request.query.getall("channel", []))
-            return self.layout(
-                guild, member.id, SECTIONS[section], content, notice=notice, error=error
-            )
+            return self.layout(guild, member.id, section, content, notice=notice, error=error)
         saved = await self.bot.server_settings.repository.get(guild.id)
         if section == "overview":
             channel = saved.command_center_channel_id
@@ -235,7 +244,7 @@ class DashboardCommandCenter:
             content = self.welcome_forms(guild, saved)
         else:
             content = self.log_forms(guild, saved)
-        return self.layout(guild, member.id, SECTIONS[section], content, notice=notice, error=error)
+        return self.layout(guild, member.id, section, content, notice=notice, error=error)
 
     async def page(self, request):
         if request.match_info["section"] not in SECTIONS:

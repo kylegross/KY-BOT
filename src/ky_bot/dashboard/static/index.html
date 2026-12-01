@@ -4,36 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>KY BOT Dashboard</title>
-  <link rel="icon" href="art/ky-bot-icon.png" type="image/png">
-  <link rel="stylesheet" href="dashboard.css">
-  <script src="command-guide.js" defer></script>
+  <link rel="icon" href="/dashboard/art/ky-bot-icon.png" type="image/png">
+  <link rel="stylesheet" href="/dashboard/dashboard.css">
+  <script src="/dashboard/command-guide.js" defer></script>
 </head>
 <body class="dashboard">
   <a class="skip-link" href="#main-menu">Skip to main menu</a>
-  <aside class="sidebar">
-    <a class="brand" href="#main-menu">
-      <img class="brand-icon" src="art/ky-bot-icon.png" alt="" width="1254" height="1254">
-      <img class="brand-wordmark" src="art/ky-bot-wordmark.png" alt="KY BOT" width="312" height="63">
-      <span>Dashboard</span>
-    </a>
-    <nav aria-label="Dashboard">
-      <a class="nav-home" href="#main-menu">Home</a>
-      <div class="nav-group">
-        <p class="nav-heading"><img src="art/command-guide.png" alt="Command Guide" width="734" height="63"></p>
-        <a href="#member-commands">Member Commands</a>
-        <a href="#admin-commands">Admin Commands</a>
-      </div>
-    </nav>
-    <form class="sign-out" method="post" action="/dashboard/auth/logout">
-      <button class="button" type="submit">Sign out</button>
-    </form>
-  </aside>
+  <!-- dashboard sidebar -->
   <main id="main-menu" tabindex="-1">
     <!-- server selection -->
     <header class="intro">
-      <img class="app-banner" src="art/ky-bot-banner.png" alt="" width="2112" height="744">
+      <img class="app-banner" src="/dashboard/art/ky-bot-banner.png" alt="" width="2112" height="744">
       <div class="intro-content">
-        <h1><img class="display-title" src="art/main-menu.png" alt="Main Menu" width="473" height="63"></h1>
+        <h1><img class="display-title" src="/dashboard/art/main-menu.png" alt="Main Menu" width="473" height="63"></h1>
         <p>Find KY BOT commands and see where to manage each feature in Discord.</p>
         <div class="shortcuts">
           <a class="button primary" href="#member-commands">Member Commands</a>
@@ -43,7 +26,7 @@
     </header>
 
     <section id="member-commands" aria-labelledby="member-title" class="guide">
-      <h2 id="member-title" class="section-title"><img src="art/member-commands.png" alt="Member Commands" width="899" height="63"></h2>
+      <h2 id="member-title" class="section-title"><img src="/dashboard/art/member-commands.png" alt="Member Commands" width="899" height="63"></h2>
       <div class="guide-grid">
         <details class="guide-card">
           <summary>Getting Started</summary>
@@ -81,7 +64,7 @@
 
     <section id="admin-commands" aria-labelledby="admin-title" class="guide">
       <header>
-        <h2 id="admin-title" class="section-title"><img src="art/admin-commands.png" alt="Admin Commands" width="811" height="63"></h2>
+        <h2 id="admin-title" class="section-title"><img src="/dashboard/art/admin-commands.png" alt="Admin Commands" width="811" height="63"></h2>
         <p>Use these in Discord with the required server permissions.</p>
       </header>
       <div class="guide-grid">
