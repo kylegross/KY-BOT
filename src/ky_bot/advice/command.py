@@ -266,17 +266,14 @@ class Advice(commands.Cog):
                 await self.store.transition(token, {"pending"}, "rejected")
                 await send_private(i, "Submission rejected.")
             else:
-                await self.store.transition(token, {"pending"}, "ready")
+                await self.store.transition(token, {"pending"}, "ready", approval_record=False)
                 await self._deliver(i.guild, await self.store.post(token))
                 await send_private(i, "Submission approved and published.")
-            if i.message:
+            if action == "reject" and i.message:
                 try:
                     await i.message.edit(
                         view=discord.ui.LayoutView().add_item(
-                            discord.ui.TextDisplay(
-                                "Submission "
-                                + ("approved." if action == "approve" else "rejected.")
-                            )
+                            discord.ui.TextDisplay("Submission rejected.")
                         ),
                         attachments=[],
                     )
@@ -407,6 +404,11 @@ class Advice(commands.Cog):
             post = await self.store.post(post["id"])
         if post["state"] != "published":
             return
+        if post["data"].get("approval_record") is False:
+            try:
+                await self.refresh_approval(guild, post, config)
+            except (ValueError, discord.HTTPException):
+                log.warning("Advice approval record pending in guild %s", guild.id)
         if post["data"]["logging"] and not post["data"]["log"]:
             if await excluded(self.bot, guild.id, "advice", post["channel"]):
                 await self.store.transition(post["id"], {"published"}, "published", logging=False)
@@ -459,6 +461,24 @@ class Advice(commands.Cog):
         elif not post["data"].get("notified"):
             # Disabling notifications suppresses this post, rather than pinging it later.
             await self.store.transition(post["id"], {"published"}, "published", notified=True)
+
+    async def refresh_approval(self, guild, post, config):
+        data = post["data"]
+        if data.get("queue"):
+            queue = destination(guild, data["queue_channel"], private=True)
+            view = post_panel(post, config, approved=True)
+            files = view.uploads()
+            try:
+                await queue.get_partial_message(data["queue"]).edit(
+                    view=view, attachments=files, allowed_mentions=discord.AllowedMentions.none()
+                )
+            except discord.NotFound:
+                # A removed review message does not need a replacement post.
+                pass
+            finally:
+                for file in files:
+                    file.close()
+        await self.store.transition(post["id"], {"published"}, "published", approval_record=True)
 
     async def find_delivery(self, channel, marker, *, since=None):
         if not channel.permissions_for(channel.guild.me).read_message_history:
@@ -619,6 +639,7 @@ class Advice(commands.Cog):
             if post["state"] == "published" and (
                 (not post["data"]["logging"] or post["data"]["log"])
                 and (post["parent"] or post["data"].get("notified"))
+                and post["data"].get("approval_record") is not False
             ):
                 continue
             try:

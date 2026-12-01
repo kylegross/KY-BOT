@@ -130,7 +130,7 @@ def submission_panel(channel, config, *, preview=False):
     return view
 
 
-def post_panel(post, config, *, review=False):
+def post_panel(post, config, *, review=False, approved=False):
     from .command import Action
 
     view = Panel(config)
@@ -141,7 +141,11 @@ def post_panel(post, config, *, review=False):
         else f"{config['title']}{DIVIDER}{number}"
     )
     view.heading(title, config, numbered=True)
-    body = safe(post["body"]) if review or post["parent"] else large_submission_text(post["body"])
+    body = (
+        safe(post["body"])
+        if review or approved or post["parent"]
+        else large_submission_text(post["body"])
+    )
     view.panel.add_item(discord.ui.TextDisplay(body))
     if post["parent"]:
         name = post["data"].get("public_author")
@@ -150,7 +154,24 @@ def post_panel(post, config, *, review=False):
         )
         if post["data"].get("is_original_poster"):
             view.panel.add_item(discord.ui.TextDisplay("**Original Poster**"))
-    if review:
+    if approved:
+        data = post["data"]
+        author = post["author"]
+        author_text = (
+            f"<@{author}> · User ID: `{author}`" if author else "Identity logging was off."
+        )
+        destination = data.get("message_channel") or post["channel"]
+        url = f"https://discord.com/channels/{post['guild']}/{destination}/{data['message']}"
+        label = "View response" if post["parent"] else "View question"
+        view.panel.add_item(
+            discord.ui.TextDisplay(
+                f"**Author:** {author_text}\n"
+                f"**Destination:** <#{destination}>\n"
+                f"**Status:** {post['state']}\n"
+                f"[{label}]({url})"
+            )
+        )
+    elif review:
         author = post["author"]
         view.panel.add_item(
             discord.ui.TextDisplay(

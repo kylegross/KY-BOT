@@ -415,6 +415,39 @@ class AdviceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(saved["state"], "published")
         self.assertTrue(saved["data"]["notified"])
 
+    async def test_approval_replaces_private_queue_message_with_branded_record(self):
+        await self.configure(approval=True, logging=False, notifications=False)
+        post = await self.submit()
+        await self.store.transition(
+            post["id"], {"pending"}, "ready", queue=500, approval_record=False
+        )
+        cog = Advice(SimpleNamespace())
+        cog.store = self.store
+        cog.find_delivery = AsyncMock(return_value=SimpleNamespace(id=555))
+        review = SimpleNamespace(edit=AsyncMock())
+        queue = SimpleNamespace(get_partial_message=Mock(return_value=review))
+        public = SimpleNamespace(id=10)
+        with patch(
+            "ky_bot.advice.command.destination",
+            side_effect=lambda guild, cid, **kwargs: queue if cid == 50 else public,
+        ) as destination:
+            await cog.deliver(SimpleNamespace(id=1), post)
+        destination.assert_any_call(SimpleNamespace(id=1), 50, private=True)
+        queue.get_partial_message.assert_called_once_with(500)
+        review.edit.assert_awaited_once()
+        kwargs = review.edit.await_args.kwargs
+        self.assertEqual(
+            [file.filename for file in kwargs["attachments"]],
+            ["advice_header.png", "advice_heading_1.png", "advice_footer.png"],
+        )
+        components = str(kwargs["view"].to_components())
+        self.assertIn("Identity logging was off.", components)
+        self.assertIn("**Status:** published", components)
+        self.assertIn("[View question](https://discord.com/channels/1/10/555)", components)
+        self.assertNotIn("ky:advice:", components)
+        updated = await self.store.post(post["id"])
+        self.assertTrue(updated["data"]["approval_record"])
+
     async def test_saved_settings_pending_replies_and_panel_counts_survive_restart(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "advice.sqlite3"
