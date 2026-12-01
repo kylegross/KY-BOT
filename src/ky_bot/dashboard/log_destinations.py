@@ -5,8 +5,10 @@ from html import escape
 
 from ky_bot.admin_functions.autodelete.autodelete_logging import TYPES
 from ky_bot.confessions.command import destination
+from ky_bot.services.log_exclusions import configured_destinations
 from ky_bot.tickets.store import effective
 
+from .channel_picker import channel_picker
 from .command_center import channel_select, form, option, snowflake
 
 COGS = {
@@ -21,7 +23,32 @@ COGS = {
 }
 
 
-async def targets(bot, guild, kind):
+async def reserved_destinations(bot, guild, kind, saved):
+    if kind not in ("flash", "automation") or saved is None:
+        return set()
+    destinations = await configured_destinations(bot, guild.id, saved)
+    return set().union(*destinations.values())
+
+
+def flash_sources(guild, logs):
+    return {
+        channel.id: config
+        for channel in guild.text_channels
+        if (config := logs.flash_config(guild.id, channel.id)) is not None
+    }
+
+
+def available_flash_sources(guild, logs, reserved):
+    existing = flash_sources(guild, logs)
+    blocked = set(reserved) | {config["destination"] for config in existing.values()}
+    return [
+        channel
+        for channel in guild.text_channels
+        if channel.is_nsfw() and channel.id not in existing and channel.id not in blocked
+    ]
+
+
+async def targets(bot, guild, kind, reserved=()):
     cog = bot.get_cog(COGS[kind])
     if cog is None:
         return cog, []
@@ -51,14 +78,15 @@ async def targets(bot, guild, kind):
         return cog, rows
     logs = cog.service.logs
     if kind == "flash":
-        sources = (channel.id for channel in guild.text_channels if channel.is_nsfw())
-        read = logs.flash_config
+        configs = flash_sources(guild, logs)
+        sources = configs
     else:
         sources = sorted(logs.active_channels(guild.id))
-        read = logs.config
     rows = []
     for source in sources:
-        config = read(guild.id, source) or {}
+        config = (configs[source] if kind == "flash" else logs.config(guild.id, source)) or {}
+        if not config and source in reserved:
+            continue
         rows.append(
             (str(source), channel_label(guild, source), [config.get("destination")], config)
         )
@@ -70,24 +98,63 @@ def channel_label(guild, cid):
     return "#" + channel.name if channel else f"Channel {cid}"
 
 
-async def destination_forms(bot, guild, kind):
-    _, rows = await targets(bot, guild, kind)
+def event_fields(saved):
+    event_types = json.loads(saved["types"]) if saved.get("types") else TYPES
+    options = "".join(option(key, label, key in event_types) for key, label in TYPES.items())
+    return f'<label>Events<select name="events" multiple size="5">{options}</select></label>'
+
+
+async def destination_forms(bot, guild, kind, selected_source="", *, saved=None):
+    reserved = await reserved_destinations(bot, guild, kind, saved)
+    cog, rows = await targets(bot, guild, kind, reserved)
+    add_source = ""
+    if kind == "flash" and cog is not None:
+        candidates = available_flash_sources(guild, cog.service.logs, reserved)
+        if candidates:
+            fields = (
+                '<input type="hidden" name="new_source" value="1">'
+                + channel_picker(
+                    guild,
+                    "Flash source channel",
+                    name="target",
+                    channels=candidates,
+                    required=True,
+                    placeholder="Choose where flashes happen",
+                )
+                + channel_picker(
+                    guild,
+                    "Staff log destination",
+                    channels=(channel for channel in guild.text_channels if channel.is_nsfw()),
+                    required=True,
+                    placeholder="Choose a staff log channel",
+                )
+                + '<label class="check"><input type="checkbox" name="enabled" checked>'
+                " Enable logging</label>" + event_fields({})
+            )
+            add_source = form("destination", "Add Flash Source", fields, "Add source")
     cards = []
     for key, label, selected, saved in rows:
         if kind in ("tickets", "transcripts"):
-            options = "".join(
-                option(channel.id, "#" + channel.name, channel.id in selected)
-                for channel in guild.text_channels
-            )
-            fields = (
-                '<label>Destinations<select name="channel" multiple size="5">'
-                f"{options}</select></label>"
-            )
+            fields = channel_picker(guild, "Destinations", selected, multiple=True)
             if key != "defaults":
                 fields += (
                     '<label class="check"><input type="checkbox" name="inherit">'
                     " Inherit destination settings</label>"
                 )
+        elif kind in ("flash", "automation"):
+            available = (
+                channel
+                for channel in guild.text_channels
+                if str(channel.id) != key and (kind != "flash" or channel.is_nsfw())
+            )
+            fields = channel_picker(
+                guild,
+                "Send logs to",
+                selected,
+                channels=available,
+                required=True,
+                placeholder="Choose a text channel",
+            )
         else:
             fields = channel_select(
                 guild,
@@ -102,23 +169,52 @@ async def destination_forms(bot, guild, kind):
                 " Enable logging</label>"
             )
         if kind in ("flash", "automation"):
-            event_types = json.loads(saved["types"]) if saved.get("types") else TYPES
-            options = "".join(
-                option(key, label, key in event_types) for key, label in TYPES.items()
-            )
-            fields += (
-                f'<label>Events<select name="events" multiple size="5">{options}</select></label>'
-            )
+            fields += event_fields(saved)
         fields += f'<input type="hidden" name="target" value="{escape(key, quote=True)}">'
-        cards.append(form("destination", escape(label), fields, "Save destinations"))
-    return "".join(cards) or "<p>Set up this feature before choosing its log destination.</p>"
+        card = form("destination", escape(label), fields, "Save destinations")
+        if key.isdecimal():
+            card = f'<div data-source-card="{key}">{card}</div>'
+        cards.append(card)
+    if not cards:
+        return add_source or "<p>Set up this feature before choosing its log destination.</p>"
+    if kind in ("flash", "automation", "advice", "confessions", "checklists"):
+        sources = {int(key) for key, *_ in rows}
+        active = [cid for cid in sources if str(cid) == selected_source]
+        picker = channel_picker(
+            guild,
+            "Source channel",
+            active,
+            channels=(ch for ch in guild.text_channels if ch.id in sources),
+            placeholder="Choose a source channel",
+        )
+        explanation = {
+            "flash": "Choose the channel where flashes happen. "
+            "Its staff log channel is set separately.",
+            "automation": "These logs are for channels with an active AutoDelete rule. "
+            "They track selected message and reaction events. An enabled NSFW Flash log "
+            "takes precedence for the same channel.",
+        }.get(kind, "")
+        description = f"<p>{explanation}</p>" if explanation else ""
+        return (
+            '<section class="setting" data-log-sources>'
+            f"<h2>Source Channel</h2>{description}{picker}{''.join(cards)}</section>{add_source}"
+        )
+    return "".join(cards)
 
 
-async def save_destination(bot, guild, kind, fields):
-    cog, rows = await targets(bot, guild, kind)
+async def save_destination(bot, guild, kind, fields, *, saved=None):
+    reserved = await reserved_destinations(bot, guild, kind, saved)
+    cog, rows = await targets(bot, guild, kind, reserved)
     target = fields.get("target")
-    if not isinstance(target, str) or target not in {key for key, *_ in rows}:
-        raise ValueError("Choose a configured feature in this server.")
+    if kind == "flash" and cog is not None and fields.get("new_source") == "1":
+        allowed = {
+            str(channel.id)
+            for channel in available_flash_sources(guild, cog.service.logs, reserved)
+        }
+    else:
+        allowed = {key for key, *_ in rows}
+    if not isinstance(target, str) or target not in allowed:
+        raise ValueError("Choose an eligible source in this server.")
     channels = list(
         dict.fromkeys(snowflake(value) for value in fields.getall("channel", []) if value)
     )
@@ -183,7 +279,12 @@ async def save_destination(bot, guild, kind, fields):
             if flash is None:
                 raise ValueError("NSFW Flash Logs is unavailable.")
             await flash.destination(guild.id, cid, source)
-            permissions = guild.get_channel(source).permissions_for(guild.me)
+            source_channel = guild.get_channel(source)
+            if enabled and not source_channel.is_nsfw():
+                raise ValueError(
+                    "Enable age restriction on the source before turning on Flash logs."
+                )
+            permissions = source_channel.permissions_for(guild.me)
             if enabled and not (permissions.view_channel and permissions.read_message_history):
                 raise ValueError(
                     "KY BOT needs View Channel and Read Message History in the source."

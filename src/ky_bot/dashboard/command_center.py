@@ -13,6 +13,7 @@ from ky_bot.design.footers import MAX_UPLOAD
 from ky_bot.services.log_exclusions import CHANNEL_TYPES, LOG_TYPES
 
 from . import ROOT, command_guide, sidebar
+from .channel_picker import channel_picker
 
 MANAGE = ROOT + "manage/"
 SECTIONS = {
@@ -23,6 +24,7 @@ SECTIONS = {
 }
 CONTEST_SECTION = "invite-contest"
 LOG_SECTIONS = {f"log-{kind}": title for kind, title in LOG_TYPES.items()}
+LOG_SECTIONS["log-automation"] = "AutoDelete Channel Logs"
 SECTIONS.update(LOG_SECTIONS)
 SECTIONS[CONTEST_SECTION] = "Server Invite Contest"
 FEATURE_LOG_GROUPS = {
@@ -57,14 +59,12 @@ def form(action, title, fields, button, *, upload=False, secondary=""):
 
 
 def channel_select(guild, label, selected, *, disable=True):
-    options = option("", "Disabled" if disable else "Choose a text channel", selected is None)
-    options += "".join(
-        option(channel.id, "#" + channel.name, channel.id == selected)
-        for channel in guild.text_channels
-    )
-    return (
-        f'<label>{label}<select name="channel"{" required" if not disable else ""}>'
-        f"{options}</select></label>"
+    return channel_picker(
+        guild,
+        label,
+        [selected] if selected else (),
+        required=not disable,
+        placeholder="Disabled" if disable else "Choose a text channel",
     )
 
 
@@ -214,7 +214,7 @@ class DashboardCommandCenter:
             group("Logs", [("log-server", LOG_TYPES["server"])]),
         ]
         for title, kinds in FEATURE_LOG_GROUPS.items():
-            entries = [(f"log-{kind}", LOG_TYPES[kind]) for kind in kinds]
+            entries = [(f"log-{kind}", LOG_SECTIONS[f"log-{kind}"]) for kind in kinds]
             if title == "General Settings":
                 entries.insert(0, ("autoreact", SECTIONS["autoreact"]))
             groups.append(group(title, entries))
@@ -283,7 +283,9 @@ class DashboardCommandCenter:
 
             content = await contest_forms(self, guild)
         else:
-            content = await self.log_forms(guild, saved, section.removeprefix("log-"))
+            content = await self.log_forms(
+                guild, saved, section.removeprefix("log-"), request.query.get("source", "")
+            )
         return self.layout(guild, member.id, section, content, notice=notice, error=error)
 
     async def page(self, request):
@@ -341,21 +343,23 @@ class DashboardCommandCenter:
             f'href="{MANAGE}{guild.id}/welcome/preview">Preview welcome card</a></article></div>'
         )
 
-    async def log_forms(self, guild, saved, kind):
+    async def log_forms(self, guild, saved, kind, selected_source=""):
         from .log_destinations import destination_forms
 
         repo = self.bot.server_settings.repository
         selected = await repo.get_log_exclusions(guild.id, kind)
-        options = "".join(
-            option(channel.id, channel.name, channel.id in selected)
-            for channel in guild.channels
-            if channel.type in CHANNEL_TYPES
-        )
         exclusions = form(
             "exclusions",
             "Channel Exclusions",
-            "<label>Excluded source channels or categories"
-            f'<select name="excluded" multiple size="5">{options}</select></label>',
+            channel_picker(
+                guild,
+                "Exclude channels or entire categories",
+                selected,
+                name="excluded",
+                multiple=True,
+                include_categories=True,
+                channels=(channel for channel in guild.channels if channel.type in CHANNEL_TYPES),
+            ),
             "Save exclusions",
         )
         if kind == "server":
@@ -374,7 +378,9 @@ class DashboardCommandCenter:
             )
             destinations += "<p>Channel exclusions apply to joins with an identifiable invite.</p>"
         else:
-            destinations = await destination_forms(self.bot, guild, kind)
+            destinations = await destination_forms(
+                self.bot, guild, kind, selected_source, saved=saved
+            )
         return f'<div class="settings-grid">{destinations}{exclusions}</div>'
 
     async def contest_preview(self, request):
@@ -405,23 +411,34 @@ class DashboardCommandCenter:
         channel_ids = [cid for cid in channel_ids if cid in channels][:25]
         picker = (
             '<form class="channel-picker" method="get">'
-            '<label>Destination channels<select name="channel" multiple size="5" required>'
-            + "".join(
-                option(cid, "#" + channel.name, cid in channel_ids)
-                for cid, channel in channels.items()
+            + channel_picker(
+                guild,
+                "Destination channels",
+                channel_ids,
+                channels=channels.values(),
+                multiple=True,
+                required=True,
             )
-            + "</select></label>"
             + '<button class="button" type="submit">Open channels</button></form>'
         )
+        saved_groups = {}
+        for cid, rule in rules.items():
+            if (channel := channels.get(cid)) is None:
+                continue
+            category = getattr(channel, "category", None)
+            category_name = getattr(category, "name", None)
+            key = (getattr(category, "id", None), category_name or "Uncategorized")
+            saved_groups.setdefault(key, []).append(
+                f'<li><a href="?channel={cid}">#{escape(channel.name)}</a> '
+                f"{'Enabled' if rule['enabled'] else 'Paused'}</li>"
+            )
         rules_list = "".join(
-            f'<li><a href="?channel={cid}">#{escape(channels[cid].name)}</a> '
-            f"{'Enabled' if rule['enabled'] else 'Paused'}</li>"
-            for cid, rule in rules.items()
-            if cid in channels
+            f"<details><summary>{escape(name)}</summary><ul>{''.join(links)}</ul></details>"
+            for (_, name), links in saved_groups.items()
         )
         listing = (
             '<article class="setting reaction-list"><h2>Saved Rules</h2>'
-            + (f"<ul>{rules_list}</ul>" if rules_list else "<p>No reaction rules are saved.</p>")
+            + (rules_list or "<p>No reaction rules are saved.</p>")
             + "</article>"
         )
         if not channel_ids:
@@ -547,6 +564,9 @@ class DashboardCommandCenter:
                 request, guild, member, notice="Discord could not complete the change.", error=True
             )
         destination = f"{MANAGE}{guild.id}/{section}?saved=1"
+        target = fields.get("target")
+        if section in LOG_SECTIONS and isinstance(target, str) and target.isdecimal():
+            destination += "&" + urlencode({"source": target})
         if section == "autoreact":
             destination += "&" + urlencode([("channel", cid) for cid in channels])
         raise web.HTTPSeeOther(destination)
@@ -564,7 +584,9 @@ class DashboardCommandCenter:
         if section in LOG_SECTIONS and action == "destination":
             from .log_destinations import save_destination
 
-            return await save_destination(self.bot, guild, section.removeprefix("log-"), fields)
+            kind = section.removeprefix("log-")
+            saved = await repo.get(guild.id) if kind in ("flash", "automation") else None
+            return await save_destination(self.bot, guild, kind, fields, saved=saved)
         if section == "autoreact":
             return self.save_reaction_rule(guild, fields, action)
         if (section, action) == ("overview", "publish"):

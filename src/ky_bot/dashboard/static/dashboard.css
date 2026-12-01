@@ -245,7 +245,11 @@ article:target { border-color: var(--accent); }
 .setting { padding: 1rem; }
 .setting h2 { font-size: 1.15rem; margin-bottom: 0.75rem; }
 .setting form, .setting label { display: grid; gap: 0.5rem; }
-.setting label[hidden] { display: none; }
+.categorized-picker { display: grid; gap: 0.6rem; min-width: 0; }
+.categorized-picker select { width: 100%; }
+.categorized-picker [hidden], .setting label[hidden] { display: none; }
+[data-log-sources] > p { margin-bottom: 0.6rem; }
+[data-source-card] { margin-top: 0.75rem; }
 .setting form > .button { justify-self: start; margin-top: 0.35rem; }
 .setting-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.35rem; }
 .logs-group + .logs-group { margin-top: 1.5rem; }

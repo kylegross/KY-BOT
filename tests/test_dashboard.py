@@ -13,12 +13,71 @@ from ky_bot.admin_functions.autoreact.store import Store as ReactionStore
 from ky_bot.admin_functions.settings_repository import GuildSettings
 from ky_bot.config import DashboardSettings
 from ky_bot.dashboard import CALLBACK, ROOT, SESSION_COOKIE, STATE_COOKIE, Dashboard, create_app
+from ky_bot.dashboard.channel_picker import channel_picker
 from ky_bot.dashboard.command_center import DashboardCommandCenter
+from ky_bot.dashboard.log_destinations import destination_forms
 
 CONFIG = DashboardSettings("https://ky.example", "123456789012345678", "secret", 8080)
 
 
 class DashboardTests(unittest.IsolatedAsyncioTestCase):
+    async def test_flash_destination_is_not_promoted_to_an_unconfigured_source(self):
+        category = SimpleNamespace(id=10, name="After Dark", type=discord.ChannelType.category)
+        source = SimpleNamespace(id=11, name="Exposed", category_id=10, is_nsfw=lambda: True)
+        destination = SimpleNamespace(
+            id=12, name="Exposed-Logs", category_id=10, is_nsfw=lambda: True
+        )
+        new_source = SimpleNamespace(id=13, name="New-Flash", category_id=10, is_nsfw=lambda: True)
+        server_log = SimpleNamespace(
+            id=14, name="Server-Events", category_id=10, is_nsfw=lambda: True
+        )
+        channels = {
+            channel.id: channel for channel in (source, destination, new_source, server_log)
+        }
+        logs = SimpleNamespace(
+            flash_config=lambda guild, channel: (
+                {"destination": 12, "enabled": True} if channel == source.id else None
+            ),
+            log_destinations=lambda guild: {"flash": {12}, "automation": set()},
+        )
+        guild = SimpleNamespace(
+            id=1,
+            text_channels=list(channels.values()),
+            categories=[category],
+            get_channel=channels.get,
+        )
+        bot = SimpleNamespace(
+            get_cog=lambda name: (
+                SimpleNamespace(service=SimpleNamespace(logs=logs))
+                if name == "AutoDelete"
+                else None
+            )
+        )
+        html = await destination_forms(
+            bot, guild, "flash", "11", saved=GuildSettings(1, log_channel_id=14)
+        )
+        self.assertIn('data-source-card="11"', html)
+        self.assertNotIn('data-source-card="12"', html)
+        self.assertNotIn('data-source-card="13"', html)
+        self.assertIn('<option value="12" selected>#Exposed-Logs</option>', html)
+        source_picker = html.split('<select name="target"', 1)[1].split("</select>", 1)[0]
+        self.assertIn("#New-Flash", source_picker)
+        self.assertNotIn("#Exposed-Logs", source_picker)
+        self.assertNotIn("#Server-Events", source_picker)
+        exclusions = channel_picker(
+            guild,
+            "Exclusions",
+            [10, 11],
+            channels=[category, source, destination],
+            name="excluded",
+            multiple=True,
+            include_categories=True,
+        )
+        self.assertIn('<option value="10" selected>After Dark</option>', exclusions)
+        self.assertIn('<optgroup label="After Dark" data-category="10">', exclusions)
+        self.assertIn('<option value="10" selected>Entire category</option>', exclusions)
+        self.assertIn('<option value="11" selected>#Exposed</option>', exclusions)
+
     def test_autoreact_edits_the_live_rule_store_and_rejects_stale_actions(self):
         store = ReactionStore(":memory:")
         self.addCleanup(store.db.close)
