@@ -54,7 +54,7 @@ async def response_headers(request, handler):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Content-Security-Policy"] = (
         "default-src 'none'; style-src 'self'; script-src 'self'; "
-        "img-src 'self' https://cdn.discordapp.com/icons/; "
+        "img-src 'self' https://cdn.discordapp.com/icons/ https://cdn.discordapp.com/emojis/; "
         "frame-ancestors 'none'; "
         "base-uri 'none'; form-action 'self'"
     )

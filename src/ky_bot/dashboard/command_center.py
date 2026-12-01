@@ -97,26 +97,38 @@ def color_field(name, label, value, *, palette=False):
 
 def reaction_emoji_controls(guild):
     records = [
-        *CATALOG,
         *(
-            {"emoji": str(emoji), "name": emoji.name, "group": "Server"}
+            {
+                "emoji": str(emoji),
+                "name": emoji.name,
+                "group": "Server",
+                "disabled": not emoji.is_usable(),
+            }
             for emoji in getattr(guild, "emojis", ())
-            if emoji.is_usable()
         ),
+        *CATALOG,
     ]
     groups = "".join(option(group, group) for group in sorted({r["group"] for r in records}))
     choices = "".join(
-        f'<option value="{escape(r["emoji"])}" data-group="{escape(r["group"])}">'
+        f'<option value="{escape(r["emoji"])}" data-group="{escape(r["group"])}"'
+        f"{' disabled' if r.get('disabled') else ''}>"
         f"{escape(r['emoji'])} {escape(r['name'])}</option>"
         for r in records
     )
     return (
         '<details class="reaction-emojis" data-reaction-emojis hidden>'
         "<summary>Browse and reorder emojis</summary>"
+        '<div class="emoji-browser-layout"><div class="emoji-sources">'
+        f'<button class="button" type="button" data-emoji-source="Server" '
+        f'aria-label="{escape(getattr(guild, "name", "Server"))} emojis" aria-pressed="false">'
+        f"{server_icon(guild) if hasattr(guild, 'icon') else 'Server'}</button>"
+        '<button class="button" type="button" data-emoji-source="" aria-pressed="true">All</button>'
+        '</div><div class="emoji-browser-contents">'
         '<label>Emoji category<select data-emoji-group><option value="">All</option>'
         f"{groups}</select></label>"
         '<label>Search emojis<input type="search" data-emoji-search></label>'
         "<label>Available emojis<select data-emoji-choice></select></label>"
+        '<img data-emoji-preview alt="" width="28" height="28" hidden>'
         f"<template>{choices}</template>"
         '<button class="button" type="button" data-emoji-add>Add emoji</button>'
         '<label>Reaction order<select data-emoji-order size="4"></select></label>'
@@ -124,7 +136,7 @@ def reaction_emoji_controls(guild):
         '<button class="button" type="button" data-emoji-move="-1">Move up</button>'
         '<button class="button" type="button" data-emoji-move="1">Move down</button>'
         '<button class="button" type="button" data-emoji-move="0">Remove emoji</button></div>'
-        '<p data-emoji-status role="status"></p></details>'
+        '<p data-emoji-status role="status"></p></div></div></details>'
     )
 
 
@@ -479,7 +491,7 @@ class DashboardCommandCenter:
             channel_ids = []
         channel_ids = [cid for cid in channel_ids if cid in channels][:25]
         picker = (
-            '<form class="channel-picker" method="get">'
+            '<form class="channel-picker" method="get" data-reaction-channels>'
             + channel_picker(
                 guild,
                 "Destination channels",
@@ -488,8 +500,9 @@ class DashboardCommandCenter:
                 multiple=True,
                 required=True,
             )
-            + '<div class="setting-actions"><a class="button" href="?">Clear destinations</a>'
-            '<button class="button" type="submit">Open channels</button></div></form>'
+            + '<div class="setting-actions"><a class="button" href="?" data-clear-reactions>'
+            'Clear destinations</a><noscript><button class="button" type="submit">'
+            "Open channels</button></noscript></div></form>"
         )
         saved_groups = {}
         for cid, rule in rules.items():
@@ -526,19 +539,17 @@ class DashboardCommandCenter:
             for (_, name), links in saved_groups.items()
         )
         listing = (
-            '<article class="setting reaction-list"><h2>Saved Rules</h2>'
+            '<article class="setting reaction-list" data-reaction-list><h2>Saved Rules</h2>'
             + (
                 '<label class="check" data-rule-filter hidden>'
                 '<input type="checkbox">Show only rules for open channels</label>'
-                '<p data-selected-empty hidden>No rules are saved for the open channels.</p>'
+                "<p data-selected-empty hidden>No rules are saved for the open channels.</p>"
                 if channel_ids and rules_list
                 else ""
             )
             + (rules_list or "<p>No reaction rules are saved.</p>")
             + "</article>"
         )
-        if not channel_ids:
-            return listing + picker
         saved_rules = [rules[cid] for cid in channel_ids if cid in rules]
         settings = saved_rules[0]["settings"] if saved_rules else defaults()
         identity = ""
@@ -585,6 +596,14 @@ class DashboardCommandCenter:
                 '<p aria-live="polite"></p></div>'
             )
             controls = form("save", "Configure Reactions", fields + review, "Save rules")
+            if not channel_ids:
+                controls = (
+                    '<article class="setting"><h2>Configure Reactions</h2>'
+                    "<p>Select a destination channel to configure reactions.</p>"
+                    f'<fieldset class="reaction-disabled" disabled>{fields}'
+                    '<button class="button" type="button">Review changes</button>'
+                    "</fieldset></article>"
+                )
         if saved_rules:
             if any(rule["enabled"] for rule in saved_rules):
                 controls += form("off", "Pause Reactions", identity, "Pause rules")
@@ -597,7 +616,13 @@ class DashboardCommandCenter:
                 "required>Remove the selected rules. Existing reactions stay on messages.</label>",
                 "Remove rules",
             )
-        return listing + picker + '<div class="settings-grid">' + controls + "</div>"
+        return (
+            listing
+            + picker
+            + '<div class="settings-grid" data-reaction-editor>'
+            + controls
+            + "</div>"
+        )
 
     def save_reaction_rule(self, guild, fields, action):
         channel_ids = list(map(snowflake, fields.getall("channel", [])))

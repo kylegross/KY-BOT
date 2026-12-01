@@ -125,6 +125,8 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(control, editor)
         guild.text_channels = [channel]
         listing = controller.reaction_forms(guild, [])
+        self.assertIn('class="reaction-disabled" disabled', listing)
+        self.assertIn("data-reaction-channels", listing)
         self.assertLess(listing.index("Saved Rules"), listing.index("Channel categories"))
         self.assertIn('href="?channel=7">#reactions</a> · Enabled', listing)
         self.assertIn("👍 · Photos · Include Thread Replies", listing)

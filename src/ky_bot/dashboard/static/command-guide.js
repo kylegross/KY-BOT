@@ -43,7 +43,9 @@ for (const section of document.querySelectorAll("[data-log-sources]")) {
   update();
 }
 
-for (const filter of document.querySelectorAll("[data-rule-filter]")) {
+function initReactionRules(root) {
+  const filter = root.querySelector("[data-rule-filter]");
+  if (!filter) return;
   const listing = filter.closest("article");
   const checkbox = filter.querySelector("input");
   checkbox.addEventListener("change", () => {
@@ -58,29 +60,40 @@ for (const filter of document.querySelectorAll("[data-rule-filter]")) {
   filter.hidden = false;
 }
 
-for (const browser of document.querySelectorAll("[data-reaction-emojis]")) {
+function initReactionEditor(root) {
+  const browser = root.querySelector("[data-reaction-emojis]");
+  if (!browser || !browser.closest("form")) return;
   const form = browser.closest("form");
   const input = form.elements.namedItem("emojis");
   const group = browser.querySelector("[data-emoji-group]");
   const search = browser.querySelector("[data-emoji-search]");
   const choice = browser.querySelector("[data-emoji-choice]");
+  const preview = browser.querySelector("[data-emoji-preview]");
   const order = browser.querySelector("[data-emoji-order]");
   const add = browser.querySelector("[data-emoji-add]");
   const status = browser.querySelector("[data-emoji-status]");
   const moves = [...browser.querySelectorAll("[data-emoji-move]")];
   const catalog = [...browser.querySelector("template").content.querySelectorAll("option")];
+  const sources = [...browser.querySelectorAll("[data-emoji-source]")];
   const segmenter = new Intl.Segmenter();
   const tokens = () => (input.value.match(/<a?:\w+:\d+>|:\w+:|[^\s,<>:]+|[^\s,]/gu) || [])
     .flatMap(token => /^(?:<a?:\w+:\d+>|:\w+:)$/.test(token)
       ? [token] : Array.from(segmenter.segment(token), part => part.segment));
   const key = value => value.match(/^<a?:\w+:(\d+)>$/)?.[1] || value.replace(/\uFE0F/gu, "");
   const updateButtons = () => {
+    const custom = choice.value.match(/^<(a?):\w+:(\d+)>$/);
+    preview.hidden = !custom;
+    if (custom) {
+      const extension = custom[1] ? "gif" : "webp";
+      const url = `https://cdn.discordapp.com/emojis/${custom[2]}.${extension}?size=64`;
+      if (preview.src !== url) preview.src = url;
+    }
     const index = order.selectedIndex;
     for (const button of moves) {
       const delta = Number(button.dataset.emojiMove);
       button.disabled = index < 0 || index + delta < 0 || index + delta >= order.length;
     }
-    add.disabled = !choice.value || order.length >= 20;
+    add.disabled = !choice.value || Boolean(choice.selectedOptions[0]?.disabled) || order.length >= 20;
   };
   const updateCatalog = () => {
     const query = search.value.trim().toLowerCase();
@@ -89,8 +102,19 @@ for (const browser of document.querySelectorAll("[data-reaction-emojis]")) {
       (!group.value || option.dataset.group === group.value) &&
       option.textContent.toLowerCase().includes(query) && !used.has(key(option.value))
     );
-    choice.replaceChildren(...matches.map(option => option.cloneNode(true)));
+    choice.replaceChildren();
+    for (const [label, server] of [["Server emojis", true], ["Standard emojis", false]]) {
+      const options = matches.filter(option => (option.dataset.group === "Server") === server);
+      if (!options.length) continue;
+      const section = document.createElement("optgroup");
+      section.label = label;
+      section.append(...options.map(option => option.cloneNode(true)));
+      choice.append(section);
+    }
     if (!matches.length) choice.add(new Option("No matching emojis", ""));
+    for (const source of sources) {
+      source.setAttribute("aria-pressed", String(source.dataset.emojiSource === group.value));
+    }
     updateButtons();
   };
   const updateOrder = (index = order.selectedIndex) => {
@@ -105,6 +129,14 @@ for (const browser of document.querySelectorAll("[data-reaction-emojis]")) {
     updateButtons();
   };
   group.addEventListener("change", updateCatalog);
+  choice.addEventListener("change", updateButtons);
+  for (const source of sources) {
+    source.addEventListener("click", () => {
+      group.value = source.dataset.emojiSource;
+      search.value = "";
+      updateCatalog();
+    });
+  }
   search.addEventListener("input", updateCatalog);
   order.addEventListener("change", updateButtons);
   input.addEventListener("input", () => updateOrder());
@@ -154,6 +186,61 @@ for (const browser of document.querySelectorAll("[data-reaction-emojis]")) {
     const destinations = [...form.querySelectorAll('[name="channel"]')].map(item => item.dataset.channelName);
     summary.textContent = `${input.value.trim()} · ${labels(triggers)} · ${labels(filters) || "No optional filters"} · ${destinations.join(", ")}. Applies to new posts.`;
     save.hidden = false;
+  });
+}
+
+const reactionPicker = document.querySelector("[data-reaction-channels]");
+if (reactionPicker) {
+  let listing = document.querySelector("[data-reaction-list]");
+  let editor = document.querySelector("[data-reaction-editor]");
+  let pending;
+  const channels = reactionPicker.querySelector("[data-category-channels]");
+  const clear = reactionPicker.querySelector("[data-clear-reactions]");
+  initReactionRules(listing);
+  initReactionEditor(editor);
+  const refresh = async () => {
+    pending?.abort();
+    const controller = new AbortController();
+    pending = controller;
+    const url = new URL(location.href);
+    url.search = new URLSearchParams(new FormData(reactionPicker)).toString();
+    editor.inert = true;
+    editor.setAttribute("aria-busy", "true");
+    try {
+      const response = await fetch(url, {signal: controller.signal});
+      if (!response.ok) throw new Error("Could not load the selected channels.");
+      const page = new DOMParser().parseFromString(await response.text(), "text/html");
+      if (controller.signal.aborted) return;
+      const nextListing = page.querySelector("[data-reaction-list]");
+      const nextEditor = page.querySelector("[data-reaction-editor]");
+      if (!nextListing || !nextEditor) throw new Error("AutoReact editor is unavailable.");
+      listing.replaceWith(nextListing);
+      editor.replaceWith(nextEditor);
+      listing = nextListing;
+      editor = nextEditor;
+      history.replaceState(null, "", url);
+      initReactionRules(listing);
+      initReactionEditor(editor);
+    } catch (error) {
+      if (!controller.signal.aborted) location.assign(url);
+    }
+  };
+  channels.addEventListener("change", () => {
+    const url = new URL(location.href);
+    const selected = new URLSearchParams(new FormData(reactionPicker)).getAll("channel");
+    if (selected.join(",") !== url.searchParams.getAll("channel").join(",") || editor.inert) {
+      refresh();
+    }
+  });
+  reactionPicker.addEventListener("submit", event => {
+    event.preventDefault();
+    refresh();
+  });
+  clear.addEventListener("click", event => {
+    event.preventDefault();
+    reactionPicker.reset();
+    for (const item of reactionPicker.querySelectorAll("option")) item.selected = false;
+    reactionPicker.querySelector("[data-channel-categories]").dispatchEvent(new Event("change"));
   });
 }
 
