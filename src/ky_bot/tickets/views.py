@@ -2682,7 +2682,7 @@ class Confirm(Panel):
             self.confirm,
         )
         self.row("CANCEL", "Keep the ticket as it is.", "Cancel", self.cancel)
-        section_dividers(self.panel, navigation_on_right=True)
+        section_dividers(self.panel)
 
     async def interaction_check(self, i):
         return i.user.id == self.user and i.guild_id == self.ticket["guild"]

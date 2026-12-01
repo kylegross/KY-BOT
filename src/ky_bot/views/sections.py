@@ -2,9 +2,13 @@
 
 import discord
 
-LEFT_NAVIGATION = {"back", "close", "close menu", "all guides", "back to editing", "cancel"}
-
-NAVIGATION_LABELS = LEFT_NAVIGATION | {
+NAVIGATION_LABELS = {
+    "back",
+    "close",
+    "close menu",
+    "all guides",
+    "back to editing",
+    "cancel",
     "home",
     "refresh",
     "return home",
@@ -16,7 +20,6 @@ NAVIGATION_LABELS = LEFT_NAVIGATION | {
     "all embeds",
     "back to logs",
     "back to welcome",
-    "back to general",
     "back to general",
 }
 
@@ -74,7 +77,6 @@ def menu_description(content):
 def section_dividers(
     panel: discord.ui.Container,
     *,
-    navigation_on_right: bool = False,
     normalize_descriptions: bool = True,
 ) -> None:
     """Space introductions, adjacent sections and navigation without doubling rules."""
@@ -102,7 +104,6 @@ def section_dividers(
                         child.remove_item(button)
                 if not child.children:
                     panel.remove_item(child)
-    left_navigation = set() if navigation_on_right else LEFT_NAVIGATION
     # Home always belongs beside its destination text, as a right-side accessory.
     home_text = "**COMMAND CENTER**\nReturn to the main menu."
     for child in list(panel.children):
@@ -226,38 +227,6 @@ def section_dividers(
             panel.children[-2].visible = True
             panel.children[-2].spacing = discord.SeparatorSpacing.small
         if footer_boundary:
-            panel.add_item(
-                discord.ui.Separator(
-                    spacing=discord.SeparatorSpacing.small
-                    if footer_boundary
-                    else discord.SeparatorSpacing.large
-                )
-            )
-        if (
-            isinstance(child, discord.ui.Section)
-            and isinstance(child.accessory, discord.ui.Button)
-            and (child.accessory.label or "").casefold() in left_navigation
-        ):
-            # Action rows start at the left; keep the original button and callback.
-            for text in child.children:
-                panel.add_item(text)
-            navigation = discord.ui.ActionRow(child.accessory)
-            panel.add_item(navigation)
-            previous = navigation
-        else:
-            if isinstance(child, discord.ui.ActionRow) and navigation_item(child):
-                items = list(child.children)
-                for item in items:
-                    child.remove_item(item)
-                items.sort(
-                    key=lambda item: (
-                        not (
-                            isinstance(item, discord.ui.Button)
-                            and (item.label or "").casefold() in left_navigation
-                        )
-                    )
-                )
-                for item in items:
-                    child.add_item(item)
-            panel.add_item(child)
-            previous = child
+            panel.add_item(discord.ui.Separator(spacing=discord.SeparatorSpacing.small))
+        panel.add_item(child)
+        previous = child

@@ -1289,7 +1289,7 @@ class Admin(discord.ui.LayoutView):
                 panel.remove_item(child)
             for child in children:
                 panel.add_item(child)
-        section_dividers(panel, navigation_on_right=True)
+        section_dividers(panel)
         self.add_item(panel)
         files = uploads(menu_style, self) + attachments(page, menu_style)
         try:

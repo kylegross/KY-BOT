@@ -940,7 +940,7 @@ class Admin(discord.ui.LayoutView):
         panel.add_item(controls)
         view.footer(menu_config)
         arrange(panel, page)
-        section_dividers(panel, navigation_on_right=True)
+        section_dividers(panel)
         # Transfer the rendered container to this owner-checked settings view.
         view.remove_item(panel)
         self.add_item(panel)

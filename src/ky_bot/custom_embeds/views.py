@@ -118,7 +118,7 @@ class Base(discord.ui.LayoutView):
             self.panel.remove_item(child)
         for child in children:
             self.panel.add_item(child)
-        section_dividers(self.panel, navigation_on_right=True)
+        section_dividers(self.panel)
         self.panel.add_item(
             discord.ui.MediaGallery(
                 NoAltMediaGalleryItem("attachment://ky_footer_create_embed.png")

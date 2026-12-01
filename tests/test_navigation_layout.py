@@ -56,8 +56,8 @@ class NavigationLayoutTests(unittest.IsolatedAsyncioTestCase):
         panel.add_item(first)
         panel.add_item(second)
         count = len(panel.children)
-        section_dividers(panel, navigation_on_right=True)
-        section_dividers(panel, navigation_on_right=True)
+        section_dividers(panel)
+        section_dividers(panel)
         self.assertEqual(len(panel.children), count)
         self.assertEqual(first.children[0].content.count("\n-# \u200b"), 1)
         self.assertFalse(second.children[0].content.endswith("\n-# \u200b"))
@@ -76,7 +76,7 @@ class NavigationLayoutTests(unittest.IsolatedAsyncioTestCase):
                     if home_section
                     else discord.ui.ActionRow(home)
                 )
-                section_dividers(panel, navigation_on_right=True)
+                section_dividers(panel)
                 buttons = [
                     item for item in panel.walk_children() if isinstance(item, discord.ui.Button)
                 ]
@@ -119,6 +119,19 @@ class NavigationLayoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(children[-2], discord.ui.Separator)
         self.assertTrue(children[-2].visible)
 
+    async def test_return_section_keeps_the_same_alignment_as_home(self):
+        for label in ("Back", "Back to Logs", "Close"):
+            with self.subTest(label=label):
+                panel = discord.ui.Container(discord.ui.TextDisplay("Menu settings."))
+                button = discord.ui.Button(label=label)
+                row = discord.ui.Section("**NAVIGATION**\nReturn to your menu.", accessory=button)
+                panel.add_item(row)
+                section_dividers(panel)
+                self.assertIs(panel.children[-1], row)
+                self.assertIs(row.accessory, button)
+                self.assertEqual(row.children[0].content, "**NAVIGATION**\n-# Return to your menu.")
+                self.assertEqual(panel.children[-2].spacing, discord.SeparatorSpacing.small)
+
     async def test_footer_artwork_stays_below_navigation(self):
         panel = discord.ui.Container()
         panel.add_item(discord.ui.TextDisplay("Menu settings."))
@@ -158,8 +171,8 @@ class NavigationLayoutTests(unittest.IsolatedAsyncioTestCase):
                 if spacer:
                     panel.add_item(discord.ui.Separator(visible=False))
                 panel.add_item(discord.ui.ActionRow(discord.ui.Button(label=label)))
-                section_dividers(panel, navigation_on_right=True)
-                section_dividers(panel, navigation_on_right=True)
+                section_dividers(panel)
+                section_dividers(panel)
                 dividers = [
                     item for item in panel.children if isinstance(item, discord.ui.Separator)
                 ]
@@ -175,7 +188,7 @@ class NavigationLayoutTests(unittest.IsolatedAsyncioTestCase):
                 discord.ui.Button(label="Back"), discord.ui.Button(label="Refresh")
             )
         )
-        section_dividers(panel, navigation_on_right=True)
+        section_dividers(panel)
         self.assertEqual(sum(isinstance(item, discord.ui.Separator) for item in panel.children), 1)
 
     async def test_refresh_feature_row_is_not_moved_into_footer_navigation(self):
@@ -252,8 +265,8 @@ class NavigationLayoutTests(unittest.IsolatedAsyncioTestCase):
             )
             panel.add_item(first)
             panel.add_item(second)
-            section_dividers(panel, navigation_on_right=True)
-            section_dividers(panel, navigation_on_right=True)
+            section_dividers(panel)
+            section_dividers(panel)
             self.assertIn("\n-# Normal description.", first.children[0].content)
             self.assertIn("\n-# Existing small description.", second.children[0].content)
             self.assertEqual(first.children[0].content.count("\n-# \u200b"), 1)

@@ -150,7 +150,7 @@ class Status(discord.ui.LayoutView):
 
         close.callback = dismiss
         panel.add_item(discord.ui.ActionRow(refresh, close))
-        section_dividers(panel, navigation_on_right=True)
+        section_dividers(panel)
         self.add_item(panel)
 
     async def interaction_check(self, i):
@@ -271,7 +271,7 @@ class Confirmation(discord.ui.LayoutView):
 
         cancel.callback = cancel_action
         panel.add_item(discord.ui.ActionRow(cancel))
-        section_dividers(panel, navigation_on_right=True)
+        section_dividers(panel)
         self.add_item(panel)
 
     async def interaction_check(self, i):

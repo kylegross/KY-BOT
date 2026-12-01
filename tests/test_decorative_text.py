@@ -91,6 +91,7 @@ class DecorativeTextTests(unittest.IsolatedAsyncioTestCase):
             header=encoded,
             footer=encoded,
             text_color="#39DCCB",
+            line_layout="text",
             sections=[dict(heading=f"Section {n}", body=f"Message {n}") for n in range(5)],
         )
         view, attachments = render(data)
@@ -195,7 +196,11 @@ class DecorativeTextTests(unittest.IsolatedAsyncioTestCase):
             session.show = AsyncMock()
             modal = EditModal(session, "text_color")
             modal.fields["text_color"]._value = "#000000"
-            await modal.on_submit(self.interaction())
+            interaction = self.interaction()
+            await modal.on_submit(interaction)
+            self.assertIsNone((await store.get(1, ident))["draft"]["text_color"])
+            preview = interaction.followup.send.await_args.kwargs["view"]
+            await preview.save(self.interaction())
             session.row = await store.get(1, ident)
             self.assertEqual(session.row["draft"]["text_color"], "#000000")
             await store.save(

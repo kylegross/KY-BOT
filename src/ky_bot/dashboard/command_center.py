@@ -210,12 +210,14 @@ class DashboardCommandCenter:
     def server_sidebar(self, guild_id, section=None):
         base = f"{MANAGE}{guild_id}/"
 
-        def group(title, entries):
-            links = "".join(
+        def page_link(key, label):
+            return (
                 f'<a href="{base}{key}"'
                 f"{' aria-current=page' if key == section else ''}>{escape(label)}</a>"
-                for key, label in entries
             )
+
+        def group(title, entries):
+            links = "".join(page_link(key, label) for key, label in entries)
             opened = " open" if any(key == section for key, _ in entries) else ""
             return f"<details{opened}><summary>{escape(title)}</summary>{links}</details>"
 
@@ -237,8 +239,10 @@ class DashboardCommandCenter:
         navigation = (
             '<div class="nav-group"><p class="nav-heading">'
             f'<img src="{ROOT}art/command-center.png" alt="Command Center"></p>'
-            f'<a href="{base}overview">{SECTIONS["overview"]}</a>'
-            f'<a href="{base}welcome">{SECTIONS["welcome"]}</a>' + "".join(groups) + "</div>"
+            + page_link("overview", SECTIONS["overview"])
+            + page_link("welcome", SECTIONS["welcome"])
+            + "".join(groups)
+            + "</div>"
         )
         return sidebar(
             base + "guide", navigation, invite_button=self.dashboard.install_button(another=True)
@@ -254,8 +258,11 @@ class DashboardCommandCenter:
         title = SECTIONS[section]
         heading = f'<img src="{ROOT}art/settings-{section}.png" alt="{escape(title)}">'
         status_code = 400 if error else 200
+        status_role = "alert" if error else "status"
         status = (
-            f'<p role="{"alert" if error else "status"}">{escape(notice)}</p>' if notice else ""
+            f'<p class="settings-notice" role="{status_role}">{escape(notice)}</p>'
+            if notice
+            else ""
         )
         return web.Response(
             content_type="text/html",
@@ -268,7 +275,7 @@ class DashboardCommandCenter:
 <body class="dashboard">
 <a class="skip-link" href="#configuration">Skip to configuration</a>
 {self.server_sidebar(guild.id, section)}
-<main id="configuration">
+<main id="configuration" tabindex="-1">
 <header class="settings-heading">{self.selector(user_id, guild.id)}
 <h1>{heading}</h1></header>
 {status}{content}</main><script src="{ROOT}command-guide.js" defer></script></body></html>""",

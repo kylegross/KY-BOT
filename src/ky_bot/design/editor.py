@@ -1193,7 +1193,7 @@ class Editor(discord.ui.LayoutView):
             from .color_review import swatch_row
 
             panel.add_item(swatch_row())
-        section_dividers(panel, navigation_on_right=True)
+        section_dividers(panel)
         # Notices (including the post-apply confirmation) need a component too.
         # Sacrifice only decorative rules, never draft data or working controls.
         if not sample:

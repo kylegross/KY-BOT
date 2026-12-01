@@ -106,7 +106,7 @@ class ChecklistLogs(discord.ui.LayoutView):
         panel.add_item(
             discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://checklist_logs_footer.png"))
         )
-        section_dividers(panel, navigation_on_right=True)
+        section_dividers(panel)
         self.add_item(panel)
 
     async def show(self, interaction, notice=None):

@@ -13,12 +13,15 @@ from datetime import UTC, datetime
 import discord
 from PIL import Image, ImageDraw
 
-from ky_bot.design.collection import floral_background
+from ky_bot.design.collection import COLOURS, floral_background
 from ky_bot.design.footers import centered_overlay, rectangular_frame
 from ky_bot.design.headers import render_header
+from ky_bot.design.menu_design import default_profile, render_menu
 from ky_bot.design.typography import UnsupportedCharacterError, font_file, text_mask
 from ky_bot.design.unicode_text import fit_text
 from ky_bot.views.media import NoAltMediaGalleryItem
+from ky_bot.views.menu_strips import add_strip, category_files
+from ky_bot.views.sections import section_dividers
 
 STYLES = {"garden": "Midnight Garden", "podium": "Moonlit Podium", "ladder": "Botanical Ladder"}
 REGIONS = ("header", "standings", "winner", "footer")
@@ -66,48 +69,97 @@ async def open_contest(interaction):
     activity = interaction.client.get_cog("Activity")
     if activity is None or not interaction.permissions.administrator:
         return await send_private(interaction, "Invite contest settings are unavailable.")
+    await interaction.response.defer(ephemeral=True, thinking=True)
     view = ContestSetup(interaction, activity.contests)
-    await interaction.response.send_message(
-        "## Server Invite Contest\nChoose a leaderboard channel and set the dates in UTC.",
-        view=view,
-        ephemeral=True,
-    )
+    header, footer = await asyncio.to_thread(render_menu, view.design, "SERVER INVITE CONTEST")
+    attachments = [
+        discord.File(io.BytesIO(header), filename="contest_setup_header.png"),
+        discord.File(io.BytesIO(footer), filename="contest_setup_footer.png"),
+        *category_files(("CHANNEL & DELIVERY", "SETUP"), view.design["style"]),
+    ]
+    try:
+        await interaction.edit_original_response(view=view, attachments=attachments)
+    finally:
+        for attachment in attachments:
+            attachment.close()
 
 
-class ContestSetup(discord.ui.View):
+class ContestSetup(discord.ui.LayoutView):
     def __init__(self, interaction, service):
         super().__init__(timeout=300)
         self.owner = interaction.user.id
         self.service = service
         self.channel_id = None
+        self.design = default_profile("settings:members")
+        panel = discord.ui.Container(accent_colour=int(COLOURS[self.design["style"]][1:], 16))
+        panel.add_item(
+            discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://contest_setup_header.png"))
+        )
+        add_strip(panel, "CHANNEL & DELIVERY")
+        panel.add_item(
+            discord.ui.TextDisplay(
+                "**LEADERBOARD CHANNEL**\n-# Choose where to publish the standings."
+            )
+        )
+        self.selector = discord.ui.ChannelSelect(
+            channel_types=[discord.ChannelType.text], placeholder="Leaderboard channel"
+        )
+        self.selector.callback = self.channel
+        panel.add_item(discord.ui.ActionRow(self.selector))
+        add_strip(panel, "SETUP")
+
+        def row(text, label, callback):
+            button = discord.ui.Button(label=label)
+            button.callback = callback
+            panel.add_item(discord.ui.Section(text, accessory=button))
+
+        row(
+            "**SCHEDULE**\n-# Set dates in UTC and choose whether members must stay to count.",
+            "Set Schedule",
+            self.schedule,
+        )
+        row(
+            "**LEADERBOARD**\n-# Publish the standings or refresh the existing post.",
+            "Publish or Refresh",
+            self.publish,
+        )
         dashboard = interaction.client.settings.dashboard
         if dashboard:
-            self.add_item(
-                discord.ui.Button(
-                    label="Leaderboard Design & Prizes",
-                    url=f"{dashboard.origin}/dashboard/manage/{interaction.guild_id}/invite-contest",
+            panel.add_item(
+                discord.ui.Section(
+                    "**DESIGN & PRIZES**\n-# Customize the leaderboard and contest rewards.",
+                    accessory=discord.ui.Button(
+                        label="Leaderboard Design & Prizes",
+                        url=f"{dashboard.origin}/dashboard/manage/{interaction.guild_id}/invite-contest",
+                    ),
                 )
             )
+        row("**INVITE CONTEST**\n-# Close these private settings.", "Close", self.close)
+        panel.add_item(
+            discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://contest_setup_footer.png"))
+        )
+        section_dividers(panel)
+        self.add_item(panel)
 
     async def interaction_check(self, interaction):
         return interaction.user.id == self.owner and interaction.permissions.administrator
 
-    @discord.ui.select(
-        cls=discord.ui.ChannelSelect,
-        channel_types=[discord.ChannelType.text],
-        placeholder="Leaderboard channel",
-    )
-    async def channel(self, interaction, selector):
-        self.channel_id = selector.values[0].id
+    async def channel(self, interaction):
+        self.channel_id = self.selector.values[0].id
         await interaction.response.defer()
 
-    @discord.ui.button(label="Set Schedule")
-    async def schedule(self, interaction, _):
+    async def close(self, interaction):
+        closed = discord.ui.LayoutView(timeout=1)
+        closed.add_item(discord.ui.TextDisplay("Invite contest settings closed."))
+        await interaction.response.edit_message(view=closed, attachments=[])
+        closed.stop()
+        self.stop()
+
+    async def schedule(self, interaction):
         contest = await self.service.get(interaction.guild_id)
         await interaction.response.send_modal(ContestSchedule(self, contest))
 
-    @discord.ui.button(label="Publish or Refresh")
-    async def publish(self, interaction, _):
+    async def publish(self, interaction):
         await interaction.response.defer(ephemeral=True, thinking=True)
         try:
             if not await self.service.get(interaction.guild_id):

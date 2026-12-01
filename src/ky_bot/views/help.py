@@ -596,7 +596,7 @@ class HelpView(discord.ui.LayoutView):
         )
         if page == "home":
             group_sections(panel, "help")
-        section_dividers(panel, navigation_on_right=True)
+        section_dividers(panel)
         self.add_item(panel)
 
     async def interaction_check(self, interaction):

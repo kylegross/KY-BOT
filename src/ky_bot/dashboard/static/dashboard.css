@@ -54,17 +54,24 @@ nav details a { padding-left: 1.75rem; color: var(--muted); }
 .sign-out { margin: auto 0.75rem 0; padding-top: 1rem; }
 
 main { width: 100%; max-width: 82rem; padding: clamp(1rem, 4vw, 3.5rem); }
-.intro {
-  margin-bottom: 2rem;
-  border: 1px solid #617189;
+.intro, .settings-heading {
+  margin-bottom: 1.5rem;
+  border: 1px solid #526177;
   border-radius: 0.75rem;
-  background: linear-gradient(90deg, #151b24df, #151b2494),
+  background: linear-gradient(90deg, #10151ce8, #10151c91),
     url("art/ky-bot-banner.png") center / cover;
-  padding: clamp(0.85rem, 2.2vw, 1.5rem);
+  padding: clamp(1rem, 3.5vw, 2.75rem);
 }
 .app-banner { display: block; width: 100%; height: auto; border-bottom: 1px solid var(--border); }
-.intro-content { padding-top: 0.6rem; }
-.display-title { display: block; width: clamp(10rem, 25vw, 16rem); max-width: 100%; height: auto; }
+.intro h1 img, .settings-heading h1 img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: clamp(1.45rem, 3.6vw, 2.4rem);
+  object-fit: contain;
+  object-position: left;
+}
 .section-title { display: flex; align-items: center; gap: 1rem; }
 .section-title img { display: block; height: auto; width: auto; max-height: 1rem; max-width: 76%; object-fit: contain; }
 .section-title::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, #8295ad, var(--border)); }
@@ -210,7 +217,7 @@ article:target { border-color: var(--accent); }
     linear-gradient(115deg, #637795, #f1f1ff 33%, #ad9ec9 68%, #7d98b2) border-box;
 }
 .server-picker-selected summary { font-weight: 650; }
-.intro .server-picker {
+.intro .server-picker, .settings-heading .server-picker {
   width: fit-content;
   max-width: 100%;
   margin: 0 0 0.35rem auto;
@@ -218,7 +225,7 @@ article:target { border-color: var(--accent); }
   border: 0;
   background: none;
 }
-.intro .server-select {
+.intro .server-select, .settings-heading .server-select {
   position: relative;
   margin: 0;
   max-width: 19rem;
@@ -226,8 +233,7 @@ article:target { border-color: var(--accent); }
   background: linear-gradient(135deg, #202937, #171d28) padding-box,
     linear-gradient(115deg, #637795, #f1f1ff 33%, #ad9ec9 68%, #7d98b2) border-box;
 }
-.intro .server-select > summary { border-radius: inherit; }
-.intro .server-select ul {
+.intro .server-select ul, .settings-heading .server-select ul {
   position: absolute;
   z-index: 2;
   inset: calc(100% + 0.35rem) 0 auto auto;
@@ -240,16 +246,8 @@ article:target { border-color: var(--accent); }
   border-radius: 0.5rem;
   background: #171e29;
 }
-.settings-heading {
-  margin-bottom: 1.5rem;
-  padding: clamp(1rem, 3.5vw, 2.75rem);
-  border: 1px solid #526177;
-  border-radius: 0.75rem;
-  background: linear-gradient(90deg, #10151ce8, #10151c91),
-    url("art/ky-bot-banner.png") center / cover;
-}
-.settings-heading .server-picker { margin-left: auto; }
-.settings-heading h1 img { display: block; width: auto; max-width: 100%; height: auto; max-height: clamp(1.45rem, 3.6vw, 2.4rem); object-fit: contain; object-position: left; }
+.server-select > summary { border-radius: inherit; }
+.settings-notice { margin-bottom: 0.85rem; }
 .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 0.85rem; }
 .setting { padding: 1rem; }
 .setting h2 { font-size: 1.15rem; margin-bottom: 0.75rem; }

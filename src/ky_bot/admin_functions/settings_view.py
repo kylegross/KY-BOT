@@ -498,7 +498,7 @@ class SettingsView(discord.ui.LayoutView):
         )
         panel.add_item(controls)
         group_sections(panel, "settings:" + section)
-        section_dividers(panel, navigation_on_right=True)
+        section_dividers(panel)
         if section == "overview":
             for child in reversed(panel.children):
                 if panel._total_count <= 40:

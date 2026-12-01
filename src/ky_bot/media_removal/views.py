@@ -402,7 +402,7 @@ class Admin(discord.ui.LayoutView):
         from ky_bot.design.color_review import swatch_row
 
         panel.add_item(swatch_row())
-        section_dividers(panel, navigation_on_right=True)
+        section_dividers(panel)
         self.add_item(panel)
         profile = default_profile("settings:media_removal")
         header, footer = await asyncio.to_thread(render_menu, profile, "MEDIA REMOVAL")

@@ -3,7 +3,10 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
+import discord
+from navigation_audit import assert_footer_dividers
 from PIL import Image
 
 from ky_bot.admin_functions.invite_contest import (
@@ -11,12 +14,42 @@ from ky_bot.admin_functions.invite_contest import (
     InviteContests,
     defaults,
     name_image,
+    open_contest,
     render,
 )
 from ky_bot.admin_functions.settings_repository import open_settings
 
 
 class InviteContestTests(unittest.IsolatedAsyncioTestCase):
+    async def test_setup_uses_branded_artwork_and_a_separate_close_control(self):
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=7),
+            guild_id=1,
+            permissions=discord.Permissions(administrator=True),
+            client=SimpleNamespace(
+                settings=SimpleNamespace(dashboard=None),
+                get_cog=lambda _: SimpleNamespace(contests=None),
+            ),
+            response=SimpleNamespace(defer=AsyncMock()),
+            edit_original_response=AsyncMock(),
+        )
+        await open_contest(interaction)
+        response = interaction.edit_original_response.await_args.kwargs
+        view = response["view"]
+        attachments = {attachment.filename for attachment in response["attachments"]}
+        galleries = [
+            item.media.url.removeprefix("attachment://")
+            for gallery in view.children[0].children
+            if isinstance(gallery, discord.ui.MediaGallery)
+            for item in gallery.items
+        ]
+        self.assertEqual(set(galleries), attachments)
+        self.assertEqual(galleries[0], "contest_setup_header.png")
+        self.assertEqual(galleries[-1], "contest_setup_footer.png")
+        assert_footer_dividers(self, view)
+        view.to_components()
+        view.stop()
+
     async def test_scoring_respects_window_retention_and_unique_members(self):
         async with open_settings(Path(":memory:")) as repository:
             service = InviteContests(
