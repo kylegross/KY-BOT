@@ -156,6 +156,9 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             response = await client.get(ROOT, cookies=cookies)
             guide = await response.text()
             self.assertIn("Select a server", guide)
+            masthead = guide.split('<header class="intro">', 1)[1].split("</header>", 1)[0]
+            self.assertIn('class="server-select"', masthead)
+            self.assertIn("?server=456&amp;page=guide", masthead)
             self.assertIn("Test &lt;Server&gt;", guide)
             self.assertIn('src="https://cdn.discordapp.com/icons/456/example.webp?size=64"', guide)
             self.assertIn('aria-hidden="true">OS</span><span>Other Server</span>', guide)
@@ -209,6 +212,10 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('settings-welcome.png" alt="Welcome Experience"', selected)
             self.assertIn("Save message", selected)
             guide_path = ROOT + "manage/456/guide"
+            response = await client.get(
+                ROOT + "manage/?server=456&page=guide", cookies=cookies, allow_redirects=False
+            )
+            self.assertEqual(response.headers["Location"], guide_path)
             guide_sidebar = guide.split('<nav aria-label="Dashboard">', 1)[1].split("</div>", 1)[0]
             selected_sidebar = selected.split('<nav aria-label="Dashboard">', 1)[1].split(
                 "</div>", 1

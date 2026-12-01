@@ -55,13 +55,14 @@ nav details a { padding-left: 1.75rem; color: var(--muted); }
 main { width: 100%; max-width: 82rem; padding: clamp(1rem, 4vw, 3.5rem); }
 .intro {
   margin-bottom: 2rem;
-  border: 1px solid var(--border);
+  border: 1px solid #617189;
   border-radius: 0.75rem;
-  background: var(--surface);
-  overflow: hidden;
+  background: linear-gradient(90deg, #151b24df, #151b2494),
+    url("art/ky-bot-banner.png") center / cover;
+  padding: clamp(0.85rem, 2.2vw, 1.5rem);
 }
 .app-banner { display: block; width: 100%; height: auto; border-bottom: 1px solid var(--border); }
-.intro-content { padding: clamp(1.25rem, 3vw, 2rem); }
+.intro-content { padding-top: 0.6rem; }
 .display-title { display: block; width: clamp(10rem, 25vw, 16rem); max-width: 100%; height: auto; }
 .section-title { display: flex; align-items: center; gap: 1rem; }
 .section-title img { display: block; height: auto; width: auto; max-height: 1rem; max-width: 76%; object-fit: contain; }
@@ -195,6 +196,36 @@ article:target { border-color: var(--accent); }
     linear-gradient(115deg, #637795, #f1f1ff 33%, #ad9ec9 68%, #7d98b2) border-box;
 }
 .server-picker-selected summary { font-weight: 650; }
+.intro .server-picker {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 0.35rem auto;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.intro .server-select {
+  position: relative;
+  margin: 0;
+  max-width: 19rem;
+  border-color: transparent;
+  background: linear-gradient(135deg, #202937, #171d28) padding-box,
+    linear-gradient(115deg, #637795, #f1f1ff 33%, #ad9ec9 68%, #7d98b2) border-box;
+}
+.intro .server-select > summary { border-radius: inherit; }
+.intro .server-select ul {
+  position: absolute;
+  z-index: 2;
+  inset: calc(100% + 0.35rem) 0 auto auto;
+  width: max-content;
+  min-width: 100%;
+  max-width: min(19rem, 75vw);
+  max-height: min(20rem, 50vh);
+  overflow: auto;
+  border: 1px solid #667890;
+  border-radius: 0.5rem;
+  background: #171e29;
+}
 .settings-heading {
   margin-bottom: 1.5rem;
   padding: clamp(1rem, 3.5vw, 2.75rem);

@@ -80,7 +80,9 @@ class Dashboard:
     async def index(self, request):
         user_id = self.session_user(request)
         if user_id is not None:
-            picker = self.command_center.selector(user_id) if self.command_center else ""
+            picker = (
+                self.command_center.selector(user_id, guide=True) if self.command_center else ""
+            )
             return command_guide(sidebar(), picker)
         html = (STATIC / "signin.html").read_text(encoding="utf-8")
         notice = (

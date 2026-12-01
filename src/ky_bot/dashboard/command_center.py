@@ -97,7 +97,7 @@ class DashboardCommandCenter:
         router.add_get(path + "{section}", self.page)
         router.add_post(path + "{section}", self.save)
 
-    def selector(self, user_id, selected=None):
+    def selector(self, user_id, selected=None, *, guide=False):
         eligible = []
         for guild in self.bot.guilds:
             if guild.unavailable:
@@ -114,26 +114,32 @@ class DashboardCommandCenter:
                 f'<div class="server-picker">{label}'
                 "<p>No servers with KY BOT and Administrator access were found.</p></div>"
             )
+        guide_icon = (
+            '<span class="server-icon server-initials" aria-hidden="true">✦</span>' if guide else ""
+        )
         guild = next((guild for guild in eligible if guild.id == selected), None)
         current = (
             server_icon(guild) + f"<span>{escape(guild.name)}</span>"
             if guild is not None
-            else "<span>Command guide only</span>"
+            else f"{guide_icon}<span>Command guide only</span>"
         )
         guide_current = ' aria-current="true"' if guild is None else ""
+        destination = "&amp;page=guide" if guide else ""
         options = "".join(
-            f'<li><a href="{MANAGE}?server={item.id}"'
+            f'<li><a href="{MANAGE}?server={item.id}{destination}"'
             f"{' aria-current=true' if item.id == selected else ''}>"
             f"{server_icon(item)}<span>{escape(item.name)}</span></a></li>"
             for item in eligible
         )
         picker_class = "server-picker server-picker-selected" if guild else "server-picker"
-        if guild:
-            label = '<p class="server-picker-label" id="dashboard-server">Change server</p>'
+        if guild or guide:
+            action = "Change server" if guild else "Select a server"
+            label = f'<p class="server-picker-label" id="dashboard-server">{action}</p>'
         return (
             f'<div class="{picker_class}">{label}<details class="server-select">'
             f'<summary>{current}</summary><ul aria-labelledby="dashboard-server">'
-            f'<li><a href="{ROOT}"{guide_current}><span>Command guide only</span></a></li>'
+            f'<li><a href="{ROOT}"{guide_current}>{guide_icon}'
+            "<span>Command guide only</span></a></li>"
             f"{options}</ul></details></div>"
         )
 
@@ -184,7 +190,8 @@ class DashboardCommandCenter:
         guild, member = await self.server_member(guild_id, user_id)
         if not member.guild_permissions.administrator:
             raise web.HTTPForbidden(text="Server administrator permission is required.")
-        raise web.HTTPSeeOther(f"{MANAGE}{guild.id}/overview")
+        section = "guide" if request.query.get("page") == "guide" else "overview"
+        raise web.HTTPSeeOther(f"{MANAGE}{guild.id}/{section}")
 
     def server_sidebar(self, guild_id, section=None):
         base = f"{MANAGE}{guild_id}/"
@@ -217,7 +224,9 @@ class DashboardCommandCenter:
 
     async def guide(self, request):
         guild, member = await self.administrator(request)
-        return command_guide(self.server_sidebar(guild.id), self.selector(member.id, guild.id))
+        return command_guide(
+            self.server_sidebar(guild.id), self.selector(member.id, guild.id, guide=True)
+        )
 
     def layout(self, guild, user_id, section, content, *, notice="", error=False):
         title = SECTIONS[section]
