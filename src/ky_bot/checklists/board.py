@@ -84,7 +84,7 @@ class BoardView(discord.ui.LayoutView):
                 accessory=action("Open tasks" if completed else "Completed", "view", switch),
             )
         )
-        previous = object()
+        previous = None
         for category_name, number, task in entries:
             name = category_name or "Uncategorized"
             category_id = (
@@ -93,8 +93,6 @@ class BoardView(discord.ui.LayoutView):
                 else next((c["id"] for c in categories if c["name"] == name), None)
             )
             if name != previous:
-                if previous.__class__ is str:
-                    panel.add_item(discord.ui.Separator(spacing=discord.SeparatorSpacing.large))
                 gallery(f"category_{category_id if category_id is not None else 'none'}.png")
                 count = sum(not t["done"] and t["category_id"] == category_id for t in tasks)
                 panel.add_item(
