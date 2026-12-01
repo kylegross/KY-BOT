@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 import discord
 
 from ky_bot.log_style import send_log, style_log
+from ky_bot.services.log_exclusions import excluded
 
 DESTINATION = 0
 DEFAULTS = {}
@@ -221,6 +222,15 @@ class ActivityLogs:
 
     def active_channels(self, guild):
         return {r["channel"] for r in self.store.list(guild) if r["enabled"]}
+
+    def log_destinations(self, guild):
+        return {
+            kind: {row[0] for row in self.db.execute(query, (guild,)) if row[0]}
+            for kind, query in (
+                ("automation", "SELECT destination FROM activity_log_config WHERE guild=?"),
+                ("flash", "SELECT destination FROM nsfw_flash_config WHERE guild=?"),
+            )
+        }
 
     def config(self, guild, channel):
         row = self.db.execute(
@@ -580,6 +590,13 @@ class ActivityLogs:
                 payload = json.dumps(
                     dict(
                         nsfw=config.get("mode") == "nsfw",
+                        log_kind=(
+                            "flash"
+                            if config.get("mode") == "nsfw"
+                            else "server"
+                            if config.get("mode") == "server"
+                            else "automation"
+                        ),
                         source=channel,
                         title=(
                             "MEMBER ROLES CHANGED"
@@ -855,7 +872,7 @@ class ActivityLogs:
             LEFT JOIN activity_log_compacted c ON c.batch=b.id
             WHERE b.started<=? AND c.batch IS NULL
             AND EXISTS (SELECT 1 FROM activity_log_queue q WHERE q.id>=b.id||':' AND q.id<b.id||';')
-            AND NOT EXISTS (SELECT 1 FROM activity_log_queue q WHERE q.id>=b.id||':' AND q.id<b.id||';' AND (q.state!='sent' OR q.message IS NULL))
+            AND NOT EXISTS (SELECT 1 FROM activity_log_queue q WHERE q.id>=b.id||':' AND q.id<b.id||';' AND q.state!='cancelled' AND (q.state!='sent' OR q.message IS NULL))
             ORDER BY b.started LIMIT 50""",
             (now - 120,),
         ).fetchall()
@@ -893,6 +910,14 @@ class ActivityLogs:
                 if channel.guild.id != row["guild"]:
                     raise ValueError("Wrong log guild")
                 data = json.loads(row["payload"])
+                kind = data.get("log_kind") or ("flash" if data.get("nsfw") else None)
+                if kind and await excluded(self.client, row["guild"], kind, data.get("source")):
+                    with self.db:
+                        self.db.execute(
+                            "UPDATE activity_log_queue SET state='cancelled',payload='' WHERE id=?",
+                            (row["id"],),
+                        )
+                    continue
                 if data.get("nsfw"):
                     cfg = self.flash_config(row["guild"], data["source"])
                     source = self.client.get_channel(data["source"])

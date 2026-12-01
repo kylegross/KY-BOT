@@ -211,6 +211,13 @@ article:target { border-color: var(--accent); }
 .setting form, .setting label { display: grid; gap: 0.5rem; }
 .setting form > .button { justify-self: start; margin-top: 0.35rem; }
 .setting-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.35rem; }
+.logs-group + .logs-group { margin-top: 1.5rem; }
+.logs-group h2 { margin-bottom: 0.6rem; }
+.log-card + .log-card { margin-top: 0.45rem; }
+.log-unconfigured > summary { color: var(--muted); }
+.log-card summary small { display: block; color: var(--muted); font-weight: 400; }
+.log-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 0.75rem; padding: 0.75rem; border-top: 1px solid var(--border); }
+.log-controls > p { grid-column: 1 / -1; }
 .setting input, .setting select, .setting textarea {
   min-width: 0;
   padding: 0.55rem;

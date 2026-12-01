@@ -11,6 +11,7 @@ from discord.ext import commands, tasks
 from ky_bot.confessions.command import destination
 from ky_bot.errors import report_error, send_private
 from ky_bot.services.anonymous_threads import reply_reference, reply_thread
+from ky_bot.services.log_exclusions import excluded
 
 from .panels import access_panel, post_panel, safe, submission_panel
 from .store import Store
@@ -341,7 +342,7 @@ class Advice(commands.Cog):
         approval = config["response_approval"] if form.parent else config["approval"]
         if approval:
             destination(i.guild, config["queue_channel"], private=True)
-        if config["logging"]:
+        if config["logging"] and not await excluded(self.bot, i.guild_id, "advice", form.channel):
             destination(i.guild, config["log_channel"], private=True)
         post = await self.store.submit(
             i.guild_id,
@@ -406,6 +407,10 @@ class Advice(commands.Cog):
             post = await self.store.post(post["id"])
         if post["state"] != "published":
             return
+        if post["data"]["logging"] and not post["data"]["log"]:
+            if await excluded(self.bot, guild.id, "advice", post["channel"]):
+                await self.store.transition(post["id"], {"published"}, "published", logging=False)
+                post = await self.store.post(post["id"])
         if post["data"]["logging"] and not post["data"]["log"]:
             target = destination(guild, post["data"]["log_channel"], private=True)
             marker = f"Advice log · {post['id']}"

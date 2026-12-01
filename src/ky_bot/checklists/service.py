@@ -16,6 +16,7 @@ from ky_bot.checklists.notices import dismiss_later, notice
 from ky_bot.checklists.permissions import access, admin
 from ky_bot.checklists.store import ChecklistStore
 from ky_bot.log_style import send_log
+from ky_bot.services.log_exclusions import excluded
 
 
 class DeleteTaskConfirm(InlineView):
@@ -495,6 +496,9 @@ class ChecklistService:
             try:
                 board = self.store.board(event["channel"])
                 if not board or not board["log_channel"] or not event["log_channel"]:
+                    self.store.sent(event["id"])
+                    continue
+                if await excluded(self.client, board["guild"], "checklists", event["channel"]):
                     self.store.sent(event["id"])
                     continue
                 channel = await self.channel(event["log_channel"])

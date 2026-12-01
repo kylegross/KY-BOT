@@ -105,6 +105,27 @@ class MenuRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.manager.entries[1].view.section, "overview")
         self.assertIsNone(self.manager.entries[1].owner_id)
 
+    async def test_log_menu_saves_exclusions_for_the_selected_log_type(self):
+        self.repository.get_log_exclusions = AsyncMock(return_value=())
+        self.repository.set_log_exclusions = AsyncMock()
+        channel = SimpleNamespace(id=20, type=discord.ChannelType.text)
+        self.guild.get_channel = lambda channel_id: channel if channel_id == channel.id else None
+        await Logs(self.bot).open_menu(self.interaction(), command_center=self.parent)
+        logs = self.manager.entries[1].view
+        picker = next(item for item in logs.walk_children() if type(item) is discord.ui.Select)
+        self.assertIn("advice", [option.value for option in picker.options])
+        picker._values = ["advice"]
+        await picker.callback(self.interaction())
+        self.repository.get_log_exclusions.assert_awaited_once_with(1, "advice")
+        exclusions = next(
+            item for item in logs.walk_children() if isinstance(item, discord.ui.ChannelSelect)
+        )
+        exclusions._values = [channel]
+        await exclusions.callback(self.interaction())
+        self.repository.set_log_exclusions.assert_awaited_once_with(1, [20], "advice")
+        await control(logs, "Back").callback(self.interaction())
+        self.assertIsNone(logs.exclusion_kind)
+
     async def test_private_logs_cannot_edit_shared_panel_via_settings_or_home(self):
         private = self.interaction(True)
         logs = LogMenu(Logs(self.bot), 50, 1, self.parent)

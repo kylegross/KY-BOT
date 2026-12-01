@@ -10,6 +10,7 @@ from discord.ext import commands, tasks
 from ky_bot.errors import report_error, send_private
 from ky_bot.log_style import send_log
 from ky_bot.services.anonymous_threads import message_destination, reply_reference, reply_thread
+from ky_bot.services.log_exclusions import excluded
 
 from .cards import Card, author_log_embed, post_card, privacy, safe, uploads
 from .store import Store
@@ -349,7 +350,9 @@ class Confessions(commands.Cog):
             raise ValueError("You cannot access this confession channel.")
         if config["approval"] or config["reports"]:
             destination(interaction.guild, config["queue_channel"], private=True)
-        if config["logging"]:
+        if config["logging"] and not await excluded(
+            self.bot, interaction.guild_id, "confessions", channel
+        ):
             destination(interaction.guild, config["log_channel"], private=True)
         post = await self.store.submit(
             interaction.guild_id,
@@ -421,7 +424,11 @@ class Confessions(commands.Cog):
                     "An administrator can reopen the thread and publish it, or reject the reply."
                 ) from error
         # Respect the privacy mode accepted at submission; never introduce retroactive author logs.
-        should_log = post["data"]["logging"] and config["logging"]
+        should_log = (
+            post["data"]["logging"]
+            and config["logging"]
+            and not await excluded(self.bot, guild.id, "confessions", post["channel"])
+        )
         if should_log:
             log_channel = destination(guild, config["log_channel"], private=True)
         post = await self.store.transition(post["id"], {"ready"}, "publishing", logging=should_log)
@@ -565,7 +572,13 @@ class Confessions(commands.Cog):
                     "This author is banned from confessions. Reject the submission or lift "
                     "the ban first."
                 )
-            if post["data"]["logging"] and config["logging"]:
+            if (
+                post["data"]["logging"]
+                and config["logging"]
+                and not await excluded(
+                    self.bot, interaction.guild_id, "confessions", post["channel"]
+                )
+            ):
                 destination(interaction.guild, config["log_channel"], private=True)
             post = await self.store.transition(
                 token, {"pending"}, "ready", reviewer=interaction.user.id

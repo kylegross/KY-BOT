@@ -8,6 +8,8 @@ from pathlib import Path
 
 import aiosqlite
 
+from ky_bot.services.log_exclusions import LOG_TYPES
+
 DEFAULT_WELCOME = "Welcome {member} to {server}!"
 
 
@@ -250,17 +252,32 @@ class SettingsRepository:
             "DELETE FROM member_log_settings WHERE guild_id = ?", (str(guild_id),)
         )
 
-    async def get_log_exclusions(self, guild_id):
-        async with self.connection.execute(
-            "SELECT channels FROM server_log_exclusions WHERE guild_id=?", (str(guild_id),)
-        ) as cursor:
+    async def get_log_exclusions(self, guild_id, kind="server"):
+        if kind == "server":
+            query = "SELECT channels FROM server_log_exclusions WHERE guild_id=?"
+            values = (str(guild_id),)
+        elif kind in LOG_TYPES:
+            query = "SELECT channels FROM feature_log_exclusions WHERE guild_id=? AND kind=?"
+            values = (str(guild_id), kind)
+        else:
+            raise ValueError("Choose a log type.")
+        async with self.connection.execute(query, values) as cursor:
             row = await cursor.fetchone()
         return tuple(json.loads(row[0])) if row else ()
 
-    async def set_log_exclusions(self, guild_id, channels):
+    async def set_log_exclusions(self, guild_id, channels, kind="server"):
         channels = sorted(set(channels))
         if len(channels) > 25 or any(type(x) is not int or not 0 < x < 2**64 for x in channels):
             raise ValueError("Choose up to 25 channels or categories in this server.")
+        if kind != "server":
+            if kind not in LOG_TYPES:
+                raise ValueError("Choose a log type.")
+            await self.connection.execute(
+                "INSERT INTO feature_log_exclusions(guild_id,kind,channels) VALUES (?,?,?) "
+                "ON CONFLICT(guild_id,kind) DO UPDATE SET channels=excluded.channels",
+                (str(guild_id), kind, json.dumps(channels)),
+            )
+            return
         await self.connection.execute(
             "INSERT INTO server_log_exclusions(guild_id,channels) VALUES (?,?) "
             "ON CONFLICT(guild_id) DO UPDATE SET channels=excluded.channels",
@@ -353,5 +370,10 @@ async def open_settings(path: Path, *, database_url: str | None = None):
         await connection.execute(
             "CREATE TABLE IF NOT EXISTS server_log_exclusions "
             "(guild_id TEXT PRIMARY KEY,channels TEXT NOT NULL)"
+        )
+        await connection.execute(
+            "CREATE TABLE IF NOT EXISTS feature_log_exclusions "
+            "(guild_id TEXT NOT NULL,kind TEXT NOT NULL,channels TEXT NOT NULL,"
+            "PRIMARY KEY(guild_id,kind))"
         )
         yield SettingsRepository(connection)

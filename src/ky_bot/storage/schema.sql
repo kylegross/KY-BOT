@@ -89,6 +89,9 @@ CREATE INDEX IF NOT EXISTS custom_embed_channel ON custom_embeds(guild,channel,s
 CREATE TABLE IF NOT EXISTS steal_destinations (user_id BIGINT PRIMARY KEY, guild_id BIGINT NOT NULL);
 
 CREATE TABLE IF NOT EXISTS server_log_exclusions (guild_id TEXT PRIMARY KEY,channels TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS feature_log_exclusions (
+    guild_id TEXT NOT NULL, kind TEXT NOT NULL, channels TEXT NOT NULL, PRIMARY KEY(guild_id,kind)
+);
 
 -- Multi-panel ticketing
 CREATE TABLE IF NOT EXISTS ticket_settings (guild BIGINT PRIMARY KEY, revision TEXT NOT NULL, data TEXT NOT NULL);

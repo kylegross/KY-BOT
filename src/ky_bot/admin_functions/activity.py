@@ -10,6 +10,7 @@ import discord
 from discord.ext import commands
 
 from ky_bot.log_style import send_log
+from ky_bot.services.log_exclusions import excluded
 
 if TYPE_CHECKING:
     from ky_bot.bot import KYBot
@@ -75,7 +76,7 @@ class Activity(commands.Cog):
         if not guild.me or not guild.me.guild_permissions.manage_guild:
             return None
         try:
-            return {i.code: (i.uses or 0, i.inviter) for i in await guild.invites()}
+            return {i.code: (i.uses or 0, i.inviter, i.channel) for i in await guild.invites()}
         except discord.HTTPException:
             log.warning("Invite attribution unavailable in guild %s", guild.id)
             return None
@@ -109,21 +110,21 @@ class Activity(commands.Cog):
             after = await self.read_invites(guild)
             if after is None:
                 self.invite_snapshots.pop(guild.id, None)
-                return None
+                return None, None
             self.invite_snapshots[guild.id] = after
             if before is None:
-                return None
+                return None, None
             changes = [
-                (code, uses - before[code][0], inviter)
-                for code, (uses, inviter) in after.items()
+                (uses - before[code][0], inviter, channel)
+                for code, (uses, inviter, channel) in after.items()
                 if code in before and uses > before[code][0]
             ]
             # Concurrent/batched joins, expired single-use links and vanity links
             # cannot be assigned safely to a particular member.
-            if len(changes) != 1 or changes[0][1] != 1:
-                return None
-            _, _, inviter = changes[0]
-            return inviter.id if inviter else None
+            if len(changes) != 1 or changes[0][0] != 1:
+                return None, None
+            _, inviter, channel = changes[0]
+            return getattr(inviter, "id", None), getattr(channel, "id", None)
 
     async def emit(
         self,
@@ -146,6 +147,8 @@ class Activity(commands.Cog):
             return
         settings = await self.bot.server_settings.repository.get(guild_id)
         member_event = title in MEMBER_EVENTS
+        if member_event and await excluded(self.bot, guild_id, "members", source_channel_id):
+            return
         destination = settings.member_log_channel_id if member_event else settings.log_channel_id
         if destination is None or source_channel_id in {
             settings.log_channel_id,
@@ -357,7 +360,7 @@ class Activity(commands.Cog):
 
     @commands.Cog.listener()
     async def on_member_join(self, member: discord.Member) -> None:
-        inviter_id = await self.join_invite(member.guild)
+        inviter_id, source_channel_id = await self.join_invite(member.guild)
         await self.bot.server_settings.repository.save_member_inviter(
             member.guild.id, member.id, inviter_id
         )
@@ -370,6 +373,7 @@ class Activity(commands.Cog):
                 "Invited by": member_reference(inviter_id),
             },
             subject=member,
+            source_channel_id=source_channel_id,
         )
 
     @commands.Cog.listener()
@@ -448,7 +452,8 @@ class Activity(commands.Cog):
                 snapshot = self.invite_snapshots.get(invite.guild.id)
                 if snapshot is not None:
                     snapshot.setdefault(
-                        invite.code, (getattr(invite, "uses", 0) or 0, invite.inviter)
+                        invite.code,
+                        (getattr(invite, "uses", 0) or 0, invite.inviter, invite.channel),
                     )
 
     @commands.Cog.listener()

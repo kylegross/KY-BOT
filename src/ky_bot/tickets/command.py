@@ -17,6 +17,7 @@ from discord.ext import commands, tasks
 
 from ky_bot.errors import send_private
 from ky_bot.log_style import send_log, style_log
+from ky_bot.services.log_exclusions import excluded
 from ky_bot.views.menu_context import defer_menu, display_menu, menu_parent
 
 from .store import Store, effective, new_panel
@@ -1295,6 +1296,10 @@ class Tickets(commands.Cog):
             ticket = await self.store.get(token)
             data = json.loads(raw)
             try:
+                kind = "transcripts" if data["archive"] else "tickets"
+                if await excluded(self.bot, ticket["guild"], kind, ticket["channel"]):
+                    await self.store.delivered(event_id)
+                    continue
                 channel = self.bot.get_channel(destination) or await self.bot.fetch_channel(
                     destination
                 )

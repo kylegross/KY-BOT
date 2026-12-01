@@ -10,6 +10,7 @@ from aiohttp import web
 from ky_bot.admin_functions.autoreact import service as reactions
 from ky_bot.admin_functions.autoreact.store import CONTENT, FILTERS, defaults
 from ky_bot.design.footers import MAX_UPLOAD
+from ky_bot.services.log_exclusions import CHANNEL_TYPES, LOG_TYPES, configured_destinations
 
 from . import ROOT, command_guide, sidebar
 
@@ -20,12 +21,18 @@ SECTIONS = {
     "autoreact": "AutoReact",
     "logs": "Logs",
 }
-EXCLUDABLE = {
-    discord.ChannelType.text,
-    discord.ChannelType.category,
-    discord.ChannelType.forum,
-    discord.ChannelType.voice,
-    discord.ChannelType.stage_voice,
+LOG_GROUPS = {
+    "Server Activity": ("server", "members"),
+    "Feature Logs": (
+        "flash",
+        "confessions",
+        "advice",
+        "askdm",
+        "checklists",
+        "tickets",
+        "transcripts",
+    ),
+    "Automation": ("automation",),
 }
 
 
@@ -184,7 +191,7 @@ class DashboardCommandCenter:
         links = "".join(
             f'<a href="{base}{key}">{label}</a>'
             for key, label in SECTIONS.items()
-            if key != "autoreact"
+            if key not in ("autoreact", "logs")
         )
         general = (
             f"<details{' open' if section == 'autoreact' else ''}>"
@@ -196,7 +203,17 @@ class DashboardCommandCenter:
             f'<img src="{ROOT}art/command-center.png" alt="Command Center"></p>'
             f"{links}{general}</div>"
         )
-        return sidebar(base + "guide", navigation)
+        logs = (
+            '<div class="nav-group"><p class="nav-heading">'
+            f'<img src="{ROOT}art/settings-logs.png" alt="Logs"></p>'
+            f'<a href="{base}logs">All Logs</a>'
+            + "".join(
+                f'<a href="{base}logs#{key}">{escape(label)}</a>'
+                for key, label in LOG_TYPES.items()
+            )
+            + "</div>"
+        )
+        return sidebar(base + "guide", navigation + logs)
 
     async def guide(self, request):
         guild, member = await self.administrator(request)
@@ -222,7 +239,7 @@ class DashboardCommandCenter:
 <main id="configuration">
 <header class="settings-heading">{self.selector(user_id, guild.id)}
 <h1><img src="{ROOT}art/settings-{section}.png" alt="{title}"></h1></header>
-{status}{content}</main></body></html>""",
+{status}{content}</main><script src="{ROOT}command-guide.js" defer></script></body></html>""",
         )
 
     async def settings_page(self, request, guild, member, *, notice="", error=False):
@@ -248,7 +265,7 @@ class DashboardCommandCenter:
         elif section == "welcome":
             content = self.welcome_forms(guild, saved)
         else:
-            content = self.log_forms(guild, saved)
+            content = await self.log_forms(guild, saved, request.query.get("log"))
         return self.layout(guild, member.id, section, content, notice=notice, error=error)
 
     async def page(self, request):
@@ -301,37 +318,77 @@ class DashboardCommandCenter:
             f'href="{MANAGE}{guild.id}/welcome/preview">Preview welcome card</a></article></div>'
         )
 
-    def log_forms(self, guild, saved):
-        options = "".join(
-            option(channel.id, channel.name, channel.id in saved.log_excluded_channel_ids)
-            for channel in guild.channels
-            if channel.type in EXCLUDABLE
-        )
-        return (
-            '<div class="settings-grid">'
-            + form(
-                "activity",
-                "Server Events",
-                channel_select(guild, "Send server events to", saved.log_channel_id),
-                "Save channel",
+    async def log_forms(self, guild, saved, opened=None):
+        repo = self.bot.server_settings.repository
+        configured = await configured_destinations(self.bot, guild.id, saved)
+        destinations = {
+            "server": ("activity", saved.log_channel_id),
+            "members": ("members", saved.member_log_channel_id),
+        }
+        sections = []
+        for title, kinds in LOG_GROUPS.items():
+            cards = []
+            for kind in kinds:
+                selected = await repo.get_log_exclusions(guild.id, kind)
+                options = "".join(
+                    option(channel.id, channel.name, channel.id in selected)
+                    for channel in guild.channels
+                    if channel.type in CHANNEL_TYPES
+                )
+                controls = ""
+                if kind in destinations:
+                    action, channel = destinations[kind]
+                    controls = form(
+                        action,
+                        "Log Destination",
+                        channel_select(guild, "Send logs to", channel),
+                        "Save channel",
+                    )
+                else:
+                    if saved.command_center_channel_id and saved.command_center_message_id:
+                        jump = (
+                            f"https://discord.com/channels/{guild.id}/"
+                            f"{saved.command_center_channel_id}/{saved.command_center_message_id}"
+                        )
+                        controls = (
+                            f'<p>Manage destinations and delivery in the <a href="{jump}">'
+                            "Discord Command Center</a> under Logs.</p>"
+                        )
+                    else:
+                        controls = (
+                            "<p>Manage destinations and delivery in the Discord Logs menu.</p>"
+                        )
+                    names = [
+                        "#" + channel.name
+                        for channel in guild.text_channels
+                        if channel.id in configured[kind]
+                    ]
+                    if names:
+                        controls += f"<p>Destinations: {escape(', '.join(sorted(names)))}</p>"
+                if kind == "members":
+                    controls += (
+                        "<p>Channel exclusions apply to joins with an identifiable invite.</p>"
+                    )
+                controls += form(
+                    "exclusions",
+                    "Channel Exclusions",
+                    f'<input type="hidden" name="kind" value="{kind}">'
+                    "<label>Excluded source channels or categories"
+                    f'<select name="excluded" multiple size="5">{options}</select></label>',
+                    "Save exclusions",
+                )
+                state_class = "" if configured[kind] else " log-unconfigured"
+                status = "" if configured[kind] else "<small>Not set up in this server yet</small>"
+                cards.append(
+                    f'<details class="guide-card log-card{state_class}" id="{kind}"'
+                    f"{' open' if kind == opened else ''}><summary>"
+                    f"<span>{escape(LOG_TYPES[kind])}{status}</span></summary>"
+                    f'<div class="log-controls">{controls}</div></details>'
+                )
+            sections.append(
+                f'<section class="logs-group"><h2>{title}</h2>{"".join(cards)}</section>'
             )
-            + form(
-                "members",
-                "Members &amp; Invites",
-                channel_select(
-                    guild, "Send member and invite logs to", saved.member_log_channel_id
-                ),
-                "Save channel",
-            )
-            + form(
-                "exclusions",
-                "Server Event Exclusions",
-                "<label>Excluded channels or categories"
-                f'<select name="excluded" multiple size="6">{options}</select></label>',
-                "Save exclusions",
-            )
-            + "</div>"
-        )
+        return "".join(sections)
 
     async def preview(self, request):
         _, member = await self.administrator(request)
@@ -497,6 +554,13 @@ class DashboardCommandCenter:
                 request, guild, member, notice="Discord could not complete the change.", error=True
             )
         destination = f"{MANAGE}{guild.id}/{section}?saved=1"
+        if section == "logs":
+            kind = (
+                fields.get("kind")
+                if fields.get("action") == "exclusions"
+                else ("members" if fields.get("action") == "members" else "server")
+            )
+            destination += "&" + urlencode({"log": kind})
         if section == "autoreact":
             destination += "&" + urlencode([("channel", cid) for cid in channels])
         raise web.HTTPSeeOther(destination)
@@ -531,11 +595,14 @@ class DashboardCommandCenter:
         elif (section, action) == ("welcome", "reset"):
             await repo.set_welcome_background(guild.id, None)
         elif (section, action) == ("logs", "exclusions"):
+            kind = fields.get("kind")
+            if not isinstance(kind, str) or kind not in LOG_TYPES:
+                raise ValueError("Choose a log type.")
             chosen = set(map(snowflake, fields.getall("excluded", [])))
-            available = {channel.id for channel in guild.channels if channel.type in EXCLUDABLE}
+            available = {channel.id for channel in guild.channels if channel.type in CHANNEL_TYPES}
             if len(chosen) > 25 or not chosen <= available:
                 raise ValueError("Choose up to 25 channels or categories from this server.")
-            await repo.set_log_exclusions(guild.id, sorted(chosen))
+            await repo.set_log_exclusions(guild.id, sorted(chosen), kind)
         else:
             handlers = {
                 ("welcome", "channel"): (

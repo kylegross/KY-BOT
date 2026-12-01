@@ -7,6 +7,7 @@ import discord
 from discord.ext import commands
 
 from ky_bot.errors import send_private
+from ky_bot.services.log_exclusions import CHANNEL_TYPES, LOG_TYPES
 from ky_bot.views.media import NoAltMediaGalleryItem
 from ky_bot.views.menu_context import defer_menu, display_menu, menu_parent
 from ky_bot.views.menu_strips import add_strip, filename
@@ -37,6 +38,7 @@ class LogMenu(discord.ui.LayoutView):
     def __init__(self, cog, owner, guild, parent):
         super().__init__(timeout=600)
         self.cog, self.owner, self.guild, self.parent = cog, owner, guild, parent
+        self.exclusion_kind = None
 
     async def interaction_check(self, i):
         self.parent = menu_parent(self.parent, i)
@@ -123,7 +125,49 @@ class LogMenu(discord.ui.LayoutView):
             await defer_menu(event, self.parent)
             await self.show(event, True)
 
-        if automation:
+        if self.exclusion_kind:
+            kind = self.exclusion_kind
+            repo = self.cog.bot.server_settings.repository
+            selected = await repo.get_log_exclusions(self.guild, kind)
+            panel.add_item(
+                discord.ui.TextDisplay(
+                    f"**{LOG_TYPES[kind]}**\nExclude source channels or categories. "
+                    "Threads inherit exclusions from their parent and category."
+                    + (
+                        "\nOnly joins with an identifiable invite have a source channel."
+                        if kind == "members"
+                        else ""
+                    )
+                )
+            )
+            channel_picker = discord.ui.ChannelSelect(
+                placeholder="Choose excluded sources",
+                channel_types=list(CHANNEL_TYPES),
+                min_values=0,
+                max_values=25,
+                default_values=[
+                    channel for cid in selected if (channel := i.guild.get_channel(cid)) is not None
+                ],
+            )
+
+            async def save(event):
+                await defer_menu(event, self.parent)
+                selected = [
+                    event.guild.get_channel(channel.id) for channel in channel_picker.values
+                ]
+                if any(
+                    channel is None or channel.type not in CHANNEL_TYPES for channel in selected
+                ):
+                    return await send_private(event, "Choose a channel or category in this server.")
+                await repo.set_log_exclusions(
+                    self.guild, [channel.id for channel in selected], kind
+                )
+                await self.show(event, automation)
+                await send_private(event, f"{LOG_TYPES[kind]} exclusions saved.")
+
+            channel_picker.callback = save
+            panel.add_item(discord.ui.ActionRow(channel_picker))
+        elif automation:
             add_strip(panel, "ACTIVITY LOGS")
             for title, name in (
                 ("AUTODELETE", "AutoDelete"),
@@ -153,6 +197,7 @@ class LogMenu(discord.ui.LayoutView):
                 "Author logs, approvals and reports.",
                 feature("Confessions", logs=True),
             )
+            row("ASK FOR ADVICE", "Author logs and approval destinations.", feature("Advice"))
             row(
                 "ASK TO DM/FR",
                 "Request outcomes and private staff logs.",
@@ -167,6 +212,22 @@ class LogMenu(discord.ui.LayoutView):
             row(
                 "AUTOMATION", "Autodelete, autothread and autoreact activity logs.", automation_menu
             )
+
+        if not self.exclusion_kind:
+            kind_picker = discord.ui.Select(
+                placeholder="Choose a log to edit channel exclusions",
+                options=[
+                    discord.SelectOption(label=label, value=key) for key, label in LOG_TYPES.items()
+                ],
+            )
+
+            async def open_exclusions(event):
+                await defer_menu(event, self.parent)
+                self.exclusion_kind = kind_picker.values[0]
+                await self.show(event, automation)
+
+            kind_picker.callback = open_exclusions
+            panel.add_item(discord.ui.ActionRow(kind_picker))
 
         async def home(event):
             self.parent = menu_parent(self.parent, event)
@@ -186,9 +247,11 @@ class LogMenu(discord.ui.LayoutView):
 
         async def back(event):
             await defer_menu(event, self.parent)
-            await self.show(event)
+            return_to_automation = automation and self.exclusion_kind is not None
+            self.exclusion_kind = None
+            await self.show(event, return_to_automation)
 
-        navigation = ([button("Back", back)] if automation else []) + [
+        navigation = ([button("Back", back)] if automation or self.exclusion_kind else []) + [
             button("Home" if self.parent is not None else "Close", home)
         ]
         panel.add_item(discord.ui.ActionRow(*navigation))
@@ -209,7 +272,13 @@ class LogMenu(discord.ui.LayoutView):
                 ),
                 filename=filename(title),
             )
-            for title in (("ACTIVITY LOGS",) if automation else ("SERVER ACTIVITY", "OTHER LOGS"))
+            for title in (
+                ()
+                if self.exclusion_kind
+                else ("ACTIVITY LOGS",)
+                if automation
+                else ("SERVER ACTIVITY", "OTHER LOGS")
+            )
         )
         try:
             await display_menu(i, self, attachments, self.parent)

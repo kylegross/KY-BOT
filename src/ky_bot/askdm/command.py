@@ -11,6 +11,7 @@ from discord.ext import commands, tasks
 
 from ky_bot.errors import send_private
 from ky_bot.log_style import send_log, style_log
+from ky_bot.services.log_exclusions import excluded
 from ky_bot.views.menu_context import menu_parent
 
 from .store import KINDS, Store
@@ -564,11 +565,9 @@ class AskDM(commands.Cog):
         receipt[key] = dict(channel=message.channel.id, message=message.id)
         await self.store.checkpoint(event, receipt)
 
-    async def process(self, eid, rid, state, raw):
-        receipt = json.loads(raw)
-        request = await self.store.get(rid)
-        data = json.loads(request["data"])
+    async def update_staff_log(self, eid, request, data, receipt):
         # Events remain durable history; Discord displays one current log per request.
+        rid = request["id"]
         reference = await self.store.log_reference(rid)
         _, current_config = await self.store.config(request["guild"])
         message = None
@@ -592,6 +591,13 @@ class AskDM(commands.Cog):
         await self.store.save_log_reference(rid, message.id, channel.id)
         receipt.update(log=message.id, log_channel=channel.id)
         await self.store.checkpoint(eid, receipt)
+
+    async def process(self, eid, rid, state, raw):
+        receipt = json.loads(raw)
+        request = await self.store.get(rid)
+        data = json.loads(request["data"])
+        if not await excluded(self.bot, request["guild"], "askdm", data["channel"]):
+            await self.update_staff_log(eid, request, data, receipt)
         # Do not send stale pending controls after a fast cancellation/expiry.
         current = dict(request, state=request["state"])
         for actor in (request["sender"], request["recipient"]):

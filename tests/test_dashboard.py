@@ -88,6 +88,8 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         stored = GuildSettings(guild.id)
         repository = SimpleNamespace(
             get=AsyncMock(return_value=stored),
+            get_log_exclusions=AsyncMock(return_value=()),
+            set_log_exclusions=AsyncMock(),
             set_welcome_channel=AsyncMock(),
             clear_log_channel=AsyncMock(),
             clear_member_log_channel=AsyncMock(),
@@ -124,7 +126,22 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             is_ready=lambda: True,
             get_guild=lambda guild_id: guild if guild_id == guild.id else None,
             server_settings=service,
+            get_cog=lambda name: (
+                SimpleNamespace(
+                    store=SimpleNamespace(
+                        channels=AsyncMock(
+                            return_value=[
+                                (456, 654, {"log_channel": 777}),
+                            ]
+                        )
+                    )
+                )
+                if name == "Advice"
+                else None
+            ),
         )
+        guild.channels = [SimpleNamespace(id=654, name="advice", type=discord.ChannelType.text)]
+        guild.text_channels = [SimpleNamespace(id=777, name="advice-logs")]
         async with TestClient(TestServer(create_app(CONFIG, None, bot))) as client:
             login = await client.get(ROOT + "auth/login", allow_redirects=False)
             state = login.cookies[STATE_COOKIE].value
@@ -166,6 +183,20 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
                 overview,
             )
             self.assertLess(overview.index("Publish to Discord"), overview.index("View in Server"))
+            logs_path = ROOT + "manage/456/logs"
+            logs = await (await client.get(logs_path, cookies=cookies)).text()
+            self.assertIn('id="advice"><summary><span>Advice Author Logs', logs)
+            self.assertIn('id="flash"><summary><span>NSFW Flash Logs<small>Not set up', logs)
+            self.assertIn("Destinations: #advice-logs", logs)
+            response = await client.post(
+                logs_path,
+                cookies=cookies,
+                headers={"Origin": CONFIG.origin},
+                data={"action": "exclusions", "kind": "advice", "excluded": "654"},
+                allow_redirects=False,
+            )
+            self.assertEqual(response.headers["Location"], logs_path + "?saved=1&log=advice")
+            repository.set_log_exclusions.assert_awaited_once_with(456, [654], "advice")
             path = ROOT + "manage/456/welcome"
             response = await client.get(path, cookies=cookies)
             selected = await response.text()
