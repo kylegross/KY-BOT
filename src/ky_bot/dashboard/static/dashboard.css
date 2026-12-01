@@ -378,9 +378,40 @@ article:target { border-color: var(--accent); }
 .setting .reaction-disabled { padding: 0; border: 0; opacity: 0.5; }
 .reaction-disabled > * { margin-top: 0.65rem; }
 [data-reaction-editor][aria-busy="true"] { opacity: 0.5; }
-.emoji-choice { margin-top: 0.35rem; }
+.emoji-choice-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2.75rem;
+  align-items: start;
+  gap: 0.55rem;
+  margin-top: 0.35rem;
+}
 .emoji-choice > summary.button { display: flex; }
-.emoji-options {
+.emoji-previews { position: relative; }
+[data-emoji-selected-preview] {
+  display: grid;
+  place-items: center;
+  height: 2.75rem;
+}
+.emoji-hover-preview {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  z-index: 2;
+  padding: 0.5rem;
+  border: 1px solid #667890;
+  border-radius: 0.4rem;
+  background: var(--surface);
+  box-shadow: 0 0.35rem 1rem #0008;
+  pointer-events: none;
+}
+.emoji-hover-preview .emoji-option-icon {
+  display: block;
+  width: 3.5rem;
+  height: 3.5rem;
+  font-size: 2.6rem;
+  line-height: 3.5rem;
+}
+.emoji-options, .emoji-order {
   max-height: 16rem;
   overflow: auto;
   margin-top: 0.35rem;
@@ -388,9 +419,9 @@ article:target { border-color: var(--accent); }
   border-radius: 0.4rem;
   background: var(--surface);
 }
-.emoji-options:empty { display: none; }
+.emoji-options:empty, .emoji-order:empty { display: none; }
 .emoji-options p { padding: 0.5rem 0.75rem; }
-.emoji-options button {
+.emoji-options button, .emoji-order button {
   display: block;
   width: 100%;
   padding: 0.35rem 0.75rem;
@@ -400,7 +431,14 @@ article:target { border-color: var(--accent); }
   font: inherit;
   text-align: left;
 }
-.emoji-options button:not(:disabled):hover { background: var(--selected); cursor: pointer; }
+.emoji-options button:not(:disabled):hover, .emoji-order button:hover {
+  background: var(--selected);
+  cursor: pointer;
+}
+.emoji-order button[aria-pressed="true"] {
+  background: var(--selected);
+  box-shadow: inset 2px 0 var(--accent);
+}
 .emoji-options button:disabled { opacity: 0.55; }
 .emoji-option-label { display: flex; gap: 0.5rem; align-items: center; overflow-wrap: anywhere; }
 .emoji-option-icon { width: 1.5rem; height: 1.5rem; flex: none; object-fit: contain; text-align: center; }

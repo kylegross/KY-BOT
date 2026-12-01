@@ -70,7 +70,10 @@ function initReactionEditor(root) {
   const choice = browser.querySelector("[data-emoji-choice]");
   const selectedLabel = choice.querySelector("summary");
   const optionsPanel = choice.querySelector(".emoji-options");
+  const selectedPreview = browser.querySelector("[data-emoji-selected-preview]");
+  const hoverPreview = browser.querySelector("[data-emoji-hover-preview]");
   let selectedEmoji;
+  let orderIndex = -1;
   const order = browser.querySelector("[data-emoji-order]");
   const add = browser.querySelector("[data-emoji-add]");
   const status = browser.querySelector("[data-emoji-status]");
@@ -82,10 +85,8 @@ function initReactionEditor(root) {
     .flatMap(token => /^(?:<a?:\w+:\d+>|:\w+:)$/.test(token)
       ? [token] : Array.from(segmenter.segment(token), part => part.segment));
   const key = value => value.match(/^<a?:\w+:(\d+)>$/)?.[1] || value.replace(/\uFE0F/gu, "");
-  const emojiLabel = option => {
-    const label = document.createElement("span");
-    label.className = "emoji-option-label";
-    const custom = option.value.match(/^<(a?):\w+:(\d+)>$/);
+  const emojiIcon = value => {
+    const custom = value.match(/^<(a?):\w+:(\d+)>$/);
     const icon = document.createElement(custom ? "img" : "span");
     icon.className = "emoji-option-icon";
     if (custom) {
@@ -94,26 +95,35 @@ function initReactionEditor(root) {
       icon.alt = "";
       icon.loading = "lazy";
     } else {
-      icon.textContent = option.value;
+      icon.textContent = value;
       icon.setAttribute("aria-hidden", "true");
     }
+    return icon;
+  };
+  const emojiLabel = (value, name) => {
+    const label = document.createElement("span");
+    label.className = "emoji-option-label";
     const divider = document.createElement("span");
     divider.textContent = "|";
     divider.setAttribute("aria-hidden", "true");
-    label.append(icon, divider, option.textContent);
+    label.append(emojiIcon(value), divider, name);
     return label;
   };
   const updateButtons = () => {
-    const index = order.selectedIndex;
+    const length = order.children.length;
     for (const button of moves) {
       const delta = Number(button.dataset.emojiMove);
-      button.disabled = index < 0 || index + delta < 0 || index + delta >= order.length;
+      button.disabled = orderIndex < 0 || orderIndex + delta < 0 || orderIndex + delta >= length;
     }
-    add.disabled = !selectedEmoji || order.length >= 20;
+    add.disabled = !selectedEmoji || length >= 20;
   };
   const selectEmoji = option => {
     selectedEmoji = option;
-    selectedLabel.replaceChildren(option ? emojiLabel(option) : "No matching usable emojis");
+    selectedLabel.replaceChildren(
+      option ? emojiLabel(option.value, option.textContent) : "No matching usable emojis"
+    );
+    selectedPreview.replaceChildren(...(option ? [emojiIcon(option.value)] : []));
+    hoverPreview.hidden = true;
     updateButtons();
   };
   const updateCatalog = () => {
@@ -135,7 +145,16 @@ function initReactionEditor(root) {
         const row = document.createElement("button");
         row.type = "button";
         row.disabled = option.disabled;
-        row.append(emojiLabel(option));
+        row.append(emojiLabel(option.value, option.textContent));
+        const showPreview = () => {
+          hoverPreview.replaceChildren(emojiIcon(option.value));
+          hoverPreview.hidden = false;
+        };
+        const hidePreview = () => { hoverPreview.hidden = true; };
+        row.addEventListener("pointerenter", showPreview);
+        row.addEventListener("pointerleave", hidePreview);
+        row.addEventListener("focus", showPreview);
+        row.addEventListener("blur", hidePreview);
         row.addEventListener("click", () => {
           selectEmoji(option);
           choice.open = false;
@@ -150,16 +169,35 @@ function initReactionEditor(root) {
     }
     updateButtons();
   };
-  const updateOrder = (index = order.selectedIndex) => {
-    order.replaceChildren(...tokens().map((emoji, i) => new Option(`${i + 1}. ${emoji}`)));
-    order.selectedIndex = Math.min(Math.max(0, index), order.length - 1);
+  const catalogByKey = new Map(catalog.map(option => [key(option.value), option]));
+  const serverByName = new Map(catalog.filter(option => option.dataset.group === "Server")
+    .map(option => [option.textContent, option]));
+  const selectOrder = index => {
+    orderIndex = Math.min(Math.max(0, index), order.children.length - 1);
+    for (const [i, row] of Array.from(order.children).entries()) {
+      row.setAttribute("aria-pressed", String(i === orderIndex));
+    }
+    updateButtons();
+  };
+  const updateOrder = () => {
+    const rows = tokens().map((emoji, index) => {
+      const alias = emoji.match(/^:(\w+):$/)?.[1];
+      const customName = emoji.match(/^<a?:(\w+):\d+>$/)?.[1];
+      const known = alias ? serverByName.get(alias) : catalogByKey.get(key(emoji));
+      const row = document.createElement("button");
+      row.type = "button";
+      row.append(emojiLabel(known?.value ?? emoji, known?.textContent ?? customName ?? alias ?? emoji));
+      row.addEventListener("click", () => selectOrder(index));
+      return row;
+    });
+    order.replaceChildren(...rows);
+    selectOrder(orderIndex);
     updateCatalog();
   };
   const write = (values, index) => {
     input.value = values.join(" ");
     input.dispatchEvent(new Event("input", { bubbles: true }));
-    order.selectedIndex = Math.min(index, order.length - 1);
-    updateButtons();
+    selectOrder(index);
   };
   group.addEventListener("change", updateCatalog);
   choice.addEventListener("keydown", event => {
@@ -169,6 +207,9 @@ function initReactionEditor(root) {
       selectedLabel.focus();
     }
   });
+  choice.addEventListener("toggle", () => {
+    if (!choice.open) hoverPreview.hidden = true;
+  });
   for (const source of sources) {
     source.addEventListener("click", () => {
       group.value = source.dataset.emojiSource;
@@ -177,7 +218,6 @@ function initReactionEditor(root) {
     });
   }
   search.addEventListener("input", updateCatalog);
-  order.addEventListener("change", updateButtons);
   input.addEventListener("input", () => updateOrder());
   add.addEventListener("click", () => {
     const values = tokens();
@@ -189,7 +229,7 @@ function initReactionEditor(root) {
   for (const button of moves) {
     button.addEventListener("click", () => {
       const values = tokens();
-      const index = order.selectedIndex;
+      const index = orderIndex;
       const delta = Number(button.dataset.emojiMove);
       const value = values[index];
       values.splice(index, 1);
