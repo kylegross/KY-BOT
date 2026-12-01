@@ -135,7 +135,8 @@ class DashboardCommandCenter:
                 "<p>No servers with KY BOT and Administrator access were found.</p></div>"
             )
         guide_icon = (
-            '<span class="server-icon server-initials" aria-hidden="true">✦</span>' if guide else ""
+            f'<img class="server-icon guide-emblem" src="{ROOT}art/ky-footer-emblem.png" '
+            'alt="" width="28" height="28">'
         )
         guild = next((guild for guild in eligible if guild.id == selected), None)
         current = (
