@@ -182,7 +182,7 @@ class DashboardCommandCenter:
             ):
                 eligible.append(guild)
         eligible.sort(key=lambda guild: guild.name.casefold())
-        label = '<p id="dashboard-server">Select a server</p>'
+        label = '<p class="server-picker-label" id="dashboard-server">Select a server:</p>'
         if not eligible:
             return (
                 f'<div class="server-picker">{label}'
@@ -207,9 +207,6 @@ class DashboardCommandCenter:
             for item in eligible
         )
         picker_class = "server-picker server-picker-selected" if guild else "server-picker"
-        if guild or guide:
-            action = "Change server" if guild else "Select a server"
-            label = f'<p class="server-picker-label" id="dashboard-server">{action}</p>'
         return (
             f'<div class="{picker_class}">{label}<details class="server-select">'
             f'<summary>{current}</summary><ul aria-labelledby="dashboard-server">'
