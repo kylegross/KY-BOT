@@ -416,11 +416,11 @@ class CustomEmbedTests(unittest.IsolatedAsyncioTestCase):
         session.page = "formatting"
         view = Editor(session)
         pickers = [item for item in view.walk_children() if isinstance(item, discord.ui.Select)]
-        self.assertEqual(len(pickers), 4)
-        self.assertEqual(len(pickers[-2].options), 5)
-        pickers[-2]._values = ["gold"]
+        self.assertEqual(len(pickers), 6)
+        finish_picker = next(picker for picker in pickers if len(picker.options) == 5)
+        finish_picker._values = ["gold"]
         with patch.object(session, "show", new=AsyncMock()):
-            await pickers[-2].callback(self.interaction())
+            await finish_picker.callback(self.interaction())
         view.stop()
         session.row = await self.store.get(1, self.ident)
         view = Editor(session)
@@ -449,6 +449,23 @@ class CustomEmbedTests(unittest.IsolatedAsyncioTestCase):
             _, (attachment,) = render(draft | changes)
             with Image.open(attachment.fp) as image:
                 self.assertEqual(image.getpixel((image.width - 9, image.height // 2)), expected)
+
+    async def test_main_title_can_be_centered_independently_of_sections(self):
+        draft = defaults() | dict(
+            title="WELCOME TO EXPOSED",
+            title_style="decorative",
+            title_line_layout="centered",
+            line_layout="trailing",
+            line_color="#39DCCB",
+            sections=[dict(heading="Rules", body="Text", line_layout="text")],
+        )
+        _, (title, section) = render(draft)
+        with Image.open(title.fp) as image:
+            center = image.height // 2
+            self.assertEqual(image.getpixel((8, center)), (57, 220, 203, 120))
+            self.assertEqual(image.getpixel((image.width - 9, center)), (57, 220, 203, 120))
+        with Image.open(section.fp) as image:
+            self.assertEqual(image.getpixel((image.width - 9, image.height // 2)), (0, 0, 0, 0))
 
     async def test_all_editor_pages_and_modals_fit_discord_limits(self):
         await self.save(header=image_upload(self.png()), footer=image_upload(self.png()))

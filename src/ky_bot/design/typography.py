@@ -6,6 +6,11 @@ from pathlib import Path
 from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont
 
 SECTION_HEADING_LEFT = 6
+HEADING_LAYOUTS = {
+    "text": "Lettering Only",
+    "trailing": "Lettering with Trailing Rule",
+    "centered": "Centered Lettering with Side Rules",
+}
 
 
 def section_rule(image, ink_right, style, text_color=None, *, width=1, opacity=120):

@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import discord
+from PIL import Image
 
 from ky_bot.tickets.artwork import public_files
 from ky_bot.tickets.command import Tickets
@@ -103,6 +104,36 @@ class PanelTextTests(unittest.IsolatedAsyncioTestCase):
             view = PublicPanel(value, PANEL, page=page)
             self.assertLessEqual(view.content_length(), 4000)
             view.stop()
+
+    async def test_verification_intro_and_topic_use_independent_lettering_layouts(self):
+        value = config()
+        panel = value["panels"][PANEL]
+        panel.update(
+            before_text="WELCOME TO EXPOSED",
+            before_style="decorative",
+            before_body_line_layout="centered",
+            before_line_color="#39DCCB",
+        )
+        value["types"][KIND].update(heading_style="decorative", heading_line_layout="text")
+        validate(value)
+        files = public_files(panel, value, PANEL)
+        try:
+            for file in files:
+                if file.filename == text_file("before"):
+                    with Image.open(file.fp) as image:
+                        middle = image.height // 2
+                        self.assertEqual(image.getpixel((8, middle)), (57, 220, 203, 120))
+                        self.assertEqual(
+                            image.getpixel((image.width - 9, middle)), (57, 220, 203, 120)
+                        )
+                elif KIND in file.filename:
+                    with Image.open(file.fp) as image:
+                        self.assertEqual(
+                            image.getpixel((image.width - 9, image.height // 2)), (0, 0, 0, 0)
+                        )
+        finally:
+            for file in files:
+                file.close()
 
     async def test_text_editor_pages_keep_the_inline_layout(self):
         value = config()

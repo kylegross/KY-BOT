@@ -17,6 +17,8 @@ def new_section():
         finish=None,
         color=None,
         line_color=None,
+        heading_line_layout=None,
+        body_line_layout=None,
     )
 
 
@@ -33,6 +35,8 @@ def blocks(panel, position):
         finish=panel.get(position + "_finish"),
         color=panel.get(position + "_color"),
         line_color=panel.get(position + "_line_color"),
+        heading_line_layout=panel.get(position + "_heading_line_layout"),
+        body_line_layout=panel.get(position + "_body_line_layout"),
     )
     return [main] + panel.get(position + "_sections", [])
 
@@ -88,8 +92,13 @@ def validate_sections(panel):
             }:
                 raise ValueError("Choose a supported section finish.")
             from ky_bot.design.text_colour import text_colour
+            from ky_bot.design.typography import HEADING_LAYOUTS
 
             text_colour(block.get("line_color"))
+            for part in ("heading", "body"):
+                layout = block.get(part + "_line_layout")
+                if layout is not None and layout not in HEADING_LAYOUTS:
+                    raise ValueError("Choose a valid section lettering layout.")
             color = block.get("color")
             if color is not None:
                 color = text_colour(color).removeprefix("#")

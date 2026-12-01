@@ -2,7 +2,7 @@
 
 import io
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageColor, ImageDraw, ImageOps
 
 from ky_bot.design.collection import floral_background
 from ky_bot.design.footers import centered_overlay, read_upload, rectangular_frame, text_ink
@@ -22,7 +22,15 @@ def png(image):
 
 
 def title_image(
-    title, style, text_color=None, line_color=None, *, shimmer=False, show_line=True, line_width=1
+    title,
+    style,
+    text_color=None,
+    line_color=None,
+    *,
+    shimmer=False,
+    show_line=True,
+    line_width=1,
+    layout=None,
 ):
     from ky_bot.design.typography import TypographyError, UnsupportedCharacterError
 
@@ -45,8 +53,20 @@ def title_image(
     else:
         ink = text_ink(mask, style, text_color)
     label = Image.new("RGBA", (1120, mask.height + 32))
+    if layout == "centered":
+        from ky_bot.design.collection import COLOURS
+        from ky_bot.design.text_colour import text_colour
+
+        x = (label.width - mask.width) // 2
+        label.alpha_composite(ink, (x, 16))
+        color = ImageColor.getrgb(text_colour(line_color or text_color) or COLOURS[style])
+        middle = label.height // 2
+        pen = ImageDraw.Draw(label)
+        for start, end in ((8, x - 24), (x + mask.width + 24, label.width - 9)):
+            pen.line((start, middle, end, middle), fill=color + (120,), width=line_width)
+        return png(label)
     label.alpha_composite(ink, (SECTION_HEADING_LEFT, 16))
-    if show_line:
+    if layout == "trailing" or (layout is None and show_line):
         section_rule(
             label,
             SECTION_HEADING_LEFT + mask.width,

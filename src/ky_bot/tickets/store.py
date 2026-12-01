@@ -282,6 +282,11 @@ def validate(config):
         }:
             raise ValueError("Choose a supported heading finish.")
         kind["heading_line_color"] = text_colour(kind.get("heading_line_color"))
+        from ky_bot.design.typography import HEADING_LAYOUTS
+
+        layout = kind.get("heading_line_layout")
+        if layout is not None and layout not in HEADING_LAYOUTS:
+            raise ValueError("Choose a valid topic lettering layout.")
         kind["saved_colors"] = validate_colors(kind.get("saved_colors", {}))
         color = kind.get("heading_color")
         if color is not None:

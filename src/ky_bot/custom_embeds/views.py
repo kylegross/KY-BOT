@@ -587,7 +587,7 @@ class EditModal(discord.ui.Modal):
                     if self.mode == "section_add":
                         sections.append(changes)
                     elif self.section_index < len(sections):
-                        sections[self.section_index] = changes
+                        sections[self.section_index].update(changes)
                     else:
                         raise ValueError("This section changed. Reopen the section editor.")
                     changes = dict(sections=sections)
@@ -794,15 +794,68 @@ class Editor(Base):
 
             finish.callback = choose_finish
             self.panel.add_item(discord.ui.ActionRow(finish))
-            self.text("**TRAILING HEADING LINE**\nChoose a line color for decorative headings.")
-            line_selection = "__custom" if data["line_color"] else data["line_finish"] or "match"
+            from ky_bot.design.typography import HEADING_LAYOUTS
+
+            legacy_layout = "text" if data["line_finish"] == "off" else "trailing"
+            for key, placeholder, choices, current in (
+                (
+                    "line_layout",
+                    "Default lettering layout",
+                    HEADING_LAYOUTS,
+                    data["line_layout"] or legacy_layout,
+                ),
+                (
+                    "title_line_layout",
+                    "Main title layout",
+                    {"inherit": "Follow default layout", **HEADING_LAYOUTS},
+                    data["title_line_layout"] or "inherit",
+                ),
+                (
+                    "body_line_layout",
+                    "Message lettering layout",
+                    {"inherit": "Follow default layout", **HEADING_LAYOUTS},
+                    data["body_line_layout"] or "inherit",
+                ),
+                (
+                    "footer_line_layout",
+                    "Footer lettering layout",
+                    {"inherit": "Follow default layout", **HEADING_LAYOUTS},
+                    data["footer_line_layout"] or "inherit",
+                ),
+            ):
+                field = key.split("_", 1)[0]
+                if field in ("body", "footer") and data[field + "_style"] != "decorative":
+                    continue
+                layout = discord.ui.Select(
+                    placeholder=placeholder,
+                    options=[
+                        discord.SelectOption(label=label, value=value, default=value == current)
+                        for value, label in choices.items()
+                    ],
+                )
+
+                async def choose_layout(i, key=key, layout=layout):
+                    value = layout.values[0]
+                    await i.response.defer()
+                    await s.save(i, revision, **{key: None if value == "inherit" else value})
+
+                layout.callback = choose_layout
+                self.panel.add_item(discord.ui.ActionRow(layout))
+
+            self.text("**LETTERING RULE COLOR**\nChoose a color for the lettering rules.")
+            line_selection = (
+                "__custom"
+                if data["line_color"]
+                else data["line_finish"]
+                if data["line_finish"] in FINISHES
+                else "match"
+            )
             line = discord.ui.Select(
                 placeholder="Choose a heading line color",
                 options=[
                     discord.SelectOption(label=label, value=key, default=key == line_selection)
                     for key, label in {
                         "match": "Match heading",
-                        "off": "No trailing line",
                         **FINISHES,
                         "__custom": "Custom color…",
                     }.items()
@@ -867,6 +920,29 @@ class Editor(Base):
                     "**SELECTED SECTION**\n" + safe(sections[index]["heading"]),
                     button("Edit section", modal("section_edit")),
                 )
+                from ky_bot.design.typography import HEADING_LAYOUTS
+
+                current = sections[index].get("line_layout", "inherit")
+                layout = discord.ui.Select(
+                    placeholder="Section heading layout",
+                    options=[
+                        discord.SelectOption(label=label, value=key, default=key == current)
+                        for key, label in {
+                            "inherit": "Follow default layout",
+                            **HEADING_LAYOUTS,
+                        }.items()
+                    ],
+                )
+
+                async def choose_section_layout(i):
+                    value = layout.values[0]
+                    items = [dict(section) for section in sections]
+                    items[index]["line_layout"] = None if value == "inherit" else value
+                    await i.response.defer()
+                    await s.save(i, revision, sections=items)
+
+                layout.callback = choose_section_layout
+                self.panel.add_item(discord.ui.ActionRow(layout))
 
                 async def remove_section(i):
                     await i.response.defer()

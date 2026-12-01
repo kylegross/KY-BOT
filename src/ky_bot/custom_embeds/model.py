@@ -64,6 +64,10 @@ def defaults():
         text_color=None,
         line_color=None,
         line_finish=None,
+        line_layout=None,
+        title_line_layout=None,
+        body_line_layout=None,
+        footer_line_layout=None,
         saved_colors={},
         text_finish="dark_silver",
         sections=[],
@@ -133,6 +137,11 @@ def validate(data, *, publish=False):
     data["line_color"] = text_colour(data["line_color"])
     if data["line_finish"] not in (None, "off", *FINISHES):
         raise ValueError("Choose a valid heading line finish.")
+    from ky_bot.design.typography import HEADING_LAYOUTS
+
+    for key in ("line_layout", "title_line_layout", "body_line_layout", "footer_line_layout"):
+        if data[key] is not None and data[key] not in HEADING_LAYOUTS:
+            raise ValueError("Choose a valid KY BOT lettering layout.")
     from ky_bot.design.saved_colors import validate_colors
 
     data["saved_colors"] = validate_colors(data["saved_colors"])
@@ -161,7 +170,12 @@ def validate(data, *, publish=False):
         heading_text(heading)
         if not isinstance(body, str) or len(body) > 1500:
             raise ValueError("Keep each section message under 1,500 characters.")
-        data["sections"].append(dict(heading=heading, body=body))
+        entry = dict(heading=heading, body=body)
+        if (layout := section.get("line_layout")) is not None:
+            if layout not in HEADING_LAYOUTS:
+                raise ValueError("Choose a valid section lettering layout.")
+            entry["line_layout"] = layout
+        data["sections"].append(entry)
     data["color"] = color(data["color"])
     if type(data["channel"]) is not int or data["channel"] < 0:
         raise ValueError("Choose a destination channel.")
@@ -259,7 +273,7 @@ def render(data):
     for key in ("header", "footer"):
         if key == "footer":
 
-            def decorative(text, name):
+            def decorative(text, name, layout=None):
                 from ky_bot.checklists.artwork import title_image
 
                 image = title_image(
@@ -270,6 +284,7 @@ def render(data):
                     show_line=data["line_finish"] != "off",
                     line_width=2 if line_color else 1,
                     shimmer=True,
+                    layout=layout or data["line_layout"],
                 )
                 attachments.append(discord.File(io.BytesIO(image), filename=name, description=""))
                 panel.add_item(
@@ -285,17 +300,25 @@ def render(data):
                 for field in ("title", "body"):
                     if data[field]:
                         if data[field + "_style"] == "decorative":
-                            decorative(data[field], "custom_" + field + ".png")
+                            decorative(
+                                data[field],
+                                "custom_" + field + ".png",
+                                data[field + "_line_layout"],
+                            )
                         else:
                             panel.add_item(discord.ui.TextDisplay(field_text(data, field)))
             for index, section in enumerate(data["sections"]):
                 panel.add_item(discord.ui.Separator(spacing=discord.SeparatorSpacing.large))
-                decorative(section["heading"], f"custom_section_{index}.png")
+                decorative(
+                    section["heading"], f"custom_section_{index}.png", section.get("line_layout")
+                )
                 if section["body"].strip():
                     panel.add_item(discord.ui.TextDisplay(section["body"]))
             if data["footer_text"]:
                 if data["footer_style"] == "decorative":
-                    decorative(data["footer_text"], "custom_footer_text.png")
+                    decorative(
+                        data["footer_text"], "custom_footer_text.png", data["footer_line_layout"]
+                    )
                 else:
                     prefix = "-# " if data["footer_style"] == "plain" else ""
                     panel.add_item(discord.ui.TextDisplay(prefix + field_text(data, "footer_text")))

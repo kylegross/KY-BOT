@@ -136,7 +136,10 @@ class Store:
             current = await self._get(guild, ident)
             if current["revision"] != expected or current["deleted"]:
                 raise ValueError("This embed changed. Refresh the editor before saving.")
-            draft = validate(current["draft"] | changes)
+            previous = current["draft"]
+            if previous.get("line_finish") == "off" and not previous.get("line_layout"):
+                previous = previous | {"line_layout": "text"}
+            draft = validate(previous | changes)
             revision = uuid.uuid4().hex
             await self.execute(
                 "UPDATE custom_embeds SET draft=?,revision=? WHERE id=? AND guild=?",

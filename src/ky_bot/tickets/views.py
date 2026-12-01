@@ -659,6 +659,21 @@ class Admin(Panel):
                 )
 
             self.picker(control, finish)
+            layout = self.lettering_layout(item.get("heading_line_layout"), "Topic heading layout")
+
+            async def choose_layout(i):
+                await self.set_type_art(i, {"heading_line_layout": layout.values[0]})
+
+            self.picker(layout, choose_layout)
+            rules = self.lettering_rule_color(item.get("heading_line_color"))
+
+            async def choose_rule_color(i):
+                value = rules.values[0]
+                await self.set_type_art(
+                    i, {"heading_line_color": None if value == "match" else value}
+                )
+
+            self.picker(rules, choose_rule_color)
             self.row(
                 "TEXT COLOR",
                 item.get("heading_color") or "Follow selected finish",
@@ -1188,6 +1203,34 @@ class Admin(Panel):
         data["panels"][self.selected].update(changes)
         await self.save(i, data)
 
+    def lettering_layout(self, current, placeholder):
+        from ky_bot.design.typography import HEADING_LAYOUTS
+
+        return discord.ui.Select(
+            placeholder=placeholder,
+            options=[
+                discord.SelectOption(label=label, value=key, default=key == (current or "trailing"))
+                for key, label in HEADING_LAYOUTS.items()
+            ],
+        )
+
+    def lettering_rule_color(self, current):
+        from ky_bot.design.collection import COLOURS
+        from ky_bot.design.menu_design import FINISHES
+
+        return discord.ui.Select(
+            placeholder="Choose a rule color preset",
+            options=[
+                discord.SelectOption(label="Match lettering", value="match", default=not current)
+            ]
+            + [
+                discord.SelectOption(
+                    label=label, value=COLOURS[key], default=COLOURS[key] == current
+                )
+                for key, label in FINISHES.items()
+            ],
+        )
+
     def text_section(self, position):
         from .sections import blocks
 
@@ -1209,6 +1252,8 @@ class Admin(Panel):
                 "finish": "_finish",
                 "color": "_color",
                 "line_color": "_line_color",
+                "heading_line_layout": "_heading_line_layout",
+                "body_line_layout": "_body_line_layout",
             }
             item.update({position + keys[key]: value for key, value in changes.items()})
         await self.save(i, data)
@@ -1308,6 +1353,29 @@ class Admin(Panel):
                 )
 
             self.picker(finish, choose_finish)
+            for part, label in (
+                ("heading", "Section heading layout"),
+                ("body", "Section text layout"),
+            ):
+                if block.get(part + "_style") != "decorative":
+                    continue
+                key = part + "_line_layout"
+                layout = self.lettering_layout(block.get(key), label)
+
+                async def choose_layout(i, key=key, layout=layout):
+                    await self.set_text_section(i, position, {key: layout.values[0]})
+
+                self.picker(layout, choose_layout)
+
+            rules = self.lettering_rule_color(block.get("line_color"))
+
+            async def choose_rule_color(i):
+                value = rules.values[0]
+                await self.set_text_section(
+                    i, position, {"line_color": None if value == "match" else value}
+                )
+
+            self.picker(rules, choose_rule_color)
 
             async def color(i):
                 async def commit(i, values):
@@ -1353,7 +1421,7 @@ class Admin(Panel):
         self.text(
             "**"
             + position.upper()
-            + " THE BUTTONS**\nThe main header is optional and has no divider. "
+            + " THE BUTTONS**\nThe main header is optional. "
             "Add extra sections when needed."
         )
         options = blocks(item, position)

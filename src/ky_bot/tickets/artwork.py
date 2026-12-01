@@ -127,6 +127,7 @@ def public_files(panel, config=None, token=None, page=0):
                         kind.get("heading_finish") or panel.get("header_finish", "dark_silver"),
                         kind.get("heading_color"),
                         kind.get("heading_line_color"),
+                        layout=kind.get("heading_line_layout"),
                     )
                     result.append(discord.File(io.BytesIO(data), filename=heading_file(key)))
         from .sections import blocks, image_file
@@ -143,6 +144,7 @@ def public_files(panel, config=None, token=None, page=0):
                             block.get("finish") or panel.get("header_finish", "dark_silver"),
                             block.get("color"),
                             block.get("line_color"),
+                            layout=block.get(part + "_line_layout"),
                         )
                         result.append(
                             discord.File(
