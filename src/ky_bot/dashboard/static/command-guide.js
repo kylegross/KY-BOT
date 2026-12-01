@@ -387,6 +387,7 @@ for (const field of document.querySelectorAll("[data-color-field]")) {
     hex.value = hsvToHex(+hue.value, +saturation.value, +brightness.value);
     if (palette) palette.value = "custom";
     paint();
+    hex.dispatchEvent(new Event("accent-preview", {bubbles: true}));
   };
   const point = event => {
     const rect = wheel.getBoundingClientRect();
@@ -422,4 +423,30 @@ for (const field of document.querySelectorAll("[data-color-field]")) {
   });
   readHex();
   for (const visual of field.querySelectorAll("[data-color-visual]")) visual.hidden = false;
+}
+
+for (const picker of document.querySelectorAll("[data-contest-layouts]")) {
+  const form = picker.closest("form");
+  const palette = form.elements.namedItem("palette");
+  const accent = form.elements.namedItem("accent");
+  const framed = form.elements.namedItem("framed");
+  let timer;
+  const refresh = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const color = palette.value === "custom" ? accent.value : palette.value;
+      if (!/^#?[0-9a-f]{6}$/i.test(color)) return;
+      for (const image of picker.querySelectorAll("[data-layout-preview]")) {
+        const url = new URL(image.src);
+        url.searchParams.set("accent", color);
+        url.searchParams.set("framed", framed.checked ? "1" : "0");
+        if (image.src !== url.href) image.src = url.href;
+      }
+    }, 250);
+  };
+  palette.addEventListener("change", refresh);
+  framed.addEventListener("change", refresh);
+  accent.addEventListener("input", refresh);
+  accent.addEventListener("accent-preview", refresh);
+  if (form.elements.namedItem("action").value === "new") refresh();
 }

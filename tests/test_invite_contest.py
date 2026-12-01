@@ -18,9 +18,24 @@ from ky_bot.admin_functions.invite_contest import (
     render,
 )
 from ky_bot.admin_functions.settings_repository import open_settings
+from ky_bot.dashboard.invite_contest import contest_preview
 
 
 class InviteContestTests(unittest.IsolatedAsyncioTestCase):
+    async def test_style_previews_work_before_save_and_follow_accent(self):
+        service = SimpleNamespace(get=AsyncMock(return_value=None))
+        center = SimpleNamespace(
+            bot=SimpleNamespace(get_cog=lambda _: SimpleNamespace(contests=service))
+        )
+        guild = SimpleNamespace(id=1)
+        silver = await contest_preview(center, guild, "style-podium", accent="#D6E2F3")
+        gold = await contest_preview(center, guild, "style-podium", accent="#E8C47C")
+        ladder = await contest_preview(center, guild, "style-ladder", accent="#E8C47C")
+        self.assertNotEqual(silver.body, gold.body)
+        self.assertNotEqual(gold.body, ladder.body)
+        with Image.open(io.BytesIO(gold.body)) as thumbnail:
+            self.assertLessEqual(thumbnail.width, 640)
+
     async def test_setup_uses_branded_artwork_and_a_separate_close_control(self):
         interaction = SimpleNamespace(
             user=SimpleNamespace(id=7),

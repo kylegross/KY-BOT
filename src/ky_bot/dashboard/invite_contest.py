@@ -3,12 +3,15 @@
 import asyncio
 import base64
 import hashlib
+import io
 import re
 import time
 from datetime import UTC, datetime
+from html import escape
 
 import discord
 from aiohttp import web
+from PIL import Image
 
 from ky_bot.admin_functions.invite_contest import (
     REGIONS,
@@ -61,6 +64,23 @@ def choice(name, label, choices, current):
     )
 
 
+def layout_picker(guild, config, *, fresh=False):
+    base = f"{MANAGE}{guild.id}/invite-contest/preview/style-"
+    query = "?fresh=1" if fresh else ""
+    return (
+        '<fieldset class="contest-layout-picker" data-contest-layouts>'
+        '<legend>Discord leaderboard style</legend><div class="contest-layout-grid">'
+        + "".join(
+            f'<label><img src="{base}{style}{query}" alt="{escape(name)} sample leaderboard" '
+            'loading="lazy" data-layout-preview>'
+            f'<span><input type="radio" name="style" value="{style}"'
+            f"{' checked' if config['style'] == style else ''}> {escape(name)}</span></label>"
+            for style, name in STYLES.items()
+        )
+        + "</div></fieldset>"
+    )
+
+
 async def contest_forms(center, guild):
     try:
         service = contest_service(center)
@@ -83,10 +103,11 @@ async def contest_forms(center, guild):
         + "<p>Example: 15 joined and 3 left early. With this on, 12 count. "
         "With it off, 15 count.</p>"
     )
+    styles = layout_picker(guild, config)
     settings = (
         timing
         + channel_select(guild, "Leaderboard channel", config["channel"], disable=False)
-        + choice("style", "Discord leaderboard style", STYLES, config["style"])
+        + styles
         + field("title", "Header title", config["title"], 'required maxlength="48"')
         + choice(
             "palette",
@@ -116,7 +137,8 @@ async def contest_forms(center, guild):
             f"{images}</details>"
         )
         if time.time() >= contest["ends"]:
-            cards.append(form("new", "Start Another Contest", settings, "Create a new contest"))
+            new_settings = settings.replace(styles, layout_picker(guild, config, fresh=True), 1)
+            cards.append(form("new", "Start Another Contest", new_settings, "Create a new contest"))
         link = (
             '<a class="button dark-silver" href="https://discord.com/channels/'
             f'{guild.id}/{contest["post_channel"]}/{contest["message"]}">View in Server</a>'
@@ -132,13 +154,10 @@ async def contest_forms(center, guild):
                 + choice(
                     "finish",
                     "Standard finish",
-                    FINISHES,
-                    config.get("finishes", {}).get(
-                        region,
-                        "dark_silver" if region in ("standings", "winner") else "silver_neon",
-                    ),
+                    {"accent": "Match accent finish"} | FINISHES,
+                    config.get("finishes", {}).get(region, "accent"),
                 )
-                + '<label>Custom background<input type="file" name="artwork" '
+                + '<label>Upload custom image<input type="file" name="artwork" '
                 'accept="image/png,image/jpeg,image/webp"></label>'
                 + (
                     '<label class="check"><input type="checkbox" name="reset">'
@@ -148,7 +167,7 @@ async def contest_forms(center, guild):
                 )
             )
             cards.append(
-                form("art", region.title() + " Background", artwork, "Save artwork", upload=True)
+                form("art", region.title() + " Artwork", artwork, "Save artwork", upload=True)
             )
         roles = {"": "Choose a reward role"} | {
             role.id: role.name for role in guild.roles if reward_role(guild, role)
@@ -200,12 +219,25 @@ async def contest_forms(center, guild):
     return '<div class="settings-grid">' + "".join(cards) + "</div>"
 
 
-async def contest_preview(center, guild, region):
-    if region not in ("header", "standings", "footer"):
+async def contest_preview(center, guild, region, *, accent=None, framed=None, fresh=False):
+    style = region.removeprefix("style-") if region.startswith("style-") else None
+    if (style is not None and style not in STYLES) or (
+        style is None and region not in ("header", "standings", "footer")
+    ):
         raise web.HTTPNotFound()
-    contest = await contest_service(center).get(guild.id)
-    if not contest:
+    contest = None if fresh and style else await contest_service(center).get(guild.id)
+    if not contest and not style:
         raise web.HTTPNotFound()
+    config = dict(contest["config"] if contest else defaults())
+    if style:
+        config["style"] = style
+        if accent is not None:
+            try:
+                config["accent"] = hex_color(accent)
+            except ValueError as error:
+                raise web.HTTPBadRequest(text=str(error)) from error
+        if framed is not None:
+            config["framed"] = framed == "1"
     from types import SimpleNamespace
 
     sample = [
@@ -221,8 +253,27 @@ async def contest_preview(center, guild, region):
             (("✧ Nóva ✧", 15), ("𝙀𝙘𝙝𝙤", 12), ("月影", 10), ("Raven 👩🏽‍💻", 8)), 1
         )
     ]
-    images = await asyncio.to_thread(render, contest["config"], sample)
-    return web.Response(body=images[region], content_type="image/png")
+    if style:
+        image = await asyncio.to_thread(layout_thumbnail, config, sample)
+    else:
+        images = await asyncio.to_thread(render, config, sample)
+        image = images[region]
+    return web.Response(body=image, content_type="image/png")
+
+
+def layout_thumbnail(config, sample):
+    rendered = render(config, sample)
+    images = [
+        Image.open(io.BytesIO(rendered[region])).convert("RGB")
+        for region in ("header", "standings", "footer")
+    ]
+    thumbnail = Image.new("RGB", (images[0].width, sum(image.height for image in images) + 24))
+    y = 0
+    for image in images:
+        thumbnail.paste(image, (0, y))
+        y += image.height + 12
+    thumbnail.thumbnail((640, 480), Image.Resampling.LANCZOS)
+    return png(thumbnail)
 
 
 def reward_role(guild, role):
@@ -299,9 +350,13 @@ async def save_contest(center, guild, fields, action):
         if action == "art":
             region = fields.get("region")
             finish = fields.get("finish")
-            if region not in REGIONS or finish not in FINISHES:
+            if region not in REGIONS or finish not in (FINISHES.keys() | {"accent"}):
                 raise ValueError("Choose a leaderboard background and finish.")
-            config.setdefault("finishes", {})[region] = finish
+            finishes = config.setdefault("finishes", {})
+            if finish == "accent":
+                finishes.pop(region, None)
+            else:
+                finishes[region] = finish
             if "reset" in fields:
                 config["art"].pop(region, None)
             elif isinstance(upload := fields.get("artwork"), web.FileField) and upload.filename:

@@ -473,7 +473,14 @@ class DashboardCommandCenter:
         from .invite_contest import contest_preview
 
         guild, _ = await self.administrator(request)
-        return await contest_preview(self, guild, request.match_info["region"])
+        return await contest_preview(
+            self,
+            guild,
+            request.match_info["region"],
+            accent=request.query.get("accent"),
+            framed=request.query.get("framed"),
+            fresh=request.query.get("fresh") == "1",
+        )
 
     async def preview(self, request):
         _, member = await self.administrator(request)

@@ -385,11 +385,20 @@ def png(image):
     return out.getvalue()
 
 
+def artwork_finish(config, region):
+    explicit = config.get("finishes", {}).get(region)
+    if explicit:
+        return explicit
+    accent = next((style for style, color in COLOURS.items() if color == config["accent"]), None)
+    if accent in (None, "silver_neon") and region in ("standings", "winner"):
+        return "dark_silver"
+    return accent or "silver_neon"
+
+
 def background(config, region, size):
     stored = config["art"].get(region)
     if not stored:
-        fallback = "dark_silver" if region in ("standings", "winner") else "silver_neon"
-        return floral_background(config.get("finishes", {}).get(region, fallback), size)
+        return floral_background(artwork_finish(config, region), size)
     from PIL import ImageOps
 
     with Image.open(io.BytesIO(base64.b64decode(stored))) as image:
@@ -459,7 +468,7 @@ def render(config, people):
     accent = config["accent"]
     heading = render_header(
         png(background(config, "header", (1600, 280))),
-        config.get("finishes", {}).get("header", "silver_neon"),
+        artwork_finish(config, "header"),
         framed=config.get("framed", True),
         height=280,
         title=config["title"],
@@ -467,7 +476,7 @@ def render(config, people):
         dim=25,
     )
     footer = background(config, "footer", (1600, 150))
-    finish = config.get("finishes", {}).get("footer", "silver_neon")
+    finish = artwork_finish(config, "footer")
     footer.alpha_composite(centered_overlay(finish, footer.size))
     if config.get("framed", True):
         footer.alpha_composite(rectangular_frame(finish, footer.size, matte=True))
@@ -512,7 +521,7 @@ def render(config, people):
         draw.rounded_rectangle((35, 28, 559, height - 29), radius=14, outline=accent, width=3)
         center_y = height // 2
         mask = text_mask("FIRST PLACE", role="display", size=38)
-        title = metallic_ink(mask, "silver_neon", accent)
+        title = metallic_ink(mask, artwork_finish(config, "winner"), accent)
         board.alpha_composite(title, (297 - title.width // 2, center_y - 118))
         avatar(first, (249, center_y - 72), 96)
         name = name_image(first[1], first[0], 43, 465)
