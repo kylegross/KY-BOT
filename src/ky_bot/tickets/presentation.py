@@ -130,6 +130,9 @@ def published_layout(config, token):
         "before_style",
         "before_finish",
         "before_color",
+        "before_line_color",
+        "before_heading_line_layout",
+        "before_body_line_layout",
         "before_heading",
         "before_heading_style",
         "before_sections",
@@ -137,6 +140,9 @@ def published_layout(config, token):
         "after_style",
         "after_finish",
         "after_color",
+        "after_line_color",
+        "after_heading_line_layout",
+        "after_body_line_layout",
         "after_heading",
         "after_heading_style",
         "after_sections",
@@ -149,9 +155,11 @@ def published_layout(config, token):
         "section_title",
         "button_label",
         "heading_style",
+        "heading_line_layout",
         "description_style",
         "heading_finish",
         "heading_color",
+        "heading_line_color",
     )
     panel = config["panels"][token]
     return copy.deepcopy(

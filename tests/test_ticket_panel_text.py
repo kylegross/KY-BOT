@@ -116,6 +116,9 @@ class PanelTextTests(unittest.IsolatedAsyncioTestCase):
         )
         value["types"][KIND].update(heading_style="decorative", heading_line_layout="text")
         validate(value)
+        snapshot = published_layout(value, PANEL)
+        self.assertEqual(snapshot["panel"]["before_body_line_layout"], "centered")
+        self.assertEqual(snapshot["types"][KIND]["heading_line_layout"], "text")
         files = public_files(panel, value, PANEL)
         try:
             for file in files:

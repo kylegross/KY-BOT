@@ -446,7 +446,11 @@ class CustomEmbedTests(unittest.IsolatedAsyncioTestCase):
             ({"line_color": "#39DCCB"}, (57, 220, 203, 120)),
             ({"line_finish": "off"}, (0, 0, 0, 0)),
         ):
-            _, (attachment,) = render(draft | changes)
+            view, (attachment,) = render(draft | changes)
+            dividers = [
+                item for item in view.walk_children() if isinstance(item, discord.ui.Separator)
+            ]
+            self.assertEqual(len(dividers), int(changes.get("line_finish") == "off"))
             with Image.open(attachment.fp) as image:
                 self.assertEqual(image.getpixel((image.width - 9, image.height // 2)), expected)
 
@@ -459,7 +463,10 @@ class CustomEmbedTests(unittest.IsolatedAsyncioTestCase):
             line_color="#39DCCB",
             sections=[dict(heading="Rules", body="Text", line_layout="text")],
         )
-        _, (title, section) = render(draft)
+        view, (title, section) = render(draft)
+        self.assertEqual(
+            sum(isinstance(item, discord.ui.Separator) for item in view.walk_children()), 1
+        )
         with Image.open(title.fp) as image:
             center = image.height // 2
             self.assertEqual(image.getpixel((8, center)), (57, 220, 203, 120))

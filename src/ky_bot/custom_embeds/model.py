@@ -308,9 +308,11 @@ def render(data):
                         else:
                             panel.add_item(discord.ui.TextDisplay(field_text(data, field)))
             for index, section in enumerate(data["sections"]):
-                panel.add_item(discord.ui.Separator(spacing=discord.SeparatorSpacing.large))
+                layout = section.get("line_layout") or data["line_layout"]
+                if layout == "text" or (layout is None and data["line_finish"] == "off"):
+                    panel.add_item(discord.ui.Separator(spacing=discord.SeparatorSpacing.large))
                 decorative(
-                    section["heading"], f"custom_section_{index}.png", section.get("line_layout")
+                    section["heading"], f"custom_section_{index}.png", layout
                 )
                 if section["body"].strip():
                     panel.add_item(discord.ui.TextDisplay(section["body"]))
