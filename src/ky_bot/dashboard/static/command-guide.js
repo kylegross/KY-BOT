@@ -43,6 +43,120 @@ for (const section of document.querySelectorAll("[data-log-sources]")) {
   update();
 }
 
+for (const filter of document.querySelectorAll("[data-rule-filter]")) {
+  const listing = filter.closest("article");
+  const checkbox = filter.querySelector("input");
+  checkbox.addEventListener("change", () => {
+    for (const group of listing.querySelectorAll("details")) {
+      const rules = [...group.querySelectorAll("li")];
+      for (const rule of rules) rule.hidden = checkbox.checked && !rule.hasAttribute("data-selected-rule");
+      group.hidden = rules.every(rule => rule.hidden);
+    }
+    listing.querySelector("[data-selected-empty]").hidden =
+      !checkbox.checked || Boolean(listing.querySelector("[data-selected-rule]"));
+  });
+  filter.hidden = false;
+}
+
+for (const browser of document.querySelectorAll("[data-reaction-emojis]")) {
+  const form = browser.closest("form");
+  const input = form.elements.namedItem("emojis");
+  const group = browser.querySelector("[data-emoji-group]");
+  const search = browser.querySelector("[data-emoji-search]");
+  const choice = browser.querySelector("[data-emoji-choice]");
+  const order = browser.querySelector("[data-emoji-order]");
+  const add = browser.querySelector("[data-emoji-add]");
+  const status = browser.querySelector("[data-emoji-status]");
+  const moves = [...browser.querySelectorAll("[data-emoji-move]")];
+  const catalog = [...browser.querySelector("template").content.querySelectorAll("option")];
+  const segmenter = new Intl.Segmenter();
+  const tokens = () => (input.value.match(/<a?:\w+:\d+>|:\w+:|[^\s,<>:]+|[^\s,]/gu) || [])
+    .flatMap(token => /^(?:<a?:\w+:\d+>|:\w+:)$/.test(token)
+      ? [token] : Array.from(segmenter.segment(token), part => part.segment));
+  const key = value => value.match(/^<a?:\w+:(\d+)>$/)?.[1] || value.replace(/\uFE0F/gu, "");
+  const updateButtons = () => {
+    const index = order.selectedIndex;
+    for (const button of moves) {
+      const delta = Number(button.dataset.emojiMove);
+      button.disabled = index < 0 || index + delta < 0 || index + delta >= order.length;
+    }
+    add.disabled = !choice.value || order.length >= 20;
+  };
+  const updateCatalog = () => {
+    const query = search.value.trim().toLowerCase();
+    const used = new Set(tokens().map(key));
+    const matches = catalog.filter(option =>
+      (!group.value || option.dataset.group === group.value) &&
+      option.textContent.toLowerCase().includes(query) && !used.has(key(option.value))
+    );
+    choice.replaceChildren(...matches.map(option => option.cloneNode(true)));
+    if (!matches.length) choice.add(new Option("No matching emojis", ""));
+    updateButtons();
+  };
+  const updateOrder = (index = order.selectedIndex) => {
+    order.replaceChildren(...tokens().map((emoji, i) => new Option(`${i + 1}. ${emoji}`)));
+    order.selectedIndex = Math.min(Math.max(0, index), order.length - 1);
+    updateCatalog();
+  };
+  const write = (values, index) => {
+    input.value = values.join(" ");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    order.selectedIndex = Math.min(index, order.length - 1);
+    updateButtons();
+  };
+  group.addEventListener("change", updateCatalog);
+  search.addEventListener("input", updateCatalog);
+  order.addEventListener("change", updateButtons);
+  input.addEventListener("input", () => updateOrder());
+  add.addEventListener("click", () => {
+    const values = tokens();
+    if (!choice.value || values.length >= 20) return;
+    const value = choice.value;
+    write([...values, value], values.length);
+    status.textContent = `Added ${value}.`;
+  });
+  for (const button of moves) {
+    button.addEventListener("click", () => {
+      const values = tokens();
+      const index = order.selectedIndex;
+      const delta = Number(button.dataset.emojiMove);
+      const value = values[index];
+      values.splice(index, 1);
+      if (delta) values.splice(index + delta, 0, value);
+      write(values, index + delta);
+      status.textContent = delta ? `Moved ${value}.` : `Removed ${value}.`;
+    });
+  }
+  updateOrder();
+  browser.hidden = false;
+
+  const review = form.querySelector("[data-reaction-review]");
+  const summary = review.querySelector("p");
+  const save = form.querySelector('button[type="submit"]');
+  save.hidden = true;
+  review.hidden = false;
+  form.addEventListener("input", () => {
+    summary.textContent = "";
+    save.hidden = true;
+  });
+  review.querySelector("button").addEventListener("click", () => {
+    if (!form.reportValidity()) return;
+    let triggers = [...form.querySelectorAll('[name="content"]:checked')];
+    if (!triggers.length) {
+      summary.textContent = "Choose at least one trigger.";
+      return;
+    }
+    if (triggers.some(item => item.value === "all")) {
+      triggers = triggers.filter(item => item.value === "all");
+    }
+    const labels = items => items.map(item => item.parentElement.textContent.trim()).join(", ");
+    const filters = [...form.querySelectorAll('[name="bots"]:checked, [name="webhooks"]:checked, [name="threads"]:checked')];
+    const destinations = [...form.querySelectorAll('[name="channel"]')].map(item => item.dataset.channelName);
+    summary.textContent = `${input.value.trim()} · ${labels(triggers)} · ${labels(filters) || "No optional filters"} · ${destinations.join(", ")}. Applies to new posts.`;
+    save.hidden = false;
+  });
+}
+
 for (const prizeType of document.querySelectorAll('form input[value="prize"][name="action"] ~ label select[name="kind"]')) {
   const fields = {
     xp: ["amount"],

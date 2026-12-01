@@ -112,7 +112,17 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rule["settings"]["content"], ["image"])
         self.assertTrue(rule["settings"]["threads"])
         self.assertEqual(store.get(11, 8)["settings"], rule["settings"])
-        self.assertIn("Configure Reactions", controller.reaction_forms(guild, ["7", "8"]))
+        editor = controller.reaction_forms(guild, ["7", "8"])
+        for control in (
+            "Configure Reactions",
+            "Browse and reorder emojis",
+            "Review changes",
+            "Show only rules for open channels",
+            "Clear destinations",
+            "Pause rules",
+            "Remove rules",
+        ):
+            self.assertIn(control, editor)
         guild.text_channels = [channel]
         listing = controller.reaction_forms(guild, [])
         self.assertLess(listing.index("Saved Rules"), listing.index("Channel categories"))

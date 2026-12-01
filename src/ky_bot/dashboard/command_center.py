@@ -8,6 +8,7 @@ import discord
 from aiohttp import web
 
 from ky_bot.admin_functions.autoreact import service as reactions
+from ky_bot.admin_functions.autoreact.command import CATALOG
 from ky_bot.admin_functions.autoreact.store import CONTENT, FILTERS, defaults
 from ky_bot.design.footers import MAX_UPLOAD
 from ky_bot.services.log_exclusions import CHANNEL_TYPES, LOG_TYPES
@@ -91,6 +92,39 @@ def color_field(name, label, value, *, palette=False):
         f'<label>HEX<input name="{name}" value="{escape(value)}" type="text" required '
         'pattern="#?[0-9A-Fa-f]{6}" maxlength="7" spellcheck="false" data-hex></label>'
         "</div></div></fieldset>"
+    )
+
+
+def reaction_emoji_controls(guild):
+    records = [
+        *CATALOG,
+        *(
+            {"emoji": str(emoji), "name": emoji.name, "group": "Server"}
+            for emoji in getattr(guild, "emojis", ())
+            if emoji.is_usable()
+        ),
+    ]
+    groups = "".join(option(group, group) for group in sorted({r["group"] for r in records}))
+    choices = "".join(
+        f'<option value="{escape(r["emoji"])}" data-group="{escape(r["group"])}">'
+        f"{escape(r['emoji'])} {escape(r['name'])}</option>"
+        for r in records
+    )
+    return (
+        '<details class="reaction-emojis" data-reaction-emojis hidden>'
+        "<summary>Browse and reorder emojis</summary>"
+        '<label>Emoji category<select data-emoji-group><option value="">All</option>'
+        f"{groups}</select></label>"
+        '<label>Search emojis<input type="search" data-emoji-search></label>'
+        "<label>Available emojis<select data-emoji-choice></select></label>"
+        f"<template>{choices}</template>"
+        '<button class="button" type="button" data-emoji-add>Add emoji</button>'
+        '<label>Reaction order<select data-emoji-order size="4"></select></label>'
+        '<div class="setting-actions">'
+        '<button class="button" type="button" data-emoji-move="-1">Move up</button>'
+        '<button class="button" type="button" data-emoji-move="1">Move down</button>'
+        '<button class="button" type="button" data-emoji-move="0">Remove emoji</button></div>'
+        '<p data-emoji-status role="status"></p></details>'
     )
 
 
@@ -454,7 +488,8 @@ class DashboardCommandCenter:
                 multiple=True,
                 required=True,
             )
-            + '<button class="button" type="submit">Open channels</button></form>'
+            + '<div class="setting-actions"><a class="button" href="?">Clear destinations</a>'
+            '<button class="button" type="submit">Open channels</button></div></form>'
         )
         saved_groups = {}
         for cid, rule in rules.items():
@@ -477,11 +512,14 @@ class DashboardCommandCenter:
             )
             filters = ", ".join(label for key, label in FILTERS.items() if settings[key])
             emojis = escape(" ".join(settings["emojis"]))
+            selected_rule = " data-selected-rule" if cid in channel_ids else ""
             saved_groups.setdefault(key, []).append(
-                f"<li>{label} · {'Enabled' if rule['enabled'] else 'Paused'}"
+                f"<li{selected_rule}>{label} · {'Enabled' if rule['enabled'] else 'Paused'}"
                 f"<p>{emojis} · {escape(triggers)}"
                 + (f" · {escape(filters)}" if filters else "")
-                + "</p></li>"
+                + "</p>"
+                + (f"<p>{escape(rule['error'])}</p>" if rule.get("error") else "")
+                + "</li>"
             )
         rules_list = "".join(
             f"<details open><summary>{escape(name)}</summary><ul>{''.join(links)}</ul></details>"
@@ -489,6 +527,13 @@ class DashboardCommandCenter:
         )
         listing = (
             '<article class="setting reaction-list"><h2>Saved Rules</h2>'
+            + (
+                '<label class="check" data-rule-filter hidden>'
+                '<input type="checkbox">Show only rules for open channels</label>'
+                '<p data-selected-empty hidden>No rules are saved for the open channels.</p>'
+                if channel_ids and rules_list
+                else ""
+            )
             + (rules_list or "<p>No reaction rules are saved.</p>")
             + "</article>"
         )
@@ -499,8 +544,10 @@ class DashboardCommandCenter:
         identity = ""
         for cid in channel_ids:
             revision = escape(rules[cid]["revision"]) if cid in rules else ""
+            channel_name = escape(channels[cid].name)
             identity += (
-                f'<input type="hidden" name="channel" value="{cid}">'
+                f'<input type="hidden" name="channel" value="{cid}" '
+                f'data-channel-name="#{channel_name}">'
                 f'<input type="hidden" name="revision" value="{revision}">'
             )
         fields = identity + field(
@@ -510,7 +557,7 @@ class DashboardCommandCenter:
             'required maxlength="2000" placeholder="Paste emojis or :server_emoji:"',
         )
         fields += (
-            "<fieldset><legend>Trigger content</legend>"
+            reaction_emoji_controls(guild) + "<fieldset><legend>Trigger content</legend>"
             "<p>Clear All posts to use specific triggers.</p>"
             + "".join(
                 f'<label class="check"><input type="checkbox" name="content" value="{value}"'
@@ -532,7 +579,12 @@ class DashboardCommandCenter:
                 "</article>"
             )
         else:
-            controls = form("save", "Configure Reactions", fields, "Save rules")
+            review = (
+                "<div data-reaction-review hidden>"
+                '<button class="button" type="button">Review changes</button>'
+                '<p aria-live="polite"></p></div>'
+            )
+            controls = form("save", "Configure Reactions", fields + review, "Save rules")
         if saved_rules:
             if any(rule["enabled"] for rule in saved_rules):
                 controls += form("off", "Pause Reactions", identity, "Pause rules")
