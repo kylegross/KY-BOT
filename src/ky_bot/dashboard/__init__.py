@@ -71,7 +71,7 @@ class Dashboard:
         self.command_center = None
 
     def install_button(self, *, another=False):
-        label = "Add to another server" if another else "Add KY BOT to Server"
+        label = "+ Add to another server" if another else "+ Add KY BOT to Server"
         query = urlencode({"client_id": self.settings.client_id})
         return (
             f'<a class="button install-button" href="https://discord.com/oauth2/authorize?{query}" '
