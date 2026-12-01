@@ -41,27 +41,27 @@ class MetallicPaletteTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 parse_palette(value)
 
-    def test_existing_presets_retain_original_graphic_pixels(self):
-        # Captured from all four original finishes before installing custom palettes.
+    def test_standard_presets_retain_framed_graphic_pixels(self):
+        # Capture all four standard finishes with the even matte frame.
         # Omit dynamic title text so this check does not depend on installed fonts.
         import hashlib
 
         expected = {
             "gold": (
-                "a107ef3ea914f30298fe29bdc4f38495d2ceee3a6f262aa67a7545f1e9c68569",
-                "f06d9694b783fe18a4d07ef65b960e15935d43bda987c2cd431dfa1954b3e847",
+                "e5b81f462ea2130bbfd8d4bbe677814a211bbbde3e38ad5f1f5c6fb6336aa77a",
+                "1c1c1fc530f4dcab1121b4bd6a8f0eff102ee567889af86e614d4ef83c78db7d",
             ),
             "dark_silver": (
-                "66da2292b4d38e42a89bcf734ad7e864ea5a1c89ecba897d2c69b1826d0d8741",
-                "1adcf0b816a3cf118d63a7242947549d7221c561c1b3464665fba4beff5106a8",
+                "b3201f6d508de186ef1d9b6d586501d195dc943c7fec7a6c5b97da1b6d31fd79",
+                "251a6484e5b76f310524d6bdabe90238c95df541abb7a323d7c84c219ccfd0ae",
             ),
             "silver_neon": (
-                "1105dadf42f143cd478ecb6b0aafa29840681704d4c9d2fb00101d36ec4cd09d",
-                "a12adc15a99086358e66e21bf589f8b7820fabba707eaf09bfd4cccbde752c0e",
+                "788256d0be0d12143174166f8ed394edfcb6b82ea8bfab92f206978cef1b6c8b",
+                "23247e75d0d6a80cc2c0611e623147ca30a95aec5352731052365f1ea57e7466",
             ),
             "red_iridescent": (
-                "f26691d33c20dfa68f99961286e59eb398571555223b1df289f6a6565d54ce1b",
-                "94db1813b6a672decff3f7d4b83464463662818a3570ee4bcab6fd7d4ed8ebc0",
+                "54d1eac984540dc9febbd559a7892cd7b579428150f5da09584f02c6846959a0",
+                "1ae6214d223a417b16a122ee34673141cc50c868cf303c8458c04c179117d17d",
             ),
         }
         for style, original in expected.items():

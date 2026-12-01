@@ -8,7 +8,7 @@ from PIL import Image, ImageChops
 from ky_bot.advice.panels import heading_image
 from ky_bot.advice.store import defaults, validate
 from ky_bot.checklists.artwork import title_image as checklist_title
-from ky_bot.confessions.headings import title_image
+from ky_bot.confessions.headings import DIVIDER, PROMPT, title_image
 from ky_bot.views.menu_strips import category_files
 
 
@@ -61,6 +61,23 @@ class HeadingLineColorTests(unittest.TestCase):
         finally:
             for item in original + changed:
                 item.close()
+
+    def test_public_prompt_and_numbered_post_use_matching_rules(self):
+        config = defaults() | {"line_color": "#FF0088"}
+        for data in (
+            heading_image("ASK FOR ADVICE", config, decorated=True),
+            heading_image(f"ANONYMOUS QUESTION{DIVIDER}1", config, numbered=True),
+            title_image(PROMPT, "gold", line_color="#FF0088"),
+            title_image(
+                f"ANONYMOUS CONFESSION{DIVIDER}1", "gold", line_color="#FF0088", numbered=True
+            ),
+        ):
+            with Image.open(io.BytesIO(data)) as image:
+                middle = image.height // 2
+                pixels = [image.getpixel((1100, y)) for y in range(middle - 1, middle + 3)]
+                self.assertEqual(
+                    pixels, [(0, 0, 0, 0), (255, 0, 136, 255), (255, 0, 136, 255), (0, 0, 0, 0)]
+                )
 
     def test_advice_accepts_hash_and_independent_lines(self):
         config = validate(defaults() | {"color": "#18AA77", "line_color": "FF0088"})

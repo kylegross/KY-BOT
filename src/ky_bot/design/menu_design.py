@@ -139,7 +139,7 @@ def render_menu(profile, title):
         else:
             footer.alpha_composite(centered_overlay(style, size))
         if profile["framed"]:
-            footer.alpha_composite(rectangular_frame(style, size, radius=8, inset=10))
+            footer.alpha_composite(rectangular_frame(style, size, matte=True))
     return header, png(footer)
 
 

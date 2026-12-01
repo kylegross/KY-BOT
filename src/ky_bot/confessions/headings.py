@@ -61,6 +61,10 @@ def lettering(text):
 
 
 @lru_cache(maxsize=128)
+def heading_rule_color(finish, text_color=None, line_color=None):
+    return line_color or text_color or ("#BFCAD9" if finish == "silver_neon" else COLOURS[finish])
+
+
 def title_image(
     title,
     finish="silver_neon",
@@ -78,6 +82,7 @@ def title_image(
             return metallic_ink(mask, finish, text_color)
         return text_ink(mask, finish, text_color)
 
+    rule_color = heading_rule_color(finish, text_color, line_color)
     if title == PROMPT or centered:
         mask = lettering(title)
         # The packaged Confessions prompt already contains two lines.
@@ -90,9 +95,6 @@ def title_image(
         image.alpha_composite(paint(mask), (left, 16))
         middle = 16 + mask.height // 2
         pen = ImageDraw.Draw(image)
-        rule_color = (
-            line_color or text_color or ("#BFCAD9" if finish == "silver_neon" else COLOURS[finish])
-        )
         if left > 24:
             pen.line((2, middle, left - 18, middle), fill=rule_color, width=2)
             pen.line((left + mask.width + 18, middle, 1118, middle), fill=rule_color, width=2)
@@ -132,7 +134,12 @@ def title_image(
     mask = ImageOps.contain(mask, (960, line_height), Image.Resampling.LANCZOS)
     image = Image.new("RGBA", (1120, mask.height + 32))
     image.alpha_composite(paint(mask), (SECTION_HEADING_LEFT, 16))
-    section_rule(image, SECTION_HEADING_LEFT + mask.width, finish, line_color or text_color)
+    if numbered:
+        section_rule(
+            image, SECTION_HEADING_LEFT + mask.width, finish, rule_color, width=2, opacity=255
+        )
+    else:
+        section_rule(image, SECTION_HEADING_LEFT + mask.width, finish, line_color or text_color)
     stream = io.BytesIO()
     image.save(stream, format="PNG")
     return stream.getvalue()

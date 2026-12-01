@@ -71,7 +71,7 @@ def _standard_artwork(kind, finish, title, text_finish, text_color):
     if kind == "footer":
         image = floral_background(finish, (1600, 150))
         image.alpha_composite(centered_overlay(finish, image.size))
-        image.alpha_composite(rectangular_frame(finish, image.size))
+        image.alpha_composite(rectangular_frame(finish, image.size, matte=True))
         return png(image)
     raw = render_header(
         png(floral_background(finish, (1600, 260))),
@@ -105,7 +105,7 @@ def configured_artwork(config, kind, renderer=None):
         with using_palette(palette):
             style = "dark_silver" if palette else finish
             image = floral_background(style, (1600, 150))
-            image.alpha_composite(rectangular_frame(style, image.size))
+            image.alpha_composite(rectangular_frame(style, image.size, matte=True))
             return add_image_text(png(image), text, kind, style, color)
     return (renderer or standard_artwork)(
         kind,

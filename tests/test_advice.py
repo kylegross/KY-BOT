@@ -366,6 +366,9 @@ class AdviceTests(unittest.IsolatedAsyncioTestCase):
             view = post_panel(post, self.config)
         self.assertEqual(heading.call_args.args[0], self.config["title"] + DIVIDER + "1")
         self.assertTrue(heading.call_args.kwargs["numbered"])
+        self.assertFalse(
+            any(isinstance(child, discord.ui.Separator) for child in view.walk_children())
+        )
         text = [
             child.content
             for child in view.walk_children()

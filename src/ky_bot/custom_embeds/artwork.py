@@ -21,7 +21,7 @@ def standard_image(kind, finish):
     else:
         image = floral_background(finish, (1600, 150))
         image.alpha_composite(centered_overlay(finish, image.size))
-        image.alpha_composite(rectangular_frame(finish, image.size))
+        image.alpha_composite(rectangular_frame(finish, image.size, matte=True))
         stream = io.BytesIO()
         image.save(stream, format="PNG")
         raw = stream.getvalue()
@@ -43,7 +43,7 @@ def custom_image(kind, palette):
         elif kind == "footer":
             image = floral_background("dark_silver", (1600, 150))
             image.alpha_composite(centered_overlay("dark_silver", image.size))
-            image.alpha_composite(rectangular_frame("dark_silver", image.size))
+            image.alpha_composite(rectangular_frame("dark_silver", image.size, matte=True))
         else:
             raise ValueError("Choose a header or footer.")
     stream = io.BytesIO()
@@ -57,7 +57,7 @@ def footer_text_background(finish, palette=None):
     with using_palette(palette):
         style = "dark_silver" if palette else finish
         image = floral_background(style, (1600, 150))
-        image.alpha_composite(rectangular_frame(style, image.size))
+        image.alpha_composite(rectangular_frame(style, image.size, matte=True))
     stream = io.BytesIO()
     image.save(stream, "PNG")
     return stream.getvalue()

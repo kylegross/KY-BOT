@@ -7,8 +7,7 @@ from PIL import Image, ImageDraw, ImageOps
 
 from ky_bot.confessions.appearance import configured_artwork, standard_artwork
 from ky_bot.confessions.cards import large_submission_text
-from ky_bot.confessions.headings import DIVIDER, lettering, title_image
-from ky_bot.design.collection import COLOURS
+from ky_bot.confessions.headings import DIVIDER, heading_rule_color, lettering, title_image
 from ky_bot.design.image_text import metallic_ink
 from ky_bot.views.media import NoAltMediaGalleryItem
 
@@ -38,7 +37,9 @@ def heading_image(text, config, decorated=False, *, centered=False, numbered=Fal
     image.alpha_composite(
         metallic_ink(mask, config["text_finish"], config["text_color"]), (left, 16)
     )
-    color = config.get("line_color") or config["text_color"] or COLOURS[config["text_finish"]]
+    color = heading_rule_color(
+        config["text_finish"], config["text_color"], config.get("line_color")
+    )
     pen = ImageDraw.Draw(image)
     middle = image.height // 2
     pen.line((2, middle, left - 18, middle), fill=color, width=2)
@@ -170,5 +171,5 @@ def post_panel(post, config, *, review=False):
                 )
             )
         )
-    view.footer(config)
+    view.footer(config, divider=review)
     return view

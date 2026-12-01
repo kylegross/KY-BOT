@@ -63,8 +63,27 @@ def capsule() -> Image.Image:
     return mask.resize(SIZE, Image.Resampling.LANCZOS)
 
 
+FRAME_INSET = 16
+FRAME_MATTE = (8, 9, 11, 255)
+
+
+def frame_layer(size, color, *, radius=8, matte=False):
+    """Draw a uniform outline and optionally mask the artwork outside it."""
+    width, height = size
+    inset = FRAME_INSET
+    frame = Image.new("RGBA", size, FRAME_MATTE if matte else (0, 0, 0, 0))
+    ImageDraw.Draw(frame).rounded_rectangle(
+        (inset, inset, width - 1 - inset, height - 1 - inset),
+        radius=radius,
+        fill=(0, 0, 0, 0),
+        outline=color,
+        width=3,
+    )
+    return frame
+
+
 def rectangular_frame(
-    style: str, size: tuple[int, int], *, radius: int = 8, inset: int = 10
+    style: str, size: tuple[int, int], *, radius: int = 8, matte: bool = False
 ) -> Image.Image:
     """A quiet, proportionate outline that matches the illustrated floral collection."""
     from ky_bot.design.collection import COLOURS
@@ -73,15 +92,7 @@ def rectangular_frame(
 
     if style not in STYLES:
         raise FooterError("Choose silver neon, gold, dark silver, or iridescent red.")
-    frame = Image.new("RGBA", size)
-    width, height = size
-    ImageDraw.Draw(frame).rounded_rectangle(
-        (inset, inset, width - 1 - inset, height - 1 - inset),
-        radius=radius,
-        outline=base_color(COLOURS[style]),
-        width=3,
-    )
-    return frame
+    return frame_layer(size, base_color(COLOURS[style]), radius=radius, matte=matte)
 
 
 def metal(mask: Image.Image, style: str, *, sheen: float = 1.0) -> Image.Image:
@@ -200,12 +211,13 @@ def overlay(
     icon_scale: int = 100,
     font_path: Path | None = None,
     text_color: str | None = None,
+    matte: bool = False,
 ) -> Image.Image:
     if style not in STYLES:
         raise FooterError("Choose silver neon, gold, dark silver, or iridescent red.")
     if not 60 <= icon_scale <= 120:
         raise FooterError("Icon size must be between 60 and 120 percent.")
-    result = rectangular_frame(style, SIZE)
+    result = rectangular_frame(style, SIZE, matte=matte)
     for data, cx in ((left_icon, 206), (right_icon, 1970)):
         if data is None:
             icon = asset(f"{style}_icon.png").convert("RGBA")
@@ -250,12 +262,17 @@ def overlay(
 
 
 def centered_overlay(
-    style: str, size: tuple[int, int], *, framed: bool = False, icon_scale: int = 100
+    style: str,
+    size: tuple[int, int],
+    *,
+    framed: bool = False,
+    icon_scale: int = 100,
+    matte: bool = False,
 ) -> Image.Image:
     """Center the approved finish-specific icon, preserving its metallic artwork."""
     if style not in STYLES or not 60 <= icon_scale <= 120:
         raise FooterError("Choose a finish and an icon size from 60 to 120 percent.")
-    result = rectangular_frame(style, size) if framed else Image.new("RGBA", size)
+    result = rectangular_frame(style, size, matte=matte) if framed else Image.new("RGBA", size)
     from .metallic import active_palette, tint
 
     icon = asset(f"{style}_icon.png").convert("RGBA")
@@ -301,9 +318,11 @@ def render_footer(
         raise FooterError(str(exc)) from None
     result.putalpha(ImageChops.multiply(result.getchannel("A"), capsule()))
     result.alpha_composite(
-        centered_overlay(style, SIZE, framed=framed, icon_scale=branding.get("icon_scale", 100))
+        centered_overlay(
+            style, SIZE, framed=framed, icon_scale=branding.get("icon_scale", 100), matte=framed
+        )
         if centered
-        else overlay(style, **branding)
+        else overlay(style, matte=True, **branding)
     )
     output = io.BytesIO()
     result.save(output, format="PNG")

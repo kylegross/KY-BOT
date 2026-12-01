@@ -27,7 +27,9 @@ def background_mask(*, framed: bool = True, height: int = SIZE[1]) -> Image.Imag
     return mask
 
 
-def overlay(style: str, *, framed: bool = True, height: int = SIZE[1]) -> Image.Image:
+def overlay(
+    style: str, *, framed: bool = True, height: int = SIZE[1], matte: bool = False
+) -> Image.Image:
     if style not in STYLES:
         raise FooterError("Choose gold, iridescent silver, dark silver, or iridescent red.")
     from .metallic import tint
@@ -35,7 +37,7 @@ def overlay(style: str, *, framed: bool = True, height: int = SIZE[1]) -> Image.
     result = tint(asset(f"{style}_brand.png"))
     if framed:
         # The brand sits above the frame, within the top-left interior safe area.
-        frame = rectangular_frame(style, (SIZE[0], height))
+        frame = rectangular_frame(style, (SIZE[0], height), matte=matte)
         brand = result.crop((100, 68, 371, 149)).resize((190, 57), Image.Resampling.LANCZOS)
         frame.alpha_composite(brand, (24, 24))
         return frame
@@ -81,7 +83,6 @@ def render_header(
     image.putalpha(
         ImageChops.multiply(image.getchannel("A"), background_mask(framed=framed, height=height))
     )
-    image.alpha_composite(overlay(style, framed=framed, height=height))
     if title is not None:
         try:
             renderer = text_mask
@@ -126,6 +127,7 @@ def render_header(
 
         text = metallic_ink(mask, style, text_color)
         image.alpha_composite(text, (x, y))
+    image.alpha_composite(overlay(style, framed=framed, height=height, matte=framed))
     output = io.BytesIO()
     image.save(output, format="PNG")
     return output.getvalue()
