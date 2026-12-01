@@ -117,7 +117,10 @@ def reaction_emoji_controls(guild):
     )
     return (
         '<details class="reaction-emojis" data-reaction-emojis hidden>'
-        "<summary>Browse and reorder emojis</summary>"
+        '<summary class="button"><span>Browse and reorder emojis</span>'
+        '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">'
+        '<path d="m3 6 5 5 5-5" stroke="currentColor" stroke-width="2" '
+        'stroke-linecap="round" stroke-linejoin="round"/></svg></summary>'
         '<div class="emoji-browser-layout"><div class="emoji-sources">'
         f'<button class="button" type="button" data-emoji-source="Server" '
         f'aria-label="{escape(getattr(guild, "name", "Server"))} emojis" aria-pressed="false">'

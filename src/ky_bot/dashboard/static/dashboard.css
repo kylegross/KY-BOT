@@ -359,6 +359,17 @@ article:target { border-color: var(--accent); }
 .setting textarea { resize: vertical; }
 .channel-picker { display: grid; gap: 0.6rem; margin-bottom: 1rem; }
 .channel-picker > .setting-actions { justify-content: flex-end; }
+.reaction-emojis > summary.button {
+  display: inline-flex;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  max-width: 100%;
+  border-color: #667890;
+  font-weight: 650;
+}
+.reaction-emojis > summary::after { content: none; }
+.reaction-emojis > summary svg { flex: none; color: var(--accent); }
+.reaction-emojis[open] > summary svg { transform: rotate(180deg); }
 .reaction-emojis > :not(summary) { margin-top: 0.55rem; }
 .emoji-browser-layout { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.75rem; }
 .emoji-sources, .emoji-browser-contents { display: grid; align-content: start; gap: 0.55rem; }
