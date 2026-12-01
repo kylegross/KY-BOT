@@ -71,10 +71,10 @@ def layout_picker(guild, config, *, fresh=False):
         '<fieldset class="contest-layout-picker" data-contest-layouts>'
         '<legend>Discord leaderboard style</legend><div class="contest-layout-grid">'
         + "".join(
-            f'<label><img src="{base}{style}{query}" alt="{escape(name)} sample leaderboard" '
-            'loading="lazy" data-layout-preview>'
-            f'<span><input type="radio" name="style" value="{style}"'
-            f"{' checked' if config['style'] == style else ''}> {escape(name)}</span></label>"
+            f'<label><span><input type="radio" name="style" value="{style}"'
+            f"{' checked' if config['style'] == style else ''}> {escape(name)}</span>"
+            f'<img src="{base}{style}{query}" alt="{escape(name)} sample leaderboard" '
+            'loading="lazy" data-layout-preview></label>'
             for style, name in STYLES.items()
         )
         + "</div></fieldset>"

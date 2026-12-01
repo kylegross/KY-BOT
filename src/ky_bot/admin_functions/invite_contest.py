@@ -23,7 +23,11 @@ from ky_bot.views.media import NoAltMediaGalleryItem
 from ky_bot.views.menu_strips import add_strip, category_files
 from ky_bot.views.sections import section_dividers
 
-STYLES = {"garden": "Midnight Garden", "podium": "Moonlit Podium", "ladder": "Botanical Ladder"}
+STYLES = {
+    "garden": "Follow the Leader",
+    "podium": "Podium of Champions",
+    "ladder": "Leader Ladder",
+}
 REGIONS = ("header", "standings", "winner", "footer")
 SCHEMA = (
     "CREATE TABLE IF NOT EXISTS invite_contests (guild_id TEXT PRIMARY KEY, token TEXT NOT NULL, "
