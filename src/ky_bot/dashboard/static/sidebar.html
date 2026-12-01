@@ -6,7 +6,13 @@
   </a>
   <!-- add bot -->
   <nav aria-label="Dashboard">
-    <a class="nav-home" href="{{guide_url}}#main-menu">Home</a>
+    <a class="nav-home" href="{{guide_url}}#main-menu"{{home_current}}>
+      <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m3 10 9-7 9 7M5 9v11h5v-6h4v6h5V9"/>
+      </svg>
+      Home
+    </a>
     <details class="nav-group" open>
       <summary><img class="sidebar-title" src="/dashboard/art/command-guide.png" alt="Command Guide" width="734" height="63"></summary>
       <a href="{{guide_url}}#member-commands">Member Commands</a>

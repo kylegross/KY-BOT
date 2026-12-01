@@ -45,7 +45,14 @@ body { min-height: 100vh; margin: 0; line-height: 1.55; }
 nav a, nav summary { padding: 0.45rem 0.75rem; border-radius: 0.4rem; font-size: 0.9375rem; }
 nav a:hover, nav summary:hover { background: var(--selected); }
 nav details a { padding-left: 1.75rem; color: var(--muted); }
-.nav-home { background: var(--selected); font-weight: 650; }
+.sidebar nav a[aria-current="page"] {
+  color: inherit;
+  background: var(--selected);
+  box-shadow: inset 2px 0 var(--accent);
+  font-weight: 650;
+}
+.nav-home { display: flex; align-items: center; gap: 0.55rem; }
+.nav-home svg { flex: none; color: var(--accent); }
 .nav-group { margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 0.7rem; }
 .nav-heading { padding: 0.35rem 0.75rem; }
 .nav-heading img { display: block; width: auto; height: auto; max-height: 0.75rem; max-width: 100%; }
@@ -146,8 +153,12 @@ article:target { border-color: var(--accent); }
 .primary, .dark-silver { color: #151b25; font-weight: 650; }
 .primary { background: var(--accent); }
 .primary:hover { background: #ecf2fc; }
-.dark-silver { background: #bdc3ca; }
-.dark-silver:hover { background: #d0d5db; }
+.dark-silver {
+  color: var(--accent);
+  border-color: #717984;
+  background: linear-gradient(165deg, #505863, #353b43 52%, #272c33);
+}
+.dark-silver:hover { background: linear-gradient(165deg, #59626d, #404750 52%, #30363e); }
 
 .sign-in-page {
   display: grid;
@@ -220,7 +231,7 @@ article:target { border-color: var(--accent); }
 .intro .server-picker, .settings-heading .server-picker {
   width: fit-content;
   max-width: 100%;
-  margin: 0 0 0.35rem auto;
+  margin: 0 0 clamp(1rem, 2.4vw, 1.5rem) auto;
   padding: 0;
   border: 0;
   background: none;

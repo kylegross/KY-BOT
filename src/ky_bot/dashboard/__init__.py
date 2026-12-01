@@ -22,11 +22,12 @@ SESSION_TTL = 3600
 DISCORD_API = "https://discord.com/api/v10"
 
 
-def sidebar(guide_url=ROOT, server_navigation="", *, invite_button=""):
+def sidebar(guide_url=ROOT, server_navigation="", *, invite_button="", home_current=True):
     return (
         (STATIC / "sidebar.html")
         .read_text(encoding="utf-8")
         .replace("{{guide_url}}", guide_url)
+        .replace("{{home_current}}", ' aria-current="page"' if home_current else "")
         .replace("<!-- add bot -->", invite_button)
         .replace("<!-- server navigation -->", server_navigation)
     )

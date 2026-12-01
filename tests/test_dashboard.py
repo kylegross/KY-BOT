@@ -223,6 +223,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
                 guide.index("Add KY BOT to Server"), guide.index('<nav aria-label="Dashboard">')
             )
             self.assertIn("Select a server", guide)
+            self.assertIn('href="/dashboard/#main-menu" aria-current="page"', guide)
             masthead = guide.split('<header class="intro">', 1)[1].split("</header>", 1)[0]
             self.assertIn('class="server-select"', masthead)
             self.assertIn("?server=456&amp;page=guide", masthead)
@@ -243,6 +244,8 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             overview_path = ROOT + "manage/456/overview"
             overview = await (await client.get(overview_path, cookies=cookies)).text()
             self.assertIn("+ Add to another server", overview)
+            self.assertIn('href="/dashboard/manage/456/guide#main-menu">', overview)
+            self.assertIn('href="/dashboard/manage/456/overview" aria-current=page', overview)
             self.assertNotIn("View in Server", overview)
             repository.get.return_value = replace(
                 stored, command_center_channel_id=888, command_center_message_id=999
@@ -307,7 +310,10 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             selected_sidebar = selected.split('<nav aria-label="Dashboard">', 1)[1].split(
                 "</details>", 1
             )[0]
-            self.assertEqual(selected_sidebar.replace(guide_path + "#", ROOT + "#"), guide_sidebar)
+            self.assertEqual(
+                selected_sidebar.replace(guide_path + "#", ROOT + "#"),
+                guide_sidebar.replace(' aria-current="page"', ""),
+            )
             self.assertIn('<details class="nav-group" open>', guide_sidebar)
             response = await client.get(guide_path, cookies=cookies)
             selected_guide = await response.text()

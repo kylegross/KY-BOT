@@ -245,7 +245,10 @@ class DashboardCommandCenter:
             + "</div>"
         )
         return sidebar(
-            base + "guide", navigation, invite_button=self.dashboard.install_button(another=True)
+            base + "guide",
+            navigation,
+            invite_button=self.dashboard.install_button(another=True),
+            home_current=section is None,
         )
 
     async def guide(self, request):
