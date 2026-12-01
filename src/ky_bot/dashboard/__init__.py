@@ -50,7 +50,8 @@ async def response_headers(request, handler):
     except web.HTTPException as error:
         response = error
     response.headers["Cache-Control"] = "no-store"
-    response.headers["Referrer-Policy"] = "no-referrer"
+    # A no-referrer policy can turn a same-origin form POST's Origin into "null".
+    response.headers["Referrer-Policy"] = "same-origin"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Content-Security-Policy"] = (
         "default-src 'none'; style-src 'self'; script-src 'self'; "

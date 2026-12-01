@@ -490,6 +490,8 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
                 allow_redirects=False,
             )
             self.assertEqual(response.status, 303)
+            self.assertEqual(response.headers["Location"], ROOT)
             self.assertEqual(response.cookies[SESSION_COOKIE]["max-age"], "0")
             response = await client.get(ROOT, cookies=cookies)
+            self.assertEqual(response.headers["Referrer-Policy"], "same-origin")
             self.assertIn("Sign in with Discord", await response.text())
