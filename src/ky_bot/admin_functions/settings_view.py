@@ -426,6 +426,11 @@ class SettingsView(discord.ui.LayoutView):
             clear_members = self.button("Clear channel", self.clear_member_log_channel)
             clear_members.disabled = self.settings.member_log_channel_id is None
             row("**MEMBER LOG DELIVERY**\n-# Clear to disable member & invite logs.", clear_members)
+            row(
+                "**SERVER INVITE CONTEST**\n"
+                "-# Schedule a contest, customize rankings, and set prizes.",
+                self.button("Contest settings", self.open_invite_contest),
+            )
             space()
             panel.add_item(
                 discord.ui.TextDisplay(
@@ -503,6 +508,11 @@ class SettingsView(discord.ui.LayoutView):
                         continue
                     panel.remove_item(child)
         self.add_item(panel)
+
+    async def open_invite_contest(self, interaction: discord.Interaction) -> None:
+        from ky_bot.admin_functions.invite_contest import open_contest
+
+        await open_contest(interaction)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if self.panel_manager:

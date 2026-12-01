@@ -4,11 +4,14 @@ import asyncio
 import json
 import logging
 import re
+import time
+from contextlib import nullcontext
 from typing import TYPE_CHECKING
 
 import discord
-from discord.ext import commands
+from discord.ext import commands, tasks
 
+from ky_bot.admin_functions.invite_contest import InviteContests
 from ky_bot.log_style import send_log
 from ky_bot.services.log_exclusions import excluded
 
@@ -49,6 +52,18 @@ class Activity(commands.Cog):
         self.bot = bot
         self.invite_snapshots = {}
         self.invite_locks = {}
+
+    async def cog_load(self):
+        self.contests = InviteContests(self.bot)
+        self.refresh_contests.start()
+
+    def cog_unload(self):
+        self.refresh_contests.cancel()
+
+    @tasks.loop(minutes=1)
+    async def refresh_contests(self):
+        if self.bot.is_ready():
+            await self.contests.refresh()
 
     def logger(self):
         cog = getattr(self.bot, "get_cog", lambda _: None)("AutoDelete")
@@ -360,7 +375,17 @@ class Activity(commands.Cog):
 
     @commands.Cog.listener()
     async def on_member_join(self, member: discord.Member) -> None:
-        inviter_id, source_channel_id = await self.join_invite(member.guild)
+        contests = getattr(self, "contests", None)
+        async with contests.lock(member.guild.id) if contests else nullcontext():
+            inviter_id, source_channel_id = await self.join_invite(member.guild)
+            if contests and inviter_id is not None and not member.bot:
+                joined = member.joined_at
+                await contests.record_join(
+                    member.guild.id,
+                    member.id,
+                    inviter_id,
+                    int(joined.timestamp() if joined else time.time()),
+                )
         await self.bot.server_settings.repository.save_member_inviter(
             member.guild.id, member.id, inviter_id
         )
@@ -378,6 +403,10 @@ class Activity(commands.Cog):
 
     @commands.Cog.listener()
     async def on_raw_member_remove(self, payload: discord.RawMemberRemoveEvent) -> None:
+        if hasattr(self, "contests"):
+            departed = int(time.time())
+            async with self.contests.lock(payload.guild_id):
+                await self.contests.record_departure(payload.guild_id, payload.user.id, departed)
         inviter_id = await self.bot.server_settings.repository.get_member_inviter(
             payload.guild_id, payload.user.id
         )
@@ -448,6 +477,10 @@ class Activity(commands.Cog):
     @commands.Cog.listener()
     async def on_invite_create(self, invite: discord.Invite) -> None:
         if invite.guild:
+            if invite.inviter and not invite.inviter.bot and hasattr(self, "contests"):
+                await self.contests.record_link(
+                    invite.guild.id, invite.code, invite.inviter.id, int(time.time())
+                )
             async with self.invite_lock(invite.guild.id):
                 snapshot = self.invite_snapshots.get(invite.guild.id)
                 if snapshot is not None:

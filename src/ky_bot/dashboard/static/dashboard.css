@@ -50,6 +50,8 @@ nav details a { padding-left: 1.75rem; color: var(--muted); }
 .nav-group { margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 0.7rem; }
 .nav-heading { padding: 0.35rem 0.75rem; }
 .nav-heading img { display: block; width: auto; height: auto; max-height: 0.75rem; max-width: 100%; }
+.sidebar-title { width: auto; height: auto; max-height: 0.75rem; max-width: 82%; vertical-align: middle; }
+.contest-preview img { display: block; width: 100%; height: auto; margin-top: 0.5rem; }
 .sign-out { margin: auto 0.75rem 0; padding-top: 1rem; }
 
 main { width: 100%; max-width: 82rem; padding: clamp(1rem, 4vw, 3.5rem); }
@@ -240,6 +242,7 @@ article:target { border-color: var(--accent); }
 .setting { padding: 1rem; }
 .setting h2 { font-size: 1.15rem; margin-bottom: 0.75rem; }
 .setting form, .setting label { display: grid; gap: 0.5rem; }
+.setting label[hidden] { display: none; }
 .setting form > .button { justify-self: start; margin-top: 0.35rem; }
 .setting-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.35rem; }
 .logs-group + .logs-group { margin-top: 1.5rem; }

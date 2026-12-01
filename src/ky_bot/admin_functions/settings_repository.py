@@ -376,4 +376,8 @@ async def open_settings(path: Path, *, database_url: str | None = None):
             "(guild_id TEXT NOT NULL,kind TEXT NOT NULL,channels TEXT NOT NULL,"
             "PRIMARY KEY(guild_id,kind))"
         )
+        from ky_bot.admin_functions.invite_contest import SCHEMA
+
+        for statement in SCHEMA:
+            await connection.execute(statement)
         yield SettingsRepository(connection)

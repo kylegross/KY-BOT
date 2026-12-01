@@ -9,10 +9,13 @@ from functools import wraps
 from pathlib import Path
 from threading import RLock
 
+from ky_bot.admin_functions.invite_contest import SCHEMA as INVITE_CONTEST_SCHEMA
 from ky_bot.admin_functions.settings_repository import SettingsRepository
 from ky_bot.checklists.store import ChecklistStore
 
-SCHEMA = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
+SCHEMA = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8") + (
+    "\n" + ";\n".join(INVITE_CONTEST_SCHEMA) + ";"
+)
 CHECKLIST_LOCK = 1264141135
 
 

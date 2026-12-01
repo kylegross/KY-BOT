@@ -1,0 +1,496 @@
+"""Invite contest persistence, scoring, and Discord leaderboard delivery."""
+
+import asyncio
+import base64
+import io
+import json
+import logging
+import time
+import uuid
+from collections import Counter
+from datetime import UTC, datetime
+
+import discord
+from PIL import Image, ImageDraw
+
+from ky_bot.design.collection import floral_background
+from ky_bot.design.footers import centered_overlay, rectangular_frame
+from ky_bot.design.headers import render_header
+from ky_bot.design.typography import UnsupportedCharacterError, font_file, text_mask
+from ky_bot.design.unicode_text import fit_text
+from ky_bot.views.media import NoAltMediaGalleryItem
+
+STYLES = {"garden": "Midnight Garden", "podium": "Moonlit Podium", "ladder": "Botanical Ladder"}
+REGIONS = ("header", "standings", "winner", "footer")
+SCHEMA = (
+    "CREATE TABLE IF NOT EXISTS invite_contests (guild_id TEXT PRIMARY KEY, token TEXT NOT NULL, "
+    "starts BIGINT NOT NULL, ends BIGINT NOT NULL, config TEXT NOT NULL, "
+    "post_channel TEXT, message_id TEXT, signature TEXT)",
+    "CREATE TABLE IF NOT EXISTS invite_contest_joins (token TEXT NOT NULL, "
+    "member_id TEXT NOT NULL, inviter_id TEXT NOT NULL, joined BIGINT NOT NULL, "
+    "departed BIGINT, PRIMARY KEY(token,member_id))",
+    "CREATE TABLE IF NOT EXISTS invite_contest_links (token TEXT NOT NULL, code TEXT NOT NULL, "
+    "inviter_id TEXT NOT NULL, PRIMARY KEY(token,code))",
+)
+log = logging.getLogger(__name__)
+
+
+def defaults():
+    return dict(
+        title="SERVER INVITE CONTEST",
+        stay=True,
+        channel=0,
+        style="garden",
+        accent="#D6E2F3",
+        limit=10,
+        art={},
+        finishes={},
+        framed=True,
+        prizes=[],
+    )
+
+
+def contest_time(value):
+    try:
+        parsed = datetime.fromisoformat(value)
+        if parsed.tzinfo is not None:
+            raise ValueError
+        return int(parsed.replace(tzinfo=UTC).timestamp())
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("Enter a date and time in UTC, such as 2026-12-01 18:00.") from None
+
+
+async def open_contest(interaction):
+    from ky_bot.errors import send_private
+
+    activity = interaction.client.get_cog("Activity")
+    if activity is None or not interaction.permissions.administrator:
+        return await send_private(interaction, "Invite contest settings are unavailable.")
+    view = ContestSetup(interaction, activity.contests)
+    await interaction.response.send_message(
+        "## Server Invite Contest\nChoose a leaderboard channel and set the dates in UTC.",
+        view=view,
+        ephemeral=True,
+    )
+
+
+class ContestSetup(discord.ui.View):
+    def __init__(self, interaction, service):
+        super().__init__(timeout=300)
+        self.owner = interaction.user.id
+        self.service = service
+        self.channel_id = None
+        dashboard = interaction.client.settings.dashboard
+        if dashboard:
+            self.add_item(
+                discord.ui.Button(
+                    label="Leaderboard Design & Prizes",
+                    url=f"{dashboard.origin}/dashboard/manage/{interaction.guild_id}/invite-contest",
+                )
+            )
+
+    async def interaction_check(self, interaction):
+        return interaction.user.id == self.owner and interaction.permissions.administrator
+
+    @discord.ui.select(
+        cls=discord.ui.ChannelSelect,
+        channel_types=[discord.ChannelType.text],
+        placeholder="Leaderboard channel",
+    )
+    async def channel(self, interaction, selector):
+        self.channel_id = selector.values[0].id
+        await interaction.response.defer()
+
+    @discord.ui.button(label="Set Schedule")
+    async def schedule(self, interaction, _):
+        contest = await self.service.get(interaction.guild_id)
+        await interaction.response.send_modal(ContestSchedule(self, contest))
+
+    @discord.ui.button(label="Publish or Refresh")
+    async def publish(self, interaction, _):
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            if not await self.service.get(interaction.guild_id):
+                raise ValueError("Save the contest schedule first.")
+            await self.service.publish(interaction.guild, force=True)
+        except ValueError as error:
+            await interaction.followup.send(str(error), ephemeral=True)
+        except discord.HTTPException:
+            await interaction.followup.send(
+                "Discord could not publish the leaderboard.", ephemeral=True
+            )
+        else:
+            await interaction.followup.send("Leaderboard updated.", ephemeral=True)
+
+
+class ContestSchedule(discord.ui.Modal, title="Server Invite Contest"):
+    starts = discord.ui.TextInput(label="Start (UTC)", placeholder="2026-12-01 18:00")
+    ends = discord.ui.TextInput(label="End (UTC)", placeholder="2026-12-14 21:00")
+    retention = discord.ui.TextInput(label="Require members to stay? (yes or no)", default="yes")
+
+    def __init__(self, view, contest):
+        super().__init__()
+        self.setup = view
+        if contest:
+            self.starts.default = datetime.fromtimestamp(contest["starts"], UTC).strftime(
+                "%Y-%m-%d %H:%M"
+            )
+            self.ends.default = datetime.fromtimestamp(contest["ends"], UTC).strftime(
+                "%Y-%m-%d %H:%M"
+            )
+            self.retention.default = "yes" if contest["config"]["stay"] else "no"
+
+    async def on_submit(self, interaction):
+        from ky_bot.confessions.command import destination
+
+        service = self.setup.service
+        if not await self.setup.interaction_check(interaction):
+            return await interaction.response.send_message(
+                "Administrator access is required.", ephemeral=True
+            )
+        try:
+            start, end = contest_time(self.starts.value), contest_time(self.ends.value)
+            stay = self.retention.value.strip().lower()
+            if start >= end or stay not in ("yes", "no"):
+                raise ValueError("Choose an end after the start and enter yes or no for retention.")
+            async with service.lock(interaction.guild_id):
+                old = await service.get(interaction.guild_id)
+                config = old["config"] if old else defaults()
+                channel = self.setup.channel_id or config["channel"]
+                destination(interaction.guild, channel)
+                if old and time.time() >= old["ends"] and (stay == "yes") != config["stay"]:
+                    raise ValueError("Scoring cannot change after the contest ends.")
+                config.update(channel=channel, stay=stay == "yes")
+                await service.save(interaction.guild_id, start, end, config)
+        except ValueError as error:
+            await interaction.response.send_message(str(error), ephemeral=True)
+        else:
+            await interaction.response.send_message("Contest settings saved.", ephemeral=True)
+
+
+class InviteContests:
+    def __init__(self, bot):
+        self.bot = bot
+        self.db = bot.server_settings.repository.connection
+        self.locks = {}
+
+    def lock(self, guild_id):
+        return self.locks.setdefault(guild_id, asyncio.Lock())
+
+    async def read(self, sql, params=()):
+        async with self.db.execute(sql, params) as cursor:
+            return await cursor.fetchall()
+
+    async def get(self, guild_id):
+        rows = await self.read(
+            "SELECT token,starts,ends,config,post_channel,message_id,signature "
+            "FROM invite_contests WHERE guild_id=?",
+            (str(guild_id),),
+        )
+        if not rows:
+            return None
+        token, starts, ends, config, channel, message, signature = rows[0]
+        return dict(
+            token=token,
+            starts=starts,
+            ends=ends,
+            config=json.loads(config),
+            post_channel=int(channel or 0),
+            message=int(message or 0),
+            signature=signature,
+        )
+
+    async def save(self, guild_id, starts, ends, config, *, replace=False):
+        old = await self.get(guild_id)
+        now = time.time()
+        if replace and old and now < old["ends"]:
+            raise ValueError("Wait for the current contest to end before starting another.")
+        if (replace or old is None) and ends <= now:
+            raise ValueError("Choose an end time in the future.")
+        token = old["token"] if old and not replace else uuid.uuid4().hex
+        if (
+            old
+            and not replace
+            and now >= old["starts"]
+            and (starts, ends) != (old["starts"], old["ends"])
+        ):
+            raise ValueError("Contest dates are locked once the contest starts.")
+        await self.db.execute(
+            "INSERT INTO invite_contests(guild_id,token,starts,ends,config) VALUES (?,?,?,?,?) "
+            "ON CONFLICT(guild_id) DO UPDATE SET token=excluded.token,starts=excluded.starts,"
+            "ends=excluded.ends,config=excluded.config,signature=NULL,"
+            "post_channel=CASE WHEN invite_contests.token=excluded.token "
+            "THEN invite_contests.post_channel ELSE NULL END,"
+            "message_id=CASE WHEN invite_contests.token=excluded.token "
+            "THEN invite_contests.message_id ELSE NULL END",
+            (str(guild_id), token, starts, ends, json.dumps(config)),
+        )
+
+    async def record_link(self, guild, code, inviter, at):
+        await self.db.execute(
+            "INSERT INTO invite_contest_links(token,code,inviter_id) "
+            "SELECT token,?,? FROM invite_contests WHERE guild_id=? AND starts<=? AND ends>? "
+            "ON CONFLICT(token,code) DO NOTHING",
+            (code, str(inviter), str(guild), at, at),
+        )
+
+    async def record_join(self, guild, member, inviter, at):
+        if member == inviter:
+            return
+        await self.db.execute(
+            "INSERT INTO invite_contest_joins(token,member_id,inviter_id,joined,departed) "
+            "SELECT token,?,?,?,NULL FROM invite_contests "
+            "WHERE guild_id=? AND starts<=? AND ends>? "
+            "ON CONFLICT(token,member_id) DO NOTHING",
+            (str(member), str(inviter), at, str(guild), at, at),
+        )
+
+    async def record_departure(self, guild, member, at):
+        await self.db.execute(
+            "UPDATE invite_contest_joins SET departed=? WHERE member_id=? AND joined<=? "
+            "AND departed IS NULL AND token IN "
+            "(SELECT token FROM invite_contests WHERE guild_id=? AND ends>?)",
+            (at, str(member), at, str(guild), at),
+        )
+
+    async def standings(self, contest):
+        rows = await self.read(
+            "SELECT inviter_id,departed FROM invite_contest_joins WHERE token=?",
+            (contest["token"],),
+        )
+        totals = Counter(int(inviter) for inviter, _ in rows)
+        credits = Counter(
+            int(inviter)
+            for inviter, departed in rows
+            if departed is None or not contest["config"]["stay"]
+        )
+        links = dict(
+            await self.read(
+                "SELECT inviter_id,COUNT(*) FROM invite_contest_links "
+                "WHERE token=? GROUP BY inviter_id",
+                (contest["token"],),
+            )
+        )
+        return [
+            (member, score, totals[member], links.get(str(member), 0))
+            for member, score in sorted(credits.items(), key=lambda row: (-row[1], row[0]))
+        ]
+
+    async def publish(self, guild, *, force=False):
+        async with self.lock(guild.id):
+            contest = await self.get(guild.id)
+            if not contest or not (force or contest["message"]):
+                return
+            config = contest["config"]
+            rows = (await self.standings(contest))[: config["limit"]]
+            now = time.time()
+            phase = (
+                "Final standings"
+                if now >= contest["ends"]
+                else ("Upcoming contest" if now < contest["starts"] else "Live standings")
+            )
+            signature = json.dumps([rows, phase])
+            if not force and signature == contest["signature"]:
+                return
+            channel = guild.get_channel(config["channel"])
+            if not isinstance(channel, discord.TextChannel):
+                raise ValueError("Choose a leaderboard text channel.")
+            files, view = await leaderboard(guild, contest, rows, phase)
+            message = None
+            if contest["message"] and contest["post_channel"] == channel.id:
+                try:
+                    message = await channel.get_partial_message(contest["message"]).edit(
+                        view=view,
+                        attachments=files,
+                        allowed_mentions=discord.AllowedMentions.none(),
+                    )
+                except discord.NotFound:
+                    files, view = await leaderboard(guild, contest, rows, phase)
+            if message is None:
+                message = await channel.send(
+                    view=view, files=files, allowed_mentions=discord.AllowedMentions.none()
+                )
+            await self.db.execute(
+                "UPDATE invite_contests SET post_channel=?,message_id=?,signature=? "
+                "WHERE guild_id=? AND token=?",
+                (str(channel.id), str(message.id), signature, str(guild.id), contest["token"]),
+            )
+
+    async def refresh(self):
+        rows = await self.read("SELECT guild_id FROM invite_contests WHERE message_id IS NOT NULL")
+        for (guild_id,) in rows:
+            guild = self.bot.get_guild(int(guild_id))
+            if guild:
+                try:
+                    await self.publish(guild)
+                except (ValueError, discord.HTTPException):
+                    log.warning("Could not update invite contest in guild %s", guild_id)
+
+
+def png(image):
+    out = io.BytesIO()
+    image.save(out, "PNG")
+    return out.getvalue()
+
+
+def background(config, region, size):
+    stored = config["art"].get(region)
+    if not stored:
+        fallback = "dark_silver" if region in ("standings", "winner") else "silver_neon"
+        return floral_background(config.get("finishes", {}).get(region, fallback), size)
+    from PIL import ImageOps
+
+    with Image.open(io.BytesIO(base64.b64decode(stored))) as image:
+        return ImageOps.fit(image.convert("RGBA"), size)
+
+
+def name_image(member, user_id, size, width):
+    path = str(font_file("body"))
+    names = [member.display_name, member.name] if member else []
+    for name in (*names, f"Member {user_id}"):
+        try:
+            text_mask(name, role="body", size=size, min_size=14, max_width=width)
+            return fit_text(name, size, path, "#F3F2FA", width)
+        except UnsupportedCharacterError:
+            continue
+
+
+async def leaderboard(guild, contest, rows, phase):
+    config = contest["config"]
+    people = []
+    for uid, score, joined, links in rows:
+        member = guild.get_member(uid)
+        if member is None:
+            try:
+                member = await guild.fetch_member(uid)
+            except discord.NotFound:
+                pass
+        avatar = None
+        if member is not None:
+            try:
+                avatar = await member.display_avatar.with_size(128).with_format("png").read()
+            except discord.HTTPException:
+                pass
+        people.append((uid, member, score, joined, links, avatar))
+    data = await asyncio.to_thread(render, config, people)
+    view = discord.ui.LayoutView(timeout=None)
+    panel = discord.ui.Container(accent_colour=int(config["accent"][1:], 16))
+    view.add_item(panel)
+    for kind in ("header", "standings"):
+        panel.add_item(discord.ui.MediaGallery(NoAltMediaGalleryItem(f"attachment://{kind}.png")))
+    description = f"**{phase}** · <t:{contest['starts']}:f> → <t:{contest['ends']}:f>\n" + (
+        "-# Retained joins only" if config["stay"] else "-# All attributed joins"
+    )
+    if config["prizes"]:
+        description += "\n" + "\n".join(prize_label(prize) for prize in config["prizes"])
+    panel.add_item(discord.ui.TextDisplay(description))
+    panel.add_item(discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://footer.png")))
+    return [discord.File(io.BytesIO(raw), filename=f"{key}.png") for key, raw in data.items()], view
+
+
+def prize_label(prize):
+    place = "All qualifying inviters" if not prize["place"] else f"Place {prize['place']}"
+    kind = prize["kind"]
+    label = (
+        f"{prize['amount']:,} XP"
+        if kind == "xp"
+        else discord.utils.escape_markdown(prize["custom"])
+        if kind == "custom"
+        else f"<@&{prize['role']}>"
+    )
+    return f"-# **{place}** · {label}"
+
+
+def render(config, people):
+    from PIL import ImageOps
+
+    accent = config["accent"]
+    heading = render_header(
+        png(background(config, "header", (1600, 280))),
+        config.get("finishes", {}).get("header", "silver_neon"),
+        framed=config.get("framed", True),
+        height=280,
+        title=config["title"],
+        text_color=accent,
+        dim=25,
+    )
+    footer = background(config, "footer", (1600, 150))
+    finish = config.get("finishes", {}).get("footer", "silver_neon")
+    footer.alpha_composite(centered_overlay(finish, footer.size))
+    if config.get("framed", True):
+        footer.alpha_composite(rectangular_frame(finish, footer.size, matte=True))
+    style = config["style"]
+    height = max(330, len(people) * 68 + (230 if style == "podium" else 48))
+    board = background(config, "standings", (1600, height))
+    board.alpha_composite(Image.new("RGBA", board.size, "#080e17aa"))
+    draw = ImageDraw.Draw(board)
+
+    def lettering(value, xy, size, color=accent):
+        draw.text(xy, str(value), font=body_font(size), fill=color)
+
+    def avatar(person, xy, size):
+        if person[5]:
+            with Image.open(io.BytesIO(person[5])) as image:
+                icon = ImageOps.fit(image.convert("RGBA"), (size, size))
+        else:
+            icon = Image.new("RGBA", (size, size), "#3b4964")
+        mask = Image.new("L", icon.size)
+        ImageDraw.Draw(mask).ellipse((0, 0, size - 1, size - 1), fill=255)
+        icon.putalpha(mask)
+        board.alpha_composite(icon, xy)
+
+    def podium_card(person, index, x, y, width, h):
+        card = background(config, "winner", (width, h))
+        card.alpha_composite(Image.new("RGBA", card.size, "#080e17bb"))
+        board.alpha_composite(card, (x, y))
+        draw.rounded_rectangle((x, y, x + width - 1, y + h - 1), radius=12, outline=accent, width=3)
+        lettering(("FIRST PLACE", "SECOND PLACE", "THIRD PLACE")[index], (x + 20, y + 13), 32)
+        avatar(person, (x + 20, y + 62), 100)
+        board.alpha_composite(name_image(person[1], person[0], 40, width - 155), (x + 135, y + 62))
+        lettering(person[2], (x + 135, y + 110), 53)
+
+    x, y, start = 35, 30, 0
+    if people and style == "garden":
+        from ky_bot.design.image_text import metallic_ink
+
+        first = people[0]
+        card = background(config, "winner", (525, height - 56))
+        card.alpha_composite(Image.new("RGBA", card.size, "#080e17bb"))
+        board.alpha_composite(card, (35, 28))
+        draw.rounded_rectangle((35, 28, 559, height - 29), radius=14, outline=accent, width=3)
+        center_y = height // 2
+        mask = text_mask("FIRST PLACE", role="display", size=38)
+        title = metallic_ink(mask, "silver_neon", accent)
+        board.alpha_composite(title, (297 - title.width // 2, center_y - 118))
+        avatar(first, (249, center_y - 72), 96)
+        name = name_image(first[1], first[0], 43, 465)
+        board.alpha_composite(name, (297 - name.width // 2, center_y + 30))
+        draw.text((297, center_y + 83), str(first[2]), font=body_font(56), fill=accent, anchor="mm")
+        draw.text(
+            (297, center_y + 116), "CREDITED JOINS", font=body_font(23), fill="#E2E8F2", anchor="mm"
+        )
+        x, start = 590, 1
+    elif people and style == "podium":
+        for index, person in enumerate(people[:3]):
+            podium_card(person, index, 35 + index * 513, 25, 493, 190)
+        y, start = 240, min(3, len(people))
+    if not people:
+        lettering("No credited joins yet", (45, 50), 48)
+    for index, person in enumerate(people[start:], start + 1):
+        draw.line((x, y + 63, 1550, y + 63), fill="#8697ae", width=1)
+        lettering(f"{index:02}", (x, y + 9), 35)
+        avatar(person, (x + 70, y + 2), 50)
+        name_right = 1015 if style == "ladder" else 1390
+        name = name_image(person[1], person[0], 41, name_right - x - 135)
+        board.alpha_composite(name, (x + 135, y + 8))
+        lettering(person[2], (1420, y + 7), 40)
+        if style == "ladder":
+            lettering(f"{person[3]} joined · {person[4]} links", (1040, y + 15), 24, "#E2E8F2")
+        y += 68
+    return {"header": heading, "standings": png(board), "footer": png(footer)}
+
+
+def body_font(size):
+    from PIL import ImageFont
+
+    return ImageFont.truetype(str(font_file("body")), size)

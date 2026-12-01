@@ -142,6 +142,10 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         )
         guild.channels = [SimpleNamespace(id=654, name="advice", type=discord.ChannelType.text)]
         guild.text_channels = [SimpleNamespace(id=777, name="advice-logs")]
+        guild.get_channel = lambda cid: next(
+            (channel for channel in [*guild.channels, *guild.text_channels] if channel.id == cid),
+            None,
+        )
         async with TestClient(TestServer(create_app(CONFIG, None, bot))) as client:
             login = await client.get(ROOT + "auth/login", allow_redirects=False)
             state = login.cookies[STATE_COOKIE].value
@@ -187,19 +191,33 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertLess(overview.index("Publish to Discord"), overview.index("View in Server"))
             logs_path = ROOT + "manage/456/logs"
+            response = await client.get(logs_path, cookies=cookies, allow_redirects=False)
+            self.assertEqual(response.headers["Location"], ROOT + "manage/456/log-server")
+            logs_path = ROOT + "manage/456/log-advice"
             logs = await (await client.get(logs_path, cookies=cookies)).text()
-            self.assertIn('id="advice"><summary><span>Advice Author Logs', logs)
-            self.assertIn('id="flash"><summary><span>NSFW Flash Logs<small>Not set up', logs)
-            self.assertIn("Destinations: #advice-logs", logs)
+            self.assertIn("Advice Author Logs", logs)
+            self.assertIn("Save destinations", logs)
+            self.assertIn('value="777" selected', logs)
+            self.assertIn('alt="Members &amp; Invites"', logs)
+            self.assertNotIn("All Logs", logs)
             response = await client.post(
                 logs_path,
                 cookies=cookies,
                 headers={"Origin": CONFIG.origin},
-                data={"action": "exclusions", "kind": "advice", "excluded": "654"},
+                data={"action": "exclusions", "excluded": "654"},
                 allow_redirects=False,
             )
-            self.assertEqual(response.headers["Location"], logs_path + "?saved=1&log=advice")
+            self.assertEqual(response.headers["Location"], logs_path + "?saved=1")
             repository.set_log_exclusions.assert_awaited_once_with(456, [654], "advice")
+            response = await client.post(
+                ROOT + "manage/456/log-members",
+                cookies=cookies,
+                headers={"Origin": CONFIG.origin},
+                data={"action": "members", "channel": "777"},
+                allow_redirects=False,
+            )
+            self.assertEqual(response.headers["Location"], ROOT + "manage/456/log-members?saved=1")
+            service.set_member_log_channel.assert_awaited_once_with(guild, 777)
             path = ROOT + "manage/456/welcome"
             response = await client.get(path, cookies=cookies)
             selected = await response.text()

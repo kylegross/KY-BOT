@@ -1,0 +1,411 @@
+"""Dashboard setup and prize delivery for the server invite contest."""
+
+import asyncio
+import base64
+import hashlib
+import re
+import time
+from datetime import UTC, datetime
+
+import discord
+from aiohttp import web
+
+from ky_bot.admin_functions.invite_contest import (
+    REGIONS,
+    STYLES,
+    contest_time,
+    defaults,
+    png,
+    render,
+)
+from ky_bot.confessions.command import destination
+from ky_bot.design.footers import MAX_UPLOAD, read_upload
+from ky_bot.design.typography import text_mask
+from ky_bot.leveling.store import MAX_XP
+
+from .command_center import MANAGE, channel_select, field, form, option, snowflake
+
+FINISHES = {
+    "silver_neon": "Silver Neon",
+    "dark_silver": "Dark Silver",
+    "gold": "Gold",
+    "red_iridescent": "Iridescent Red",
+}
+
+PRIZE_TYPES = {
+    "xp": "Add XP",
+    "role": "Special Role",
+    "gradient": "Special Role Gradient",
+    "custom": "Add custom prize",
+}
+PALETTES = {
+    "#D6E2F3": "Silver Neon",
+    "#BDC3CA": "Dark Silver",
+    "#E8C47C": "Gold",
+    "#BC344F": "Iridescent Red",
+}
+
+
+def contest_service(center):
+    activity = center.bot.get_cog("Activity")
+    if activity is None:
+        raise ValueError("Invite tracking is unavailable.")
+    return activity.contests
+
+
+def choice(name, label, choices, current):
+    return (
+        f'<label>{label}<select name="{name}">'
+        + "".join(option(key, text, key == current) for key, text in choices.items())
+        + "</select></label>"
+    )
+
+
+async def contest_forms(center, guild):
+    try:
+        service = contest_service(center)
+    except ValueError as error:
+        return f"<p>{error}</p>"
+    contest = await service.get(guild.id)
+    config = contest["config"] if contest else defaults()
+
+    def date(key):
+        return (
+            datetime.fromtimestamp(contest[key], UTC).strftime("%Y-%m-%dT%H:%M") if contest else ""
+        )
+
+    timing = (
+        field("starts", "Start (UTC)", date("starts"), 'type="datetime-local" required')
+        + field("ends", "End (UTC)", date("ends"), 'type="datetime-local" required')
+        + '<label class="check"><input type="checkbox" name="stay"'
+        + (" checked" if config["stay"] else "")
+        + "> Count only members who stay through the end</label>"
+        + "<p>Example: 15 joined and 3 left early. With this on, 12 count. "
+        "With it off, 15 count.</p>"
+    )
+    settings = (
+        timing
+        + channel_select(guild, "Leaderboard channel", config["channel"], disable=False)
+        + choice("style", "Discord leaderboard style", STYLES, config["style"])
+        + field("title", "Header title", config["title"], 'required maxlength="48"')
+        + choice(
+            "palette",
+            "Accent finish",
+            PALETTES | {"custom": "Custom"},
+            (config["accent"] if config["accent"] in PALETTES else "custom"),
+        )
+        + field("accent", "Custom accent", config["accent"], 'type="color"')
+        + '<label class="check"><input type="checkbox" name="framed"'
+        + (" checked" if config.get("framed", True) else "")
+        + "> Frame the header and footer</label>"
+        + choice("limit", "Rankings shown", {3: "Top 3", 5: "Top 5", 10: "Top 10"}, config["limit"])
+    )
+    cards = [form("settings", "Schedule & Leaderboard", settings, "Save contest")]
+    if contest:
+        base = f"{MANAGE}{guild.id}/invite-contest/preview/"
+        images = "".join(
+            f'<img src="{base}{region}" alt="{label}" loading="lazy">'
+            for region, label in (
+                ("header", "Contest header"),
+                ("standings", "Sample standings"),
+                ("footer", "Contest footer"),
+            )
+        )
+        cards.append(
+            '<details class="setting contest-preview"><summary>Preview saved design</summary>'
+            f"{images}</details>"
+        )
+        if time.time() >= contest["ends"]:
+            cards.append(form("new", "Start Another Contest", settings, "Create a new contest"))
+        link = (
+            '<a class="button dark-silver" href="https://discord.com/channels/'
+            f'{guild.id}/{contest["post_channel"]}/{contest["message"]}">View in Server</a>'
+            if contest["message"]
+            else ""
+        )
+        cards.append(
+            form("publish", "Discord Post", "", "Publish or refresh leaderboard", secondary=link)
+        )
+        for region in REGIONS:
+            artwork = (
+                f'<input type="hidden" name="region" value="{region}">'
+                + choice(
+                    "finish",
+                    "Standard finish",
+                    FINISHES,
+                    config.get("finishes", {}).get(
+                        region,
+                        "dark_silver" if region in ("standings", "winner") else "silver_neon",
+                    ),
+                )
+                + '<label>Custom background<input type="file" name="artwork" '
+                'accept="image/png,image/jpeg,image/webp"></label>'
+                + (
+                    '<label class="check"><input type="checkbox" name="reset">'
+                    " Restore standard artwork</label>"
+                    if region in config["art"]
+                    else ""
+                )
+            )
+            cards.append(
+                form("art", region.title() + " Background", artwork, "Save artwork", upload=True)
+            )
+        roles = {"": "Choose a reward role"} | {
+            role.id: role.name for role in guild.roles if reward_role(guild, role)
+        }
+        for index, prize in enumerate(
+            config["prizes"]
+            + [
+                dict(
+                    place=1,
+                    kind="xp",
+                    amount=500,
+                    role="",
+                    custom="",
+                    primary="#E8C47C",
+                    secondary="#B085EC",
+                )
+            ]
+        ):
+            fields = (
+                f'<input type="hidden" name="index" value="{index}">'
+                + choice(
+                    "place",
+                    "Placement",
+                    {0: "All qualifying inviters", 1: "1st", 2: "2nd", 3: "3rd"},
+                    prize["place"],
+                )
+                + choice("kind", "Prize type", PRIZE_TYPES, prize["kind"])
+                + field("amount", "XP amount", prize["amount"], 'type="number" min="1"')
+                + choice("role", "Reward role", roles, prize["role"])
+                + field("primary", "Gradient start", prize["primary"], 'type="color"')
+                + field("secondary", "Gradient end", prize["secondary"], 'type="color"')
+                + field("custom", "Custom prize description", prize["custom"], 'maxlength="100"')
+            )
+            if index < len(config["prizes"]):
+                fields += (
+                    '<label class="check"><input type="checkbox" name="remove">'
+                    " Remove prize</label>"
+                )
+            cards.append(form("prize", f"Prize {index + 1}", fields, "Save prize"))
+        if time.time() >= contest["ends"] and config["prizes"]:
+            cards.append(
+                form(
+                    "award",
+                    "Final Rewards",
+                    "<p>Custom prizes are fulfilled by an admin.</p>",
+                    "Award configured rewards",
+                )
+            )
+    return '<div class="settings-grid">' + "".join(cards) + "</div>"
+
+
+async def contest_preview(center, guild, region):
+    if region not in ("header", "standings", "footer"):
+        raise web.HTTPNotFound()
+    contest = await contest_service(center).get(guild.id)
+    if not contest:
+        raise web.HTTPNotFound()
+    from types import SimpleNamespace
+
+    sample = [
+        (
+            index,
+            SimpleNamespace(display_name=name, name=f"Member {index}"),
+            score,
+            score + 2,
+            3,
+            None,
+        )
+        for index, (name, score) in enumerate(
+            (("✧ Nóva ✧", 15), ("𝙀𝙘𝙝𝙤", 12), ("月影", 10), ("Raven 👩🏽‍💻", 8)), 1
+        )
+    ]
+    images = await asyncio.to_thread(render, contest["config"], sample)
+    return web.Response(body=images[region], content_type="image/png")
+
+
+def reward_role(guild, role):
+    return (
+        role is not None
+        and guild.me is not None
+        and not role.is_default()
+        and not role.managed
+        and not role.permissions.administrator
+        and role < guild.me.top_role
+    )
+
+
+def hex_color(value):
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+        raise ValueError("Choose a six-digit hex color.")
+    return value.upper()
+
+
+async def save_contest(center, guild, fields, action):
+    service = contest_service(center)
+    if action == "publish":
+        contest = await service.get(guild.id)
+        if not contest:
+            raise ValueError("Save the contest first.")
+        destination(guild, contest["config"]["channel"])
+        await service.publish(guild, force=True)
+        return
+    async with service.lock(guild.id):
+        contest = await service.get(guild.id)
+        config = contest["config"] if contest else defaults()
+        if action in ("settings", "new"):
+            try:
+                starts, ends = (contest_time(fields[key]) for key in ("starts", "ends"))
+                limit = int(fields["limit"])
+            except (KeyError, TypeError, ValueError, OverflowError):
+                raise ValueError("Choose valid contest dates and a ranking limit.") from None
+            style = fields.get("style")
+            if starts >= ends or style not in STYLES or limit not in (3, 5, 10):
+                raise ValueError("Choose valid contest dates and a leaderboard style.")
+            channel = snowflake(fields.get("channel"))
+            destination(guild, channel)
+            title = str(fields.get("title", "")).strip()
+            if not title or len(title) > 48:
+                raise ValueError("Use a title with 1–48 characters.")
+            text_mask(title, role="display", size=58)
+            palette = fields.get("palette", "")
+            accent = hex_color(
+                str(fields.get("accent", "")) if palette == "custom" else str(palette)
+            )
+            if action == "new":
+                config = defaults()
+            elif (
+                contest and time.time() >= contest["ends"] and ("stay" in fields) != config["stay"]
+            ):
+                raise ValueError("Scoring cannot change after the contest ends.")
+            config.update(
+                title=title,
+                accent=accent,
+                style=style,
+                channel=channel,
+                limit=limit,
+                stay="stay" in fields,
+                framed="framed" in fields,
+            )
+            await service.save(guild.id, starts, ends, config, replace=action == "new")
+            return
+        if not contest:
+            raise ValueError("Save the contest first.")
+        if action == "award":
+            await award(center.bot, guild, service, contest)
+            return
+        if action == "art":
+            region = fields.get("region")
+            finish = fields.get("finish")
+            if region not in REGIONS or finish not in FINISHES:
+                raise ValueError("Choose a leaderboard background and finish.")
+            config.setdefault("finishes", {})[region] = finish
+            if "reset" in fields:
+                config["art"].pop(region, None)
+            elif isinstance(upload := fields.get("artwork"), web.FileField) and upload.filename:
+                raw = upload.file.read(MAX_UPLOAD + 1)
+                image = read_upload(raw)
+                image.thumbnail((1600, 1000))
+                config["art"][region] = base64.b64encode(png(image)).decode("ascii")
+        elif action == "prize":
+            if time.time() >= contest["ends"]:
+                raise ValueError("Prizes are locked once the contest ends.")
+            save_prize(guild, config, fields)
+        else:
+            raise ValueError("Choose a contest settings action.")
+        await service.save(guild.id, contest["starts"], contest["ends"], config)
+
+
+def save_prize(guild, config, fields):
+    try:
+        index, place = int(fields["index"]), int(fields["place"])
+    except (KeyError, ValueError, TypeError):
+        raise ValueError("Choose a prize and placement.") from None
+    prizes = config["prizes"]
+    if not 0 <= index <= len(prizes) or place not in (0, 1, 2, 3):
+        raise ValueError("Choose a prize and placement.")
+    if "remove" in fields and index < len(prizes):
+        prizes.pop(index)
+        return
+    kind = fields.get("kind")
+    if kind not in PRIZE_TYPES or (index == len(prizes) and len(prizes) >= 8):
+        raise ValueError("Choose a prize type. A contest can have up to eight prizes.")
+    prize = dict(
+        id=prizes[index]["id"] if index < len(prizes) else new_prize_id(),
+        place=place,
+        kind=kind,
+        amount=500,
+        role="",
+        custom="",
+        primary="#E8C47C",
+        secondary="#B085EC",
+    )
+    if kind == "xp":
+        try:
+            prize["amount"] = int(fields["amount"])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("Enter a valid XP amount.") from None
+        if not 1 <= prize["amount"] <= MAX_XP:
+            raise ValueError("Enter a valid XP amount.")
+    elif kind == "custom":
+        prize["custom"] = str(fields.get("custom", "")).strip()
+        if not 1 <= len(prize["custom"]) <= 100:
+            raise ValueError("Enter a prize description with 1–100 characters.")
+    else:
+        prize["role"] = snowflake(fields.get("role"))
+        if not reward_role(guild, guild.get_role(prize["role"])):
+            raise ValueError("Choose a reward role KY BOT can assign.")
+        if kind == "gradient":
+            prize["primary"] = hex_color(str(fields.get("primary", "")))
+            prize["secondary"] = hex_color(str(fields.get("secondary", "")))
+    prizes[index : index + 1] = [prize]
+
+
+def new_prize_id():
+    from uuid import uuid4
+
+    return uuid4().hex
+
+
+async def award(bot, guild, service, contest):
+    if time.time() < contest["ends"]:
+        raise ValueError("Wait for the contest to end before awarding prizes.")
+    standings = await service.standings(contest)
+    for prize in contest["config"]["prizes"]:
+        kind = prize["kind"]
+        if kind == "custom":
+            continue
+        place = prize["place"]
+        recipients = standings[place - 1 : place] if place else standings
+        role = guild.get_role(prize["role"]) if kind != "xp" else None
+        if kind != "xp" and not reward_role(guild, role):
+            raise ValueError("A configured reward role can no longer be assigned.")
+        if recipients and kind == "gradient":
+            role = await role.edit(
+                colour=int(prize["primary"][1:], 16),
+                secondary_colour=int(prize["secondary"][1:], 16),
+                reason="KY BOT Server Invite Contest prize",
+            )
+        for member_id, *_ in recipients:
+            if kind == "xp":
+                leveling = bot.get_cog("Leveling")
+                if leveling is None:
+                    raise ValueError("Leveling is unavailable.")
+                identifier = f"invite:{contest['token']}:{prize['id']}:{member_id}"
+                operation = int.from_bytes(hashlib.sha256(identifier.encode()).digest()[:8], "big")
+                operation = -(operation >> 1) - 1
+                await leveling.store.adjust(
+                    guild.id,
+                    member_id,
+                    "add",
+                    prize["amount"],
+                    actor=bot.user.id,
+                    operation=operation,
+                )
+            else:
+                try:
+                    member = await guild.fetch_member(member_id)
+                except discord.NotFound:
+                    continue
+                await member.add_roles(role, reason="KY BOT Server Invite Contest prize")

@@ -8,3 +8,20 @@ function openLinkedCommandGroup() {
 
 openLinkedCommandGroup();
 window.addEventListener("hashchange", openLinkedCommandGroup);
+
+for (const prizeType of document.querySelectorAll('form input[value="prize"][name="action"] ~ label select[name="kind"]')) {
+  const fields = {
+    xp: ["amount"],
+    role: ["role"],
+    gradient: ["role", "primary", "secondary"],
+    custom: ["custom"],
+  };
+  const update = () => {
+    for (const name of new Set(Object.values(fields).flat())) {
+      const field = prizeType.form.elements.namedItem(name);
+      field.closest("label").hidden = !fields[prizeType.value].includes(name);
+    }
+  };
+  prizeType.addEventListener("change", update);
+  update();
+}
