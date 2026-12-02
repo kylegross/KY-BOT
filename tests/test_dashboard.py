@@ -241,7 +241,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('alt="Admin Guide"', help_page)
             self.assertIn("page=help&amp;guide=admin", help_page)
             self.assertLess(
-                help_page.index("<summary>Help Center"), help_page.index("Command Guide")
+                help_page.index('alt="Help Center"'), help_page.index('alt="Command Guide"')
             )
             selected = await client.get(
                 ROOT + "manage/?server=456&page=help&guide=admin",
@@ -355,7 +355,8 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
                 ),
                 guide_sidebar.replace(' aria-current="page"', ""),
             )
-            self.assertIn('<details class="nav-group" open>', guide_sidebar)
+            self.assertIn('<details class="nav-group">', guide_sidebar)
+            self.assertNotIn('<details class="nav-group" open>', guide_sidebar)
             response = await client.get(guide_path, cookies=cookies)
             selected_guide = await response.text()
             self.assertIn("+ Add to another server", selected_guide)
