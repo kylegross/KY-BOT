@@ -39,6 +39,7 @@ GROUPS = {
                 "MEDIA REMOVAL",
                 "SERVER INVITE CONTEST",
                 "KNOWN ISSUES",
+                "CHECKLIST SETUP",
             ),
         ),
     ),

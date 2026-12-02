@@ -254,6 +254,10 @@ class SettingsView(discord.ui.LayoutView):
                 "**KNOWN ISSUES**\n-# View active KY BOT issues and publish them in this server.",
                 self.button("View", self.open_known_issues),
             )
+            row(
+                "**CHECKLIST SETUP**\n-# Create or update a checklist, its categories and logs.",
+                self.button("Set up", self.open_checklist_setup),
+            )
         elif section == "general":
             for index, (title, description, cog_name) in enumerate(
                 (
@@ -527,6 +531,14 @@ class SettingsView(discord.ui.LayoutView):
         from ky_bot.admin_functions.invite_contest import open_contest
 
         await open_contest(interaction)
+
+    async def open_checklist_setup(self, interaction: discord.Interaction) -> None:
+        from ky_bot.checklists.setup_menu import open_setup
+
+        cog = interaction.client.get_cog("Checklists")
+        if cog is None:
+            return await send_private(interaction, "Checklist setup is unavailable right now.")
+        await open_setup(cog, self, interaction)
 
     async def open_known_issues(self, interaction: discord.Interaction) -> None:
         cog = interaction.client.get_cog("BugReports")

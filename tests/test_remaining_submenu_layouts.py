@@ -28,6 +28,32 @@ def media_names(view):
 
 
 class RemainingSubmenuLayoutTests(unittest.IsolatedAsyncioTestCase):
+    async def test_checklist_setup_creates_in_selected_channel(self):
+        from ky_bot.checklists.setup_menu import open_setup
+
+        cog = SimpleNamespace(
+            service=SimpleNamespace(store=SimpleNamespace(board=lambda _: None)),
+            apply_setup=AsyncMock(return_value="Checklist created."),
+        )
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=50),
+            guild_id=1,
+            response=SimpleNamespace(defer=AsyncMock(), edit_message=AsyncMock()),
+            edit_original_response=AsyncMock(),
+        )
+        await open_setup(cog, SimpleNamespace(panel_manager=None), interaction)
+        args = interaction.edit_original_response.await_args.kwargs
+        view = args["view"]
+        channel = next(
+            item for item in view.walk_children() if isinstance(item, discord.ui.ChannelSelect)
+        )
+        channel._values = [SimpleNamespace(id=10)]
+        await channel.callback(interaction)
+        view.to_components()
+        await view.publish(interaction)
+        cog.apply_setup.assert_awaited_once_with(10, 1, {"log_channel": 0, "role_id": None}, [])
+        self.assert_artwork(view, args["attachments"])
+
     def assert_artwork(self, view, attachments):
         try:
             self.assertLessEqual(view.total_children_count, 40)
