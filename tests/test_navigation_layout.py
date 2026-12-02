@@ -22,7 +22,7 @@ class NavigationLayoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Previous page", labels)
         self.assertIn("Refresh", labels)
         self.assertNotIn("Home", labels)
-        self.assertNotIn("Return to the main menu.", str(view.to_components()))
+        self.assertNotIn("Return to the main Command Center.", str(view.to_components()))
         view.stop()
 
     async def test_saved_embeds_is_plain_bold_navigation_with_one_regular_divider(self):
@@ -131,7 +131,8 @@ class NavigationLayoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(children[-1], discord.ui.Section)
         self.assertIs(children[-1].accessory, home)
         self.assertEqual(
-            children[-1].children[0].content, "**COMMAND CENTER**\n-# Return to the main menu."
+            children[-1].children[0].content,
+            "**COMMAND CENTER**\n-# Return to the main Command Center.",
         )
         self.assertIsInstance(children[-2], discord.ui.Separator)
         self.assertTrue(children[-2].visible)

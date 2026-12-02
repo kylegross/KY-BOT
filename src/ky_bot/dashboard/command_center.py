@@ -178,6 +178,20 @@ class DashboardCommandCenter:
         router.add_get(path + "{section}", self.page)
         router.add_post(path + "{section}", self.save)
 
+    def has_admin_servers(self, user_id):
+        return any(
+            not guild.unavailable
+            and (
+                guild.owner_id == user_id
+                or (
+                    (member := guild.get_member(user_id)) is not None
+                    and not member.bot
+                    and member.guild_permissions.administrator
+                )
+            )
+            for guild in self.bot.guilds
+        )
+
     def selector(self, user_id, selected=None, *, guide=False, help_guide=""):
         eligible = []
         for guild in self.bot.guilds:
@@ -380,7 +394,7 @@ class DashboardCommandCenter:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} · KY BOT</title><link rel="stylesheet" href="{ROOT}dashboard.css">
 <link rel="icon" href="{ROOT}art/ky-bot-icon.png" type="image/png"></head>
-<body class="dashboard{' role-dashboard' if section.startswith('roles-') else ''}">
+<body class="dashboard{" role-dashboard" if section.startswith("roles-") else ""}">
 <a class="skip-link" href="#configuration">Skip to configuration</a>
 {self.server_sidebar(guild.id, section)}
 <main id="configuration" tabindex="-1">

@@ -519,6 +519,9 @@ class SettingsView(discord.ui.LayoutView):
         )
         panel.add_item(controls)
         group_sections(panel, settings_group(section, self.home_page))
+        from ky_bot.views.admin_style import normalize_navigation
+
+        normalize_navigation(panel)
         section_dividers(panel)
         if section == "overview":
             for child in reversed(panel.children):

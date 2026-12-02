@@ -540,8 +540,13 @@ class AppearanceModal(discord.ui.Modal):
                     )
                 )
             for key, label, value, limit in specs:
+                from .controls import color_field_label
+
                 field = discord.ui.TextInput(
-                    label=label, default=value, required=key in ("height", "dim"), max_length=limit
+                    label=color_field_label(key, label),
+                    default=value,
+                    required=key in ("height", "dim"),
+                    max_length=limit,
                 )
                 self.fields[key] = field
                 self.add_item(field)

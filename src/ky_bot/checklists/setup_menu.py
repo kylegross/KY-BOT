@@ -220,7 +220,9 @@ class ChecklistSetup(discord.ui.LayoutView):
         home = discord.ui.Button(label="Home")
         home.callback = self.close
         panel.add_item(
-            discord.ui.Section("**COMMAND CENTER**\n-# Return to the main menu.", accessory=home)
+            discord.ui.Section(
+                "**COMMAND CENTER**\n-# Return to the main Command Center.", accessory=home
+            )
         )
         panel.add_item(
             discord.ui.MediaGallery(

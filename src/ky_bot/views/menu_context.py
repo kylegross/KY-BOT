@@ -40,6 +40,10 @@ async def defer_menu(interaction, parent=None):
 async def display_menu(interaction, view, attachments, parent=None):
     """Edit the shared panel only for shared navigation, otherwise the current response."""
     parent = menu_parent(parent, interaction)
+    if parent is not None:
+        from ky_bot.views.admin_style import style_admin_menu
+
+        style_admin_menu(view, attachments)
     if parent is not None and getattr(parent, "panel_manager", None):
         return await parent.panel_manager.edit(parent, interaction, view, attachments)
     return await interaction.edit_original_response(

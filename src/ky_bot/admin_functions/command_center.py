@@ -197,6 +197,9 @@ class CommandCenterPanels:
                 await send_private(interaction, "The panel returned home. Open your menu again.")
                 return None
             view.timeout = None
+            from ky_bot.views.admin_style import style_admin_menu
+
+            style_admin_menu(view, uploads)
             try:
                 message = await entry.message.edit(
                     content=None,

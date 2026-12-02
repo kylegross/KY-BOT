@@ -138,7 +138,7 @@ class Menu(Panel):
                 await parent.refresh(i)
             self.stop()
 
-        self.row("**COMMAND CENTER**\n-# Return to the main menu.", button("Home", home))
+        self.row("**COMMAND CENTER**\n-# Return to the main Command Center.", button("Home", home))
         self.finish()
 
     async def interaction_check(self, i):

@@ -16,7 +16,7 @@ HEX_FIELDS = {
     "accent": "Accent",
     "color": "Color",
     "text_color": "Lettering",
-    "line_color": "Rule",
+    "line_color": "Lines",
     "header_text_color": "Header text",
     "footer_text_color": "Footer text",
 }
@@ -47,13 +47,13 @@ async def show_swatches(interaction):
 
 
 def swatch_row():
-    button = discord.ui.Button(label="Preset swatches")
+    button = discord.ui.Button(label="View color presets")
     button.callback = show_swatches
     return discord.ui.ActionRow(button)
 
 
 def swatch_option():
-    return discord.SelectOption(label="View preset swatches", value="__swatches")
+    return discord.SelectOption(label="View color presets", value="__swatches")
 
 
 class ColorReview(discord.ui.LayoutView):

@@ -6,8 +6,6 @@ from ky_bot.custom_embeds.model import FIELD_STYLES, styled
 
 PER_PAGE = 5
 HEADING_STYLES = dict(FIELD_STYLES) | {"custom": "Custom Discord formatting"}
-HEADING_STYLES["decorative"] = "KY BOT special heading"
-HEADING_STYLES["special"] = "Special Unicode lettering"
 BODY_STYLES = {
     "subtext": "Small muted text",
     **{key: value for key, value in HEADING_STYLES.items() if key != "decorative"},

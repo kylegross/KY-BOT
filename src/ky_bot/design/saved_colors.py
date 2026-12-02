@@ -166,8 +166,8 @@ class ColorLibrary(discord.ui.View):
             self.add_item(button)
         if len(self.colors) > 25:
             for label, callback, disabled in (
-                ("Previous colors", self.previous, self.page == 0),
-                ("More colors", self.next_page, (self.page + 1) * 25 >= len(self.colors)),
+                ("Previous page", self.previous, self.page == 0),
+                ("Next page", self.next_page, (self.page + 1) * 25 >= len(self.colors)),
             ):
                 button = discord.ui.Button(label=label, disabled=disabled, row=3)
                 button.callback = callback

@@ -9,26 +9,11 @@ import discord
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from ky_bot.design.collection import COLOURS, FINISHES
+from ky_bot.design.controls import FIELD_STYLES as FIELD_STYLES
+from ky_bot.design.controls import TEXT_STYLES
 from ky_bot.views.media import NoAltMediaGalleryItem
 
-STYLES = {
-    "bold": "Bold",
-    "italic": "Italic",
-    "bold_italic": "Bold italic",
-    "underline": "Underline",
-    "strike": "Strikethrough",
-    "spoiler": "Spoiler",
-    "heading": "Heading",
-    "quote": "Quote",
-    "code": "Monospace",
-    "special": "Special lettering · 𝙆𝙔 𝘽𝙊𝙏",
-}
-FIELD_STYLES = {
-    "plain": "Plain text",
-    "large": "Large heading",
-    "decorative": "KY BOT heading",
-    **STYLES,
-}
+STYLES = TEXT_STYLES
 MAX_SECTIONS = 5
 PRESETS = {
     **{COLOURS[key][1:]: name for key, name in FINISHES.items()},
@@ -311,9 +296,7 @@ def render(data):
                 layout = section.get("line_layout") or data["line_layout"]
                 if layout == "text" or (layout is None and data["line_finish"] == "off"):
                     panel.add_item(discord.ui.Separator(spacing=discord.SeparatorSpacing.large))
-                decorative(
-                    section["heading"], f"custom_section_{index}.png", layout
-                )
+                decorative(section["heading"], f"custom_section_{index}.png", layout)
                 if section["body"].strip():
                     panel.add_item(discord.ui.TextDisplay(section["body"]))
             if data["footer_text"]:

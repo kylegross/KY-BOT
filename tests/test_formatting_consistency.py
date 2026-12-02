@@ -69,6 +69,13 @@ class FormattingConsistencyTests(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(view.total_children_count, 40)
         assert_footer_dividers(self, view)
         labels = [item.label for item in buttons(view)]
+        for item in view.walk_children():
+            if isinstance(item, discord.ui.Select) and set(FINISHES) <= {
+                option.value for option in item.options
+            }:
+                presets = [option for option in item.options if option.value in FINISHES]
+                self.assertEqual([option.label for option in presets], list(FINISHES.values()))
+                self.assertEqual([option.description for option in presets], list(COLOURS.values()))
         self.assertIn("Preview", labels)
         if image:
             self.assertIn("Saved colors", labels)

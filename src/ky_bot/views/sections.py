@@ -83,6 +83,9 @@ def section_dividers(
     normalize_descriptions: bool = True,
 ) -> None:
     """Space introductions, adjacent sections and navigation without doubling rules."""
+    from ky_bot.design.controls import normalize_appearance_controls
+
+    normalize_appearance_controls(panel)
     # Nested pages return one level; never stack a root shortcut beside Back.
     has_back = any(
         isinstance(item, discord.ui.Button)
@@ -108,7 +111,7 @@ def section_dividers(
                 if not child.children:
                     panel.remove_item(child)
     # Home always belongs beside its destination text, as a right-side accessory.
-    home_text = "**COMMAND CENTER**\nReturn to the main menu."
+    home_text = "**COMMAND CENTER**\n-# Return to the main Command Center."
     for child in list(panel.children):
         if (
             isinstance(child, discord.ui.Section)

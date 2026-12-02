@@ -385,7 +385,7 @@ class CustomEmbedTests(unittest.IsolatedAsyncioTestCase):
                     item
                     for item in view.walk_children()
                     if isinstance(item, discord.ui.Select)
-                    and item.placeholder == f"Choose KY BOT {key} colors"
+                    and item.placeholder == f"Choose {key} image colors"
                 )
                 self.assertEqual(
                     [option.value for option in picker.options],
@@ -406,7 +406,7 @@ class CustomEmbedTests(unittest.IsolatedAsyncioTestCase):
             item
             for item in view.walk_children()
             if isinstance(item, discord.ui.Select)
-            and item.placeholder == "Choose KY BOT footer colors"
+            and item.placeholder == "Choose footer image colors"
         )
         picker._values = ["palette:Rose Quartz"]
         with patch.object(session, "show", new=AsyncMock()):
@@ -450,7 +450,7 @@ class CustomEmbedTests(unittest.IsolatedAsyncioTestCase):
             item
             for item in view.walk_children()
             if isinstance(item, discord.ui.Select)
-            and item.placeholder == "Choose a heading line color"
+            and item.placeholder == "Choose a line color"
         )
         line_picker._values = ["red_iridescent"]
         with patch.object(session, "show", new=AsyncMock()):
@@ -696,7 +696,7 @@ class CustomEmbedTests(unittest.IsolatedAsyncioTestCase):
             and x.accessory.label == "Home"
         )
         self.assertEqual(
-            home.children[0].content, "**COMMAND CENTER**\n-# Return to the main menu."
+            home.children[0].content, "**COMMAND CENTER**\n-# Return to the main Command Center."
         )
         view.stop()
 

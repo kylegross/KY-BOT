@@ -97,8 +97,10 @@ class Edit(discord.ui.Modal):
         self.revision = menu.revision
         self.fields = {}
         for key, label, value, limit in fields:
+            from ky_bot.design.controls import color_field_label
+
             item = discord.ui.TextInput(
-                label=label[:45],
+                label=color_field_label(key, label)[:45],
                 default=str(value),
                 required=False,
                 max_length=limit,
@@ -1054,7 +1056,7 @@ class Admin(Panel):
             if getattr(parent, "back_menu", None):
                 self.row("LOGS", "Return to the log categories.", "Back", self.back_logs)
             else:
-                self.row("COMMAND CENTER", "Return to the main menu.", "Home", self.home)
+                self.row("COMMAND CENTER", "Return to the main Command Center.", "Home", self.home)
         else:
             self.row(
                 "PREVIOUS MENU",

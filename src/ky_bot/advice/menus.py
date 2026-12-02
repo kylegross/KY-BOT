@@ -8,6 +8,7 @@ from ky_bot.confessions.command import destination
 from ky_bot.confessions.menus import Artwork
 from ky_bot.design.collection import FINISHES as COLOR_NAMES
 from ky_bot.design.color_review import preview_hex, show_swatches, swatch_option, swatch_row
+from ky_bot.design.controls import color_field_label
 from ky_bot.errors import report_error, send_private
 from ky_bot.views.menu_context import display_menu, menu_parent
 from ky_bot.views.save_notice import mark_saved, take_notice
@@ -27,7 +28,7 @@ class Edit(discord.ui.Modal):
         self.callback, self.fields = callback, {}
         for key, label, value, limit, required, paragraph in fields:
             field = discord.ui.TextInput(
-                label=label,
+                label=color_field_label(key, label),
                 default="" if value is None else str(value),
                 max_length=limit,
                 required=required,

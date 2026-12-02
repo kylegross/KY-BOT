@@ -371,7 +371,7 @@ class Menu(discord.ui.LayoutView):
             discord.ui.Section(
                 "**BACK**\nReturn to Logs."
                 if nested
-                else "**COMMAND CENTER**\nReturn to the main menu."
+                else "**COMMAND CENTER**\nReturn to the main Command Center."
                 if command_center is not None
                 else "**PRIVATE ADMIN CONTROLS**\nOnly you can use this menu.",
                 accessory=item,

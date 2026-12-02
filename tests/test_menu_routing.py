@@ -90,12 +90,12 @@ class MenuRoutingTests(unittest.IsolatedAsyncioTestCase):
         labels = {
             item.label for item in settings.walk_children() if isinstance(item, discord.ui.Button)
         }
-        self.assertIn("Back to Logs", labels)
+        self.assertIn("Back", labels)
         self.assertNotIn("Home", labels)
         self.assertNotIn("Refresh", labels)
-        self.assertNotIn("Back", labels)
+        self.assertNotIn("Back to Logs", labels)
         self.assertTrue(logs.is_finished())
-        await control(settings, "Back to Logs").callback(self.interaction())
+        await control(settings, "Back").callback(self.interaction())
         restored = self.manager.entries[1].view
         self.assertIsInstance(restored, LogMenu)
         self.assertIsNot(restored, logs)
@@ -143,7 +143,7 @@ class MenuRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(settings.panel_manager)
         self.assertEqual(settings.section, "logging")
         home = self.interaction(True)
-        await control(settings, "Back to Logs").callback(home)
+        await control(settings, "Back").callback(home)
         self.assertIsInstance(home.edit_original_response.await_args.kwargs["view"], LogMenu)
         self.message.edit.assert_not_awaited()
         self.assertFalse(self.parent.is_finished())
@@ -232,7 +232,7 @@ class MenuRoutingTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("Back", labels)
             self.assertNotIn("Refresh", labels)
         self.parent.show_section("welcome_design")
-        self.assertIsNotNone(control(self.parent, "Back to Welcome"))
+        self.assertIsNotNone(control(self.parent, "Back"))
 
     async def test_checklist_log_picker_and_save_stay_on_shared_panel(self):
         from ky_bot.confessions.checklist_logs import ChecklistLogs
@@ -277,7 +277,7 @@ class MenuRoutingTests(unittest.IsolatedAsyncioTestCase):
         store.update_board.assert_called_once_with(20, log_channel=30)
         self.assertEqual(view.revision, "second")
         self.assertFalse(view.is_finished())
-        await control(view, "Back to Logs").callback(self.interaction())
+        await control(view, "Back").callback(self.interaction())
         self.assertIsInstance(self.manager.entries[1].view, LogMenu)
         self.assertFalse(self.manager.entries[1].view.is_finished())
 

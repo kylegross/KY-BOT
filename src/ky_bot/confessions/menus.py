@@ -7,6 +7,7 @@ import io
 import discord
 from PIL import Image
 
+from ky_bot.design.controls import color_field_label
 from ky_bot.errors import report_error, send_private
 from ky_bot.views.media import NoAltMediaGalleryItem
 from ky_bot.views.menu_context import defer_menu, display_menu, menu_parent, private_parent
@@ -118,7 +119,7 @@ class Edit(discord.ui.Modal):
         self.fields = {}
         for key, label, limit in fields:
             item = discord.ui.TextInput(
-                label=label,
+                label=color_field_label(key, label),
                 default="" if menu.config[key] is None else str(menu.config[key]),
                 max_length=limit,
                 required=key
@@ -1275,7 +1276,7 @@ class Admin(discord.ui.LayoutView):
             if self.parent:
                 panel.add_item(
                     discord.ui.Section(
-                        "**COMMAND CENTER**\nReturn to the main menu.",
+                        "**COMMAND CENTER**\nReturn to the main Command Center.",
                         accessory=self.button("Home", home),
                     )
                 )

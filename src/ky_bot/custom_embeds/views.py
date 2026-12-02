@@ -6,6 +6,7 @@ from importlib.resources import files
 
 import discord
 
+from ky_bot.design.controls import color_field_label
 from ky_bot.errors import report_error, send_private
 from ky_bot.views.media import NoAltMediaGalleryItem
 from ky_bot.views.menu_context import defer_menu, display_menu, menu_parent
@@ -286,7 +287,7 @@ class Library(Base):
             self.stop()
 
         self.row(
-            "**COMMAND CENTER**\nReturn to the main menu."
+            "**COMMAND CENTER**\nReturn to the main Command Center."
             if parent
             else "**PRIVATE EDITOR**\nYour drafts stay saved when you close this menu.",
             button("Home" if parent else "Close", home),
@@ -562,7 +563,7 @@ class EditModal(discord.ui.Modal):
             specs = specs[:2] if mode == "header_image_text" else specs[2:]
         for key, label, value, limit, required in specs:
             field = discord.ui.TextInput(
-                label=label,
+                label=color_field_label(key, label),
                 default=value,
                 max_length=limit,
                 required=required,

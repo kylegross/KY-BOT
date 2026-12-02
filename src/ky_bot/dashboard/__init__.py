@@ -146,7 +146,9 @@ class Dashboard:
         user_id = self.session_user(request)
         if user_id is not None:
             picker = (
-                self.command_center.selector(user_id, guide=True) if self.command_center else ""
+                self.command_center.selector(user_id, guide=True)
+                if self.command_center and self.command_center.has_admin_servers(user_id)
+                else ""
             )
             developer = (
                 self.developer_portal.navigation
@@ -154,7 +156,11 @@ class Dashboard:
                 else ""
             )
             return command_guide(
-                sidebar(server_navigation=developer, invite_button=self.install_button()), picker
+                sidebar(
+                    server_navigation=developer,
+                    invite_button=self.install_button() if picker or developer else "",
+                ),
+                picker,
             )
         html = (STATIC / "signin.html").read_text(encoding="utf-8")
         notice = (
@@ -277,7 +283,7 @@ def create_app(settings: DashboardSettings, http: ClientSession, bot=None) -> we
         key = guide_key(request)
         picker = (
             dashboard.command_center.selector(user, help_guide=key)
-            if dashboard.command_center
+            if dashboard.command_center and dashboard.command_center.has_admin_servers(user)
             else ""
         )
         developer = (
@@ -287,7 +293,7 @@ def create_app(settings: DashboardSettings, http: ClientSession, bot=None) -> we
         )
         navigation = sidebar(
             server_navigation=developer,
-            invite_button=dashboard.install_button(),
+            invite_button=dashboard.install_button() if picker or developer else "",
             home_current=False,
             help_current=key,
         )

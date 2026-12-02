@@ -425,7 +425,7 @@ class KnownPanel(discord.ui.LayoutView):
             home.callback = close
             panel.add_item(
                 discord.ui.Section(
-                    "**COMMAND CENTER**\n-# Return to the main menu.", accessory=home
+                    "**COMMAND CENTER**\n-# Return to the main Command Center.", accessory=home
                 )
             )
         else:

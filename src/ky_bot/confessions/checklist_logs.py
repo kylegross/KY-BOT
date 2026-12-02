@@ -97,7 +97,7 @@ class ChecklistLogs(discord.ui.LayoutView):
         button.callback = home
         panel.add_item(
             discord.ui.Section(
-                "**COMMAND CENTER**\nReturn to the main menu."
+                "**COMMAND CENTER**\nReturn to the main Command Center."
                 if self.parent is not None
                 else "**CHECKLIST LOGS**\nClose these settings.",
                 accessory=button,

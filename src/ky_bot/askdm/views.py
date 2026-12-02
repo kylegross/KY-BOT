@@ -496,7 +496,7 @@ class Admin(Panel):
         self.row(
             "**BACK**\nReturn to the previous menu."
             if nested
-            else "**COMMAND CENTER**\nReturn to the main menu.",
+            else "**COMMAND CENTER**\nReturn to the main Command Center.",
             button("Back" if nested else "Home", home),
         )
         self.finish()
