@@ -433,6 +433,7 @@ for (const picker of document.querySelectorAll("[data-contest-layouts]")) {
   const editors = [...custom.querySelectorAll("[data-palette-editor]")];
   const preview = form.querySelector("[data-preview-contest]");
   const status = form.querySelector("[data-design-status]");
+  const colors = [...form.querySelectorAll("[data-preview-color]")];
   const images = [...picker.querySelectorAll("[data-layout-preview]")];
   const previewURL = new URL("styles", images[0].src);
   const select = key => {
@@ -442,12 +443,43 @@ for (const picker of document.querySelectorAll("[data-contest-layouts]")) {
     }
   };
   const updatePalette = () => {
-    custom.hidden = palette.value !== "custom";
+    const isCustom = palette.value === "custom";
+    custom.classList.toggle("contest-preset", !isCustom);
+    const values = {};
     for (const swatch of swatches) {
-      const value = form.elements.namedItem("metallic_" + swatch.dataset.paletteSwatch).value;
+      const key = swatch.dataset.paletteSwatch;
+      const value = form.elements.namedItem("metallic_" + key).value;
       const hex = /^#?[0-9a-f]{6}$/i.test(value) ? "#" + value.replace(/^#/, "") : "";
-      swatch.querySelector("i").style.backgroundColor = hex;
+      values[key] = hex;
       swatch.querySelector("span").textContent = hex || "Automatic";
+    }
+    if (!isCustom) {
+      for (const key of Object.keys(values)) values[key] = "";
+      values.base = palette.value;
+    }
+    const base = values.base || "#D6E2F3";
+    const rgb = base.slice(1).match(/../g).map(channel => parseInt(channel, 16));
+    const toHex = parts => "#" + parts.map(value => Math.round(value).toString(16).padStart(2, "0")).join("").toUpperCase();
+    const [red, green, blue] = rgb;
+    const max = Math.max(...rgb);
+    const delta = max - Math.min(...rgb);
+    const hue = !delta ? 0 : max === red ? (green - blue) / delta
+      : max === green ? (blue - red) / delta + 2 : (red - green) / delta + 4;
+    const automatic = {
+      base,
+      highlight: toHex(rgb.map(value => value * 0.18 + 255 * 0.82)),
+      shadow: toHex(rgb.map(value => value * 0.16)),
+      accent: hsvToHex((hue * 60 + 46.8 + 360) % 360,
+        Math.max(25, max ? 75 * delta / max : 0), Math.max(85, max * 100 / 255)),
+    };
+    for (const chip of colors) {
+      const color = values[chip.dataset.previewColor] || automatic[chip.dataset.previewColor];
+      chip.style.backgroundColor = color;
+      chip.title = color;
+    }
+    for (const swatch of swatches) {
+      const key = swatch.dataset.paletteSwatch;
+      swatch.querySelector("i").style.backgroundColor = values[key] || automatic[key];
     }
   };
   let revision = 0;
@@ -460,6 +492,7 @@ for (const picker of document.querySelectorAll("[data-contest-layouts]")) {
     swatch.addEventListener("click", () => select(swatch.dataset.paletteSwatch));
   }
   form.addEventListener("input", changed);
+  palette.addEventListener("change", changed);
   form.addEventListener("accent-preview", changed);
   preview.addEventListener("click", async () => {
     const version = revision;
@@ -504,5 +537,6 @@ for (const picker of document.querySelectorAll("[data-contest-layouts]")) {
   select("base");
   updatePalette();
   custom.querySelector("[data-contest-swatches]").hidden = false;
+  form.querySelector("[data-palette-colors]").hidden = false;
   preview.hidden = false;
 }

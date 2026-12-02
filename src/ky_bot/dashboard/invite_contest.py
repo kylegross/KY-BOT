@@ -72,7 +72,8 @@ def layout_picker(guild, config, *, fresh=False):
     query = "?fresh=1" if fresh else ""
     return (
         f'<fieldset class="contest-layout-picker" data-contest-layouts data-fresh="{int(fresh)}">'
-        '<legend>Discord leaderboard style</legend><div class="contest-layout-grid">'
+        "<legend>Preview gallery</legend><p>Choose a leaderboard style and preview your palette "
+        'across all three.</p><div class="contest-layout-grid">'
         + "".join(
             f'<label><span><input type="radio" name="style" value="{style}"'
             f"{' checked' if config['style'] == style else ''}> {escape(name)}</span>"
@@ -84,7 +85,7 @@ def layout_picker(guild, config, *, fresh=False):
     )
 
 
-def palette_editor(config):
+def palette_editor(config, *, save_label="Save design"):
     palette = config.get("metallic_palette") or {"base": config["accent"]}
     swatches, editors = [], []
     for key, label in PALETTE_FIELDS.items():
@@ -100,7 +101,7 @@ def palette_editor(config):
         )
     finish = config["accent"] if not config.get("metallic_palette") else "custom"
     return (
-        '<section class="contest-palette" data-contest-palette><h3>Metallic palette</h3>'
+        '<section class="contest-palette" data-contest-palette><h3>Custom metallic palette</h3>'
         + choice(
             "palette",
             "Accent finish",
@@ -110,11 +111,19 @@ def palette_editor(config):
         + '<div class="contest-palette-grid" data-custom-palette>'
         '<div class="contest-swatches" data-contest-swatches hidden>'
         + "".join(swatches)
-        + '</div><div class="contest-palette-editors">'
+        + '<p>Choose a swatch to edit it.</p></div><div class="contest-palette-editors">'
         + "".join(editors)
-        + '</div></div><div class="setting-actions"><button class="button" type="button" '
+        + '</div><div class="contest-palette-review"><h4>Palette preview</h4>'
+        '<div class="contest-palette-colors" data-palette-colors hidden>'
+        + "".join(
+            f'<span data-preview-color="{key}" role="img" aria-label="{label}"></span>'
+            for key, label in PALETTE_FIELDS.items()
+        )
+        + "</div><p>Apply the draft palette to all three examples.</p>"
+        '<div class="setting-actions"><button class="button primary" type="button" '
         "data-preview-contest hidden>Preview all styles</button>"
-        '<p data-design-status role="status"></p></div></section>'
+        f'<button class="button" type="submit">{save_label}</button></div>'
+        '<p data-design-status role="status"></p></div></div></section>'
     )
 
 
@@ -141,16 +150,18 @@ def artwork_editor(config):
 
     return (
         '<section class="contest-artwork"><h3>Artwork &amp; lettering</h3>'
-        "<details><summary>Header</summary>"
+        "<details><summary><span>Header</span><small>Image · Title</small></summary>"
         + field("title", "Header text", config["title"], 'required maxlength="48"')
         + upload("header", "Header image")
         + finish("header")
-        + "</details><details><summary>Leaderboard</summary>"
+        + "</details><details><summary><span>Leaderboard</span>"
+        "<small>Background · Winner card</small></summary>"
         + upload("standings", "Leaderboard background")
         + finish("standings")
         + upload("winner", "Winner card image")
         + finish("winner")
-        + "</details><details><summary>Footer</summary>"
+        + "</details><details><summary><span>Footer</span>"
+        "<small>Image · Emoji or emblem</small></summary>"
         + upload("footer", "Footer image")
         + finish("footer")
         + field(
@@ -201,9 +212,7 @@ async def contest_forms(center, guild):
         + artwork_editor(config)
         + choice("limit", "Rankings shown", {3: "Top 3", 5: "Top 5", 10: "Top 10"}, config["limit"])
     )
-    cards = [
-        form("settings", "Schedule & Leaderboard", settings, "Save contest design", upload=True)
-    ]
+    cards = [form("settings", "Schedule & Leaderboard", settings, None, upload=True)]
     if contest:
         base = f"{MANAGE}{guild.id}/invite-contest/preview/"
         images = "".join(
@@ -224,12 +233,15 @@ async def contest_forms(center, guild):
             new_settings = new_settings.replace(
                 artwork_editor(config), artwork_editor(new_config), 1
             )
+            new_settings = new_settings.replace(
+                palette_editor(config), palette_editor(config, save_label="Create a new contest"), 1
+            )
             cards.append(
                 form(
                     "new",
                     "Start Another Contest",
                     new_settings,
-                    "Create a new contest",
+                    None,
                     upload=True,
                 )
             )

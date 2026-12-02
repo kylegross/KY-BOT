@@ -58,6 +58,7 @@ nav details a { padding-left: 1.75rem; color: var(--muted); }
 .nav-heading img { display: block; width: auto; height: auto; max-height: 0.75rem; max-width: 100%; }
 .sidebar-title { width: auto; height: auto; max-height: 0.75rem; max-width: 82%; vertical-align: middle; }
 .contest-preview img { display: block; width: 100%; height: auto; margin-top: 0.5rem; }
+.contest-layout-picker > p { margin: 0 0 0.55rem; }
 .contest-layout-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 0.65rem; }
 .contest-layout-grid label {
   grid-template-rows: auto 1fr;
@@ -101,22 +102,59 @@ nav details a { padding-left: 1.75rem; color: var(--muted); }
   border: 1px solid var(--border);
   border-radius: 0.6rem;
 }
-.contest-palette-grid { display: flex; flex-wrap: wrap; align-items: start; gap: 0.75rem; }
+.contest-palette > h3, .contest-artwork > h3 { padding: 0; }
+.contest-palette { container-type: inline-size; }
+.contest-palette-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.22fr) minmax(0, 1.12fr);
+  gap: 0.8rem;
+  align-items: start;
+}
 .contest-palette-grid[hidden], .contest-palette [hidden] { display: none; }
-.contest-swatches { flex: 1 1 13rem; display: grid; gap: 0.4rem; }
-.contest-palette-editors { flex: 2 1 20rem; min-width: 0; }
+.contest-swatches { display: grid; gap: 0.4rem; min-width: 0; }
+.contest-swatches p { margin-top: 0.3rem; }
+.contest-palette-editors { min-width: 0; }
+.contest-palette-editors fieldset { margin: 0; background: #111620; }
+.contest-palette-editors .color-picker { flex-wrap: nowrap; padding: 0; gap: 0.5rem; }
+.contest-palette-editors .color-wheel { width: min(6.5rem, 39%); }
+.contest-palette-editors .color-controls { flex-basis: 0; }
+.contest-palette-editors .color-visual, .contest-palette-editors .color-controls { gap: 0.35rem; }
+.contest-palette-editors label { gap: 0.2rem; font-size: 0.82rem; }
+.contest-palette-editors .color-preview { min-height: 1.55rem; }
+.contest-palette-editors input[data-hex] { width: 100%; padding: 0.35rem; }
+.contest-palette-review { display: grid; gap: 0.55rem; min-width: 0; }
+.contest-palette-review h4 { margin: 0; }
+.contest-palette-colors { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem; }
+.contest-palette-colors span { height: 2rem; border: 1px solid #667890; border-radius: 0.3rem; }
+.contest-palette-review .button { padding-inline: 0.55rem; font-size: 0.85rem; }
+.contest-palette-grid.contest-preset { grid-template-columns: minmax(0, 1fr); }
+.contest-preset .contest-swatches, .contest-preset .contest-palette-editors { display: none; }
+.contest-preset .contest-palette-review { max-width: 22rem; }
 .contest-swatches button {
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
   gap: 0.5rem;
   text-align: left;
+  padding-inline: 0.45rem;
+  font-size: 0.85rem;
 }
 .contest-swatches button[aria-pressed="true"] { border-color: var(--accent); }
 .contest-swatches i { width: 1rem; height: 1rem; border: 1px solid var(--border); border-radius: 0.2rem; }
 .contest-swatches span { color: var(--muted); font-size: 0.825rem; }
 .contest-artwork details { border: 1px solid var(--border); border-radius: 0.45rem; padding: 0.65rem; }
+.contest-artwork summary span { font-weight: 650; margin-right: auto; }
+.contest-artwork summary small { color: var(--muted); text-align: right; }
 .contest-artwork details label { margin-top: 0.55rem; }
+@container (max-width: 40rem) {
+  .contest-palette-grid:not(.contest-preset) {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  }
+  .contest-palette-review { grid-column: 1 / -1; }
+}
+@container (max-width: 27rem) {
+  .contest-palette-grid:not(.contest-preset) { grid-template-columns: minmax(0, 1fr); }
+}
 .sign-out { margin: auto 0.75rem 0; padding-top: 1rem; }
 .developer-grid { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 1.8fr); gap: 0.8rem; }
 .developer-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 0.75rem; }
@@ -145,7 +183,7 @@ nav details a { padding-left: 1.75rem; color: var(--muted); }
 main { width: 100%; }
 .dashboard > main {
   --page-padding: clamp(1rem, 4vw, 3.5rem);
-  max-width: calc(800px + 2 * var(--page-padding));
+  max-width: calc(1000px + 2 * var(--page-padding));
   padding: var(--page-padding);
 }
 .intro, .settings-heading {

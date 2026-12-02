@@ -50,7 +50,7 @@ def server_icon(guild):
 
 def form(action, title, fields, button, *, upload=False, secondary=""):
     enctype = ' enctype="multipart/form-data"' if upload else ""
-    submit = f'<button class="button primary" type="submit">{button}</button>'
+    submit = f'<button class="button primary" type="submit">{button}</button>' if button else ""
     controls = f'<div class="setting-actions">{submit}{secondary}</div>' if secondary else submit
     return (
         f'<article class="setting"><h2>{title}</h2><form method="post"{enctype}>'
