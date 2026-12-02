@@ -506,6 +506,8 @@ class Admin(Panel):
 
 
 def uploads(profile=None, view=None):
+    from ky_bot.design.menu_introductions import introduce_files
+
     if isinstance(view, PublicPanel):
         from ky_bot.confessions.headings import title_image
         from ky_bot.design.menu_design import default_profile
@@ -521,9 +523,10 @@ def uploads(profile=None, view=None):
         return _base_uploads(profile) + [
             discord.File(io.BytesIO(prompt), filename="ask_prompt.png")
         ]
-    return _base_uploads(profile) + strip_files(
+    attachments = _base_uploads(profile) + strip_files(
         getattr(view, "category_menu", "askdm"),
         (profile or {}).get("style", "dark_silver"),
         (profile or {}).get("text_color"),
         (profile or {}).get("line_color"),
     )
+    return introduce_files(attachments, "askdm" if isinstance(view, Admin) else "")

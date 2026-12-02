@@ -304,6 +304,10 @@ class KnownPanel(discord.ui.LayoutView):
         title = "COMMAND CENTER 𖥸 KNOWN ISSUES" if admin else "KNOWN ISSUES"
         profile = default_profile("settings:overview") | {"_rotated_divider": admin}
         header, footer = await asyncio.to_thread(render_menu, profile, title)
+        if admin:
+            from ky_bot.design.menu_introductions import with_introduction
+
+            header = await asyncio.to_thread(with_introduction, header, "known_issues")
         panel = discord.ui.Container(accent_colour=0xD6E2F3)
         panel.add_item(
             discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://issues_header.png"))

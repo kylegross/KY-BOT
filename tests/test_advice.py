@@ -1,4 +1,5 @@
 import copy
+import io
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,6 +8,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import discord
 from navigation_audit import assert_footer_dividers
+from PIL import Image
 
 from ky_bot.advice.command import Advice, Confirm
 from ky_bot.advice.menus import Admin
@@ -18,11 +20,13 @@ from ky_bot.confessions.headings import DIVIDER
 class AdviceTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         # Exercise real component trees without repeatedly regenerating shared brand artwork.
+        placeholder = io.BytesIO()
+        Image.new("RGBA", (1600, 280)).save(placeholder, format="PNG")
         for target in (
             "ky_bot.advice.panels.standard_artwork",
             "ky_bot.advice.panels.heading_image",
         ):
-            patcher = patch(target, return_value=b"image-placeholder")
+            patcher = patch(target, return_value=placeholder.getvalue())
             patcher.start()
             self.addCleanup(patcher.stop)
         self.store = await Store.open(":memory:")

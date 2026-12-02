@@ -30,6 +30,7 @@ EXTENSIONS = (
     "ky_bot.advice.command",
     "ky_bot.media_removal.command",
     "ky_bot.moderation.command",
+    "ky_bot.roles.command",
     "ky_bot.custom_embeds.command",
     "ky_bot.stealing.command",
     "ky_bot.tickets.command",

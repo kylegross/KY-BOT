@@ -774,6 +774,9 @@ class CardFormatting(discord.ui.Modal):
 
 
 def artwork(design, page="main"):
-    return _base_artwork(design, page) + strip_files(
+    from ky_bot.design.menu_introductions import introduce_files
+
+    attachments = _base_artwork(design, page) + strip_files(
         "leveling", design["style"], design.get("text_color")
     )
+    return introduce_files(attachments, "leveling" if page == "main" else "")

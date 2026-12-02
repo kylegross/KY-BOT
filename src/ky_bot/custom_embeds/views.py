@@ -1322,7 +1322,10 @@ class DeleteConfirm(Base):
 
 
 def editor_artwork(view=None):
+    from ky_bot.design.menu_introductions import introduce_files
+
     menu = view.strip_menu if view is not None else "custom_embeds:library"
-    return _base_editor_artwork(getattr(view, "header_mode", None)) + strip_files(
+    attachments = _base_editor_artwork(getattr(view, "header_mode", None)) + strip_files(
         menu, "silver_neon"
     )
+    return introduce_files(attachments, menu)

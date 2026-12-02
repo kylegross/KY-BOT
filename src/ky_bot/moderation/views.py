@@ -19,7 +19,9 @@ def safe(text):
 
 
 def artwork(view=None):
-    return [
+    from ky_bot.design.menu_introductions import introduce_files
+
+    attachments = [
         discord.File(
             io.BytesIO(files("ky_bot.design").joinpath("assets", folder, name).read_bytes()),
             filename=name,
@@ -33,6 +35,8 @@ def artwork(view=None):
         if view is not None and hasattr(view, "category_titles")
         else strip_files("moderation", "silver_neon")
     )
+    key = "moderation" if view is None or isinstance(view, Menu) else ""
+    return introduce_files(attachments, key)
 
 
 async def display(interaction, view):

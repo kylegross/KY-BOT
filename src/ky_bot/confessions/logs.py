@@ -313,6 +313,9 @@ class LogMenu(discord.ui.LayoutView):
         section_dividers(panel)
         self.add_item(panel)
         attachments = uploads(config)
+        from ky_bot.design.menu_introductions import introduce_files
+
+        introduce_files(attachments, "logs")
         import io
 
         attachments.extend(

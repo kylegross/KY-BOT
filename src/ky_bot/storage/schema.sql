@@ -121,3 +121,11 @@ CREATE TABLE IF NOT EXISTS media_removal_channels (job TEXT NOT NULL, channel BI
 CREATE TABLE IF NOT EXISTS media_removal_issues (job TEXT NOT NULL, scope TEXT NOT NULL, PRIMARY KEY(job,scope));
 
 CREATE TABLE IF NOT EXISTS media_removal_requests (job TEXT NOT NULL, actor BIGINT NOT NULL, requested DOUBLE PRECISION NOT NULL, PRIMARY KEY(job,actor));
+
+-- Command Center role management.
+CREATE TABLE IF NOT EXISTS role_settings (guild BIGINT PRIMARY KEY, revision TEXT NOT NULL, config TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS role_jobs (id TEXT PRIMARY KEY, guild BIGINT NOT NULL, actor BIGINT NOT NULL, state TEXT NOT NULL, created DOUBLE PRECISION NOT NULL, data TEXT NOT NULL, lease TEXT NOT NULL, lease_until DOUBLE PRECISION NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS role_jobs_active ON role_jobs(guild) WHERE state='running';
+CREATE TABLE IF NOT EXISTS role_pending (guild BIGINT NOT NULL, member BIGINT NOT NULL, rule TEXT NOT NULL, joined DOUBLE PRECISION NOT NULL, due DOUBLE PRECISION NOT NULL, PRIMARY KEY(guild,member,rule));
+CREATE TABLE IF NOT EXISTS role_history (id TEXT PRIMARY KEY, guild BIGINT NOT NULL, actor BIGINT NOT NULL, created DOUBLE PRECISION NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS role_history_guild ON role_history(guild,created);

@@ -1090,3 +1090,30 @@ hex or saved colors are selected. The same paint path covers Command Center cate
 DM/FR headings, Confessions, Advice, Custom Embeds, Media Removal, ticket topics/text sections,
 and checklist headings/footer lettering. Native Discord body text and independent line-color
 settings keep their existing behavior. Republish member-facing panels to regenerate their images.
+
+
+## Role Management (Command Center)
+
+Open **General Settings → Role Management** as an administrator. Assign Roles and
+Remove Roles support multiple roles, selected people, everyone, or members with
+specified roles. Humans are selected by default; bots and exclusions are optional.
+Review the matching-member count before confirming. Role History shows progress,
+results, stop controls, and a reviewed retry for failed members. Completed changes
+are retained when stopping an operation. One bulk operation runs per server.
+
+Autoroles supports multiple join rules, humans/bots, role exclusions, an optional
+delay, and waiting for membership screening (enabled by default). Rules affect future
+joins. Pending timers and bulk progress survive restarts. Removed or paused rules
+cancel their pending work. Role assignment requires KY BOT to have Manage Roles;
+selected roles must be below both the administrator and KY BOT in the role hierarchy.
+The initiating administrator's permissions are checked again during execution.
+
+Self-Assign Roles publishes persistent dropdown menus with single or multiple choices.
+Members can clear their choices; only roles offered by that menu are changed.
+Staff/management roles and integration-managed roles cannot be offered. Paused,
+deleted, moved, or stale menus cannot assign roles. Up to 25 roles fit in one menu;
+up to 25 autorole rules and 25 self-assign menus can be saved per server.
+
+Role settings, history, join timers and bulk operations use SQLite or PostgreSQL.
+The dashboard does not expose these new controls yet. Reopen or refresh Command Center
+menus after restarting the bot to see the new controls and centered header introductions.

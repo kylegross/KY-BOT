@@ -151,6 +151,7 @@ class Tickets(commands.Cog):
 
     async def appearance(self, guild, view):
         from ky_bot.design.menu_design import automation_profile, render_menu
+        from ky_bot.design.menu_introductions import with_introduction
         from ky_bot.views.menu_strips import strip_files
 
         _, profiles = await self.bot.server_settings.repository.get_designs(guild)
@@ -158,6 +159,8 @@ class Tickets(commands.Cog):
         profile["title"] = "COMMAND CENTER 𖥸 TICKETS"
         profile["_rotated_divider"] = True
         header, footer = await asyncio.to_thread(render_menu, profile, "TICKETS")
+        if isinstance(view, Admin):
+            header = await asyncio.to_thread(with_introduction, header, "tickets")
         from ky_bot.design.collection import COLOURS
 
         view.panel.accent_colour = int(COLOURS[profile["style"]][1:], 16)

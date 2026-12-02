@@ -22,6 +22,9 @@ async def open_setup(cog, parent, interaction):
     header, footer = await asyncio.to_thread(
         render_menu, profile, "COMMAND CENTER 𖥸 CHECKLIST SETUP"
     )
+    from ky_bot.design.menu_introductions import with_introduction
+
+    header = await asyncio.to_thread(with_introduction, header, "checklist_setup")
     files = [
         discord.File(io.BytesIO(header), filename="checklist_setup_header.png"),
         discord.File(io.BytesIO(footer), filename="checklist_setup_footer.png"),

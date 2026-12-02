@@ -62,16 +62,19 @@ def automation_profile(profiles, key):
 
 
 def automation_files(key, profile, names, *, match_frames=False):
+    from ky_bot.design.menu_introductions import introduce_files
+
     profile = dict(profile or automation_profile({}, key))
     profile["title"] = "GENERAL SETTINGS 𖥸 " + (profile["title"] or key.upper())
     profile["_rotated_divider"] = True
     from ky_bot.views.menu_strips import strip_files
 
-    return menu_files(
+    attachments = menu_files(
         profile, profile["title"], key.upper() + " SETTINGS", names, match_frames=match_frames
     ) + strip_files(
         "automation", profile["style"], profile.get("text_color"), profile.get("line_color")
     )
+    return introduce_files(attachments, key)
 
 
 def decode(value):

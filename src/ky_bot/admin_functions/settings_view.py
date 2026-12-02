@@ -279,6 +279,11 @@ class SettingsView(discord.ui.LayoutView):
                 row(f"**{title}**\n-# {description}", self.automation_navigation(cog_name))
             separator()
             row(
+                "**ROLE MANAGEMENT**\n-# Member roles, autoroles, self-assign menus and history.",
+                self.automation_navigation("RoleManagement"),
+            )
+            separator()
+            row(
                 "**MENU APPEARANCE**\n**CUSTOMIZATIONS**\n"
                 "-# Customize KY BOT menus together, preview, then apply.",
                 self.button("Manage", self.open_embed_design),
@@ -872,8 +877,12 @@ def settings_group(section: str, home_page: int) -> str:
 
 
 def settings_files(section: str, design=None, *, home_page: int = 1):
-    return _base_settings_files(section, design) + strip_files(
+    from ky_bot.design.menu_introductions import introduce_files
+
+    attachments = _base_settings_files(section, design) + strip_files(
         settings_group(section, home_page),
         (design or {}).get("style", "silver_neon"),
         (design or {}).get("text_color"),
     )
+    key = "logs" if section == "logging" else "settings:" + section
+    return introduce_files(attachments, key)

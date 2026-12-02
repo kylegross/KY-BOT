@@ -77,6 +77,9 @@ async def open_contest(interaction):
     await interaction.response.defer(ephemeral=True, thinking=True)
     view = ContestSetup(interaction, activity.contests)
     header, footer = await asyncio.to_thread(render_menu, view.design, "SERVER INVITE CONTEST")
+    from ky_bot.design.menu_introductions import with_introduction
+
+    header = await asyncio.to_thread(with_introduction, header, "invite_contest")
     attachments = [
         discord.File(io.BytesIO(header), filename="contest_setup_header.png"),
         discord.File(io.BytesIO(footer), filename="contest_setup_footer.png"),

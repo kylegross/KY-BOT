@@ -406,6 +406,9 @@ class Admin(discord.ui.LayoutView):
         self.add_item(panel)
         profile = default_profile("settings:media_removal")
         header, footer = await asyncio.to_thread(render_menu, profile, "MEDIA REMOVAL")
+        from ky_bot.design.menu_introductions import with_introduction
+
+        header = await asyncio.to_thread(with_introduction, header, "media_removal")
         files = [
             discord.File(io.BytesIO(header), filename="media_settings_header.png"),
             discord.File(io.BytesIO(footer), filename="media_settings_footer.png"),

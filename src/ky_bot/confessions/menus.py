@@ -487,6 +487,10 @@ class Admin(discord.ui.LayoutView):
             menu_style["text_finish"],
             menu_style["text_color"],
         )
+        if page == "channels":
+            from ky_bot.design.menu_introductions import with_introduction
+
+            self.header_art = with_introduction(self.header_art, "confessions")
         panel.add_item(
             discord.ui.TextDisplay(
                 "Administrators only · Authors are identified before publishing."

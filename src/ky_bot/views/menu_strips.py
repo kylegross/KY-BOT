@@ -45,6 +45,7 @@ GROUPS = {
     ),
     "settings:general": (
         ("AUTOMATION", ("AUTODELETE", "AUTOTHREAD", "AUTOREACT")),
+        ("ROLE MANAGEMENT", ("ROLE MANAGEMENT",)),
         ("MENU APPEARANCE", ("MENU APPEARANCE",)),
     ),
     "settings:welcome": (

@@ -313,6 +313,12 @@ class Admin(discord.ui.LayoutView):
         self.clear_items()
         menu_config = defaults()
         view = Panel(menu_config)
+        if page == "channels":
+            from ky_bot.design.menu_introductions import with_introduction
+
+            view.files["advice_header.png"] = with_introduction(
+                view.files["advice_header.png"], "advice"
+            )
         panel = view.panel
         if notice:
             panel.add_item(discord.ui.TextDisplay(notice))

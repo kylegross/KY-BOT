@@ -11,6 +11,10 @@ from dotenv import load_dotenv
 from ky_bot.storage.postgres import CHECKLIST_LOCK, PostgresChecklistStore
 
 SETTINGS_TABLES = (
+    "role_settings",
+    "role_jobs",
+    "role_pending",
+    "role_history",
     "guild_settings",
     "welcome_settings",
     "welcome_artwork",
@@ -58,6 +62,10 @@ def snapshot(path, tables):
             row[0] for row in source.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
         optional = {
+            "role_settings",
+            "role_jobs",
+            "role_pending",
+            "role_history",
             "checklist_reminders",
             "subtasks",
             "embed_designs",

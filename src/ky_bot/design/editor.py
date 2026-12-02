@@ -250,6 +250,10 @@ class DesignSession:
             if view.strip_menu
             else category_files([view.category_title], "silver_neon")
         )
+        if page == "edit":
+            from ky_bot.design.menu_introductions import introduce_files
+
+            introduce_files(attachments, "menu_appearance")
         try:
             self.command_center = menu_parent(self.command_center, interaction)
             await display_menu(interaction, view, attachments, self.command_center)
