@@ -2,7 +2,7 @@
 
 import discord
 
-from ky_bot.checklists.categories import allowed, validate
+from ky_bot.checklists.categories import NewCategory, allowed, validate
 from ky_bot.checklists.inline import InlineView
 from ky_bot.checklists.notices import notice
 from ky_bot.design.collection import COLOURS
@@ -12,9 +12,10 @@ PRIORITIES = {"high": "🔴 High", "medium": "🟡 Medium", "low": "🟢 Low"}
 
 
 class EditText(discord.ui.Modal):
-    def __init__(self, service, item, kind):
+    def __init__(self, service, item, kind, *, category_page=0):
         super().__init__(title="Edit Task" if kind == "task" else "Rename Category")
         self.service, self.item, self.kind = service, item, kind
+        self.category_page = category_page
         self.text = discord.ui.TextInput(
             label="Task text" if kind == "task" else "Category name",
             default=item["title"] if kind == "task" else item["name"],
@@ -42,14 +43,17 @@ class EditText(discord.ui.Modal):
                     fresh = self.service.store.category(item["id"], item["channel"])
                 self.service.wakeup.set()
             await interaction.followup.send(
-                view=ItemControls(self.service, fresh, self.kind, saved=True), ephemeral=True
+                view=ItemControls(
+                    self.service, fresh, self.kind, saved=True, category_page=self.category_page
+                ),
+                ephemeral=True,
             )
         except ValueError as exc:
             await notice(interaction, str(exc), ephemeral=True)
 
 
 class ItemControls(InlineView):
-    def __init__(self, service, item, kind="task", *, saved=False):
+    def __init__(self, service, item, kind="task", *, saved=False, category_page=0):
         super().__init__(timeout=600)
         if saved:
             self.add_item(discord.ui.TextDisplay("Saved."))
@@ -79,7 +83,10 @@ class ItemControls(InlineView):
                 if kind == "task":
                     summary += "\nPriority: " + PRIORITIES[fresh["priority"]]
                 await interaction.edit_original_response(
-                    content=None, view=ItemControls(service, fresh, kind, saved=True)
+                    content=None,
+                    view=ItemControls(
+                        service, fresh, kind, saved=True, category_page=category_page
+                    ),
                 )
             except ValueError as exc:
                 await notice(interaction, str(exc), ephemeral=True)
@@ -124,12 +131,34 @@ class ItemControls(InlineView):
                     if kind == "task"
                     else service.store.category(ident, channel)
                 )
-                await interaction.response.send_modal(EditText(service, fresh, kind))
+                await interaction.response.send_modal(
+                    EditText(service, fresh, kind, category_page=category_page)
+                )
             except ValueError as exc:
                 await notice(interaction, str(exc), ephemeral=True)
 
         edit.callback = edit_text
         self.add_item(edit)
+        if kind == "category":
+            back = discord.ui.Button(label="Return")
+
+            async def return_to_categories(interaction):
+                try:
+                    validate(service, interaction, channel)
+                    await interaction.response.edit_message(
+                        content=None, view=ManageCategories(service, channel, category_page)
+                    )
+                    self.stop()
+                except ValueError as exc:
+                    await notice(interaction, str(exc), ephemeral=True)
+
+            back.callback = return_to_categories
+            self.add_item(discord.ui.Separator())
+            self.add_item(
+                discord.ui.Section(
+                    "**CATEGORIES**\n-# Return to the category list.", accessory=back
+                )
+            )
 
     async def interaction_check(self, interaction):
         return await allowed(interaction)
@@ -163,7 +192,7 @@ class ManageCategories(InlineView):
                 item = service.store.category(int(select.values[0]), channel)
                 await interaction.response.edit_message(
                     content=None,
-                    view=ItemControls(service, item, "category"),
+                    view=ItemControls(service, item, "category", category_page=page),
                 )
             except ValueError as exc:
                 await notice(interaction, str(exc), ephemeral=True)
@@ -186,6 +215,14 @@ class ManageCategories(InlineView):
 
             button.callback = turn
             self.add_item(button)
+
+        add = discord.ui.Button(label="Add category")
+
+        async def add_category(interaction):
+            await interaction.response.send_modal(NewCategory(service, channel))
+
+        add.callback = add_category
+        self.add_item(add)
 
     async def interaction_check(self, interaction):
         return await allowed(interaction)

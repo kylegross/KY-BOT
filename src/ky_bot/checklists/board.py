@@ -2,7 +2,7 @@
 
 import discord
 
-from ky_bot.checklists.categories import NewCategory, rows
+from ky_bot.checklists.categories import rows
 from ky_bot.checklists.manage import ManageCategories
 from ky_bot.checklists.permissions import access
 from ky_bot.design.collection import COLOURS
@@ -124,17 +124,9 @@ class BoardView(discord.ui.LayoutView):
         panel.add_item(discord.ui.Separator(spacing=discord.SeparatorSpacing.large))
 
         async def categories_menu(interaction):
-            menu = ManageCategories(service, channel)
-            add = discord.ui.Button(label="Add category")
-
-            async def add_category(interaction):
-                await interaction.response.send_modal(NewCategory(service, channel))
-
-            add.callback = add_category
-            menu.add_item(add)
             await interaction.response.send_message(
                 None,
-                view=menu,
+                view=ManageCategories(service, channel),
                 ephemeral=True,
             )
 
