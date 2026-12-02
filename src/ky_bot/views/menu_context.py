@@ -31,7 +31,7 @@ def menu_parent(parent, interaction):
 async def defer_menu(interaction, parent=None):
     """Acknowledge a menu update; standalone command menus open privately."""
     if not interaction.response.is_done():
-        if parent is None and getattr(interaction, "message", None) is None:
+        if getattr(interaction, "message", None) is None:
             await interaction.response.defer(ephemeral=True, thinking=True)
         else:
             await interaction.response.defer()

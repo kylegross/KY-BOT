@@ -643,7 +643,7 @@ class ConfessionTests(unittest.IsolatedAsyncioTestCase):
         )
         await section.accessory.callback(interaction)
         feature.open_menu.assert_awaited_once_with(interaction, command_center=parent, logs=True)
-        await menu.show(interaction, True)
+        await menu.show(interaction, "automation")
         self.assertLessEqual(menu.total_children_count, 40)
         assert_footer_dividers(self, menu)
         menu.stop()

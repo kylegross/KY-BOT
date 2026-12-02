@@ -991,9 +991,9 @@ edit the existing private response instead of creating another hidden message.
 
 ## Multi-panel ticketing
 
-Command Center → **TICKETS** and private **`/ticket setup`** configure multiple public
+Command Center → **TICKETS** and private **`/ticket` → Setup Overview** configure multiple public
 panels, ticket types, staff teams, log and transcript destinations, forms, workflow
-and automation. Use **`/ticket manage`** inside a ticket for staff/member controls.
+and automation. Use **`/ticket` → Manage Current Ticket** inside a ticket for staff/member controls.
 See [TICKETS.md](TICKETS.md) for setup, permissions, routing, retention and deployment.
 
 ## Editing image and text colors

@@ -12,7 +12,7 @@ from discord.ext import commands, tasks
 from ky_bot.errors import send_private
 from ky_bot.log_style import send_log, style_log
 from ky_bot.services.log_exclusions import excluded
-from ky_bot.views.menu_context import menu_parent
+from ky_bot.views.menu_context import defer_menu, menu_parent
 
 from .store import KINDS, Store
 from .views import (
@@ -350,7 +350,7 @@ class AskDM(commands.Cog):
         command_center = menu_parent(command_center, i)
         if command_center is None or not await command_center.interaction_check(i):
             return
-        await i.response.defer()
+        await defer_menu(i, command_center)
         await self.admin(i, command_center)
 
     async def admin(self, i, parent, *, picker=None, notice=None):

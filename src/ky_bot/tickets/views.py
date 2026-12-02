@@ -1,4 +1,4 @@
-"""Inline Components V2 menus shared by Command Center and /ticket setup."""
+"""Inline Components V2 menus shared by Command Center and /ticket."""
 
 import asyncio
 import copy

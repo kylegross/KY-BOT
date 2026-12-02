@@ -4,6 +4,7 @@ import base64
 from importlib.resources import files
 
 import discord
+from discord import app_commands
 from discord.ext import commands
 
 from ky_bot.errors import send_private
@@ -22,7 +23,34 @@ class Logs(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    async def open_menu(self, interaction, *, command_center=None):
+    @app_commands.command(name="logs", description="Open a KY BOT logging menu.")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
+    @app_commands.checks.has_permissions(administrator=True)
+    @app_commands.choices(
+        menu=[
+            app_commands.Choice(name="Overview", value="overview"),
+            app_commands.Choice(name="Server Activity", value="server"),
+            app_commands.Choice(name="Moderation & Safety", value="moderation"),
+            app_commands.Choice(name="Community Features", value="community"),
+            app_commands.Choice(name="Checklists", value="checklists"),
+            app_commands.Choice(name="Tickets", value="tickets"),
+            app_commands.Choice(name="Automation", value="automation"),
+            app_commands.Choice(name="Channel Exclusions", value="exclusions"),
+        ]
+    )
+    async def logs(self, interaction: discord.Interaction, menu: str = "overview"):
+        settings = self.bot.get_cog("ServerSettings")
+        if settings is None:
+            return await send_private(interaction, "The Logs menu is temporarily unavailable.")
+        if menu == "server":
+            await defer_menu(interaction)
+            await settings.show_settings(interaction, "logging")
+            return
+        parent = await settings.settings_view(interaction, "overview")
+        await self.open_menu(interaction, command_center=parent, category=menu)
+
+    async def open_menu(self, interaction, *, command_center=None, category="overview"):
         command_center = menu_parent(command_center, interaction)
         await administrator(interaction)
         if command_center is not None and hasattr(command_center, "interaction_check"):
@@ -30,7 +58,7 @@ class Logs(commands.Cog):
                 return
         await defer_menu(interaction, command_center)
         await LogMenu(self, interaction.user.id, interaction.guild_id, command_center).show(
-            interaction
+            interaction, category
         )
 
 
@@ -39,6 +67,7 @@ class LogMenu(discord.ui.LayoutView):
         super().__init__(timeout=600)
         self.cog, self.owner, self.guild, self.parent = cog, owner, guild, parent
         self.exclusion_kind = None
+        self.category = "overview"
 
     async def interaction_check(self, i):
         self.parent = menu_parent(self.parent, i)
@@ -57,11 +86,12 @@ class LogMenu(discord.ui.LayoutView):
 
     async def return_to(self, i):
         replacement = LogMenu(self.cog, self.owner, self.guild, menu_parent(self.parent, i))
-        await replacement.show(i, getattr(self, "automation", False))
+        await replacement.show(i, self.category)
 
-    async def show(self, i, automation=False):
+    async def show(self, i, category="overview"):
         self.parent = menu_parent(self.parent, i)
-        self.automation = automation
+        self.category = category
+        strip_titles = []
         self.clear_items()
         config = defaults()
         config["header"] = base64.b64encode(
@@ -78,7 +108,13 @@ class LogMenu(discord.ui.LayoutView):
             item.callback = callback
             return item
 
-        def row(title, text, callback):
+        def strip(title):
+            strip_titles.append(title)
+            add_strip(panel, title)
+
+        def row(title, text, callback, *, group="automation"):
+            if category not in {"overview", group}:
+                return
             panel.add_item(
                 discord.ui.Section(
                     "**" + title + "**\n-# " + text, accessory=button("Manage", callback)
@@ -123,7 +159,7 @@ class LogMenu(discord.ui.LayoutView):
 
         async def automation_menu(event):
             await defer_menu(event, self.parent)
-            await self.show(event, True)
+            await self.show(event, "automation")
 
         if self.exclusion_kind:
             kind = self.exclusion_kind
@@ -162,13 +198,13 @@ class LogMenu(discord.ui.LayoutView):
                 await repo.set_log_exclusions(
                     self.guild, [channel.id for channel in selected], kind
                 )
-                await self.show(event, automation)
+                await self.show(event, category)
                 await send_private(event, f"{LOG_TYPES[kind]} exclusions saved.")
 
             channel_picker.callback = save
             panel.add_item(discord.ui.ActionRow(channel_picker))
-        elif automation:
-            add_strip(panel, "ACTIVITY LOGS")
+        elif category == "automation":
+            strip("ACTIVITY LOGS")
             for title, name in (
                 ("AUTODELETE", "AutoDelete"),
                 ("AUTOTHREAD", "AutoThread"),
@@ -179,41 +215,57 @@ class LogMenu(discord.ui.LayoutView):
                     "Open the feature’s activity-log destination and delivery settings.",
                     feature(name),
                 )
-        else:
-            add_strip(panel, "SERVER ACTIVITY")
+        elif category != "exclusions":
+            if category == "overview":
+                strip("SERVER ACTIVITY")
             row(
                 "SERVER EVENTS & MEMBERS",
                 "Messages, members, roles, bans and invites.",
                 server_activity,
+                group="server",
             )
-            add_strip(panel, "OTHER LOGS")
+            strip("OTHER LOGS")
             row(
                 "NSFW FLASH LOGS",
                 "Age restriction, optional spoilers and private text-only channel logs.",
                 feature("NSFWFlashLogs"),
+                group="moderation",
             )
             row(
                 "CONFESSIONS",
                 "Author logs, approvals and reports.",
                 feature("Confessions", logs=True),
+                group="community",
             )
-            row("ASK FOR ADVICE", "Author logs and approval destinations.", feature("Advice"))
+            row(
+                "ASK FOR ADVICE",
+                "Author logs and approval destinations.",
+                feature("Advice"),
+                group="community",
+            )
             row(
                 "ASK TO DM/FR",
                 "Request outcomes and private staff logs.",
                 feature("AskDM"),
+                group="community",
             )
-            row("CHECKLISTS", "Completion logs for each existing checklist.", checklist_logs)
+            row(
+                "CHECKLISTS",
+                "Completion logs for each existing checklist.",
+                checklist_logs,
+                group="checklists",
+            )
             row(
                 "TICKETS",
                 "Multiple activity logs, transcripts and ticket-specific routing.",
-                feature("Tickets"),
+                feature("Tickets", page="destinations"),
+                group="tickets",
             )
             row(
                 "AUTOMATION", "Autodelete, autothread and autoreact activity logs.", automation_menu
             )
 
-        if not self.exclusion_kind:
+        if not self.exclusion_kind and category in {"overview", "automation", "exclusions"}:
             kind_picker = discord.ui.Select(
                 placeholder="Choose a log to edit channel exclusions",
                 options=[
@@ -224,7 +276,7 @@ class LogMenu(discord.ui.LayoutView):
             async def open_exclusions(event):
                 await defer_menu(event, self.parent)
                 self.exclusion_kind = kind_picker.values[0]
-                await self.show(event, automation)
+                await self.show(event, category)
 
             kind_picker.callback = open_exclusions
             panel.add_item(discord.ui.ActionRow(kind_picker))
@@ -247,13 +299,13 @@ class LogMenu(discord.ui.LayoutView):
 
         async def back(event):
             await defer_menu(event, self.parent)
-            return_to_automation = automation and self.exclusion_kind is not None
+            target = category if self.exclusion_kind else "overview"
             self.exclusion_kind = None
-            await self.show(event, return_to_automation)
+            await self.show(event, target)
 
-        navigation = ([button("Back", back)] if automation or self.exclusion_kind else []) + [
-            button("Home" if self.parent is not None else "Close", home)
-        ]
+        navigation = (
+            [button("Back", back)] if category != "overview" or self.exclusion_kind else []
+        ) + [button("Home" if self.parent is not None else "Close", home)]
         panel.add_item(discord.ui.ActionRow(*navigation))
         panel.add_item(
             discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://confession_footer.png"))
@@ -272,13 +324,7 @@ class LogMenu(discord.ui.LayoutView):
                 ),
                 filename=filename(title),
             )
-            for title in (
-                ()
-                if self.exclusion_kind
-                else ("ACTIVITY LOGS",)
-                if automation
-                else ("SERVER ACTIVITY", "OTHER LOGS")
-            )
+            for title in strip_titles
         )
         try:
             await display_menu(i, self, attachments, self.parent)

@@ -67,8 +67,6 @@ def channel_name(value):
 
 
 class Tickets(commands.Cog):
-    ticket = app_commands.Group(name="ticket", description="Private support tickets and setup")
-
     def __init__(self, bot):
         self.bot = bot
         self.locks = {}
@@ -97,30 +95,39 @@ class Tickets(commands.Cog):
         self.bot.remove_dynamic_items(TicketButton, PanelPage)
         await self.store.close()
 
-    @ticket.command(
-        name="setup", description="Configure panels, ticket types, staff and logs privately"
+    @app_commands.command(
+        name="ticket", description="Open ticket setup or manage the current ticket."
     )
     @app_commands.guild_only()
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
-    async def setup_command(self, i: discord.Interaction):
-        await i.response.defer(ephemeral=True, thinking=True)
-        await self.admin(i, await private_admin_parent(self, i))
-
-    @ticket.command(name="manage", description="Open controls for this ticket")
-    @app_commands.guild_only()
-    async def manage_command(self, i: discord.Interaction):
+    @app_commands.choices(
+        menu=[
+            app_commands.Choice(name="Setup Overview", value="home"),
+            app_commands.Choice(name="Panels", value="panels"),
+            app_commands.Choice(name="Types", value="types"),
+            app_commands.Choice(name="Shared Defaults", value="defaults"),
+            app_commands.Choice(name="Automation", value="automation"),
+            app_commands.Choice(name="Active Tickets", value="queue"),
+            app_commands.Choice(name="Manage Current Ticket", value="manage"),
+        ]
+    )
+    async def ticket(self, i: discord.Interaction, menu: str = "manage"):
+        if menu != "manage":
+            if not i.permissions.administrator:
+                raise app_commands.MissingPermissions(["administrator"])
+            await i.response.defer(ephemeral=True, thinking=True)
+            await self.admin(i, await private_admin_parent(self, i), page=menu)
+            return
         ticket = await self.store.by_channel(i.guild_id, i.channel_id)
         if not ticket:
             return await send_private(i, "Use this command inside a ticket channel.")
         await self.action(i, ticket["id"], "manage")
 
-    async def open_menu(self, i, *, command_center=None):
+    async def open_menu(self, i, *, command_center=None, page="home"):
         parent = menu_parent(command_center, i)
         if parent is None or not await parent.interaction_check(i):
             return
         await defer_menu(i, parent)
-        await self.admin(i, parent)
+        await self.admin(i, parent, page=page)
 
     async def admin(self, i, parent, **kwargs):
         from ky_bot.design.palette_editor import load_palettes

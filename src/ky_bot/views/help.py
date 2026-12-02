@@ -210,7 +210,8 @@ GUIDES = {
             (
                 "SERVER CONFIGURATION",
                 "Run `/settings` as a server administrator. Choose a **Command Center channel** "
-                "to keep a permanent management panel in your server.",
+                "to keep a permanent management panel in your server. Use `/configure`, "
+                "`/community`, `/ticket`, or `/logs` and choose a menu for direct access.",
             ),
             (
                 "ASK TO DM/FR",

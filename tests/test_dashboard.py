@@ -452,7 +452,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             cookies = {SESSION_COOKIE: session.value}
             response = await client.get(ROOT, cookies=cookies)
             page = await response.text()
-            self.assertIn("<code>/community settings</code>", page)
+            self.assertIn("<code>/community</code>", page)
             self.assertEqual(page.count('<details class="guide-card"'), 10)
             self.assertNotIn('<details class="guide-card" open', page)
             self.assertIn("<summary>Getting Started</summary>", page)

@@ -24,8 +24,8 @@ class CommunityCommandTests(unittest.IsolatedAsyncioTestCase):
             response=SimpleNamespace(defer=AsyncMock()),
             edit_original_response=AsyncMock(),
         )
-        command = cog.community.get_command("settings")
-        self.assertEqual(command.qualified_name, "community settings")
+        command = cog.community
+        self.assertEqual(command.qualified_name, "community")
         self.assertTrue(cog.community.guild_only)
         self.assertTrue(cog.community.default_permissions.administrator)
         self.assertTrue(command.checks[0](interaction))
@@ -46,8 +46,38 @@ class CommunityCommandTests(unittest.IsolatedAsyncioTestCase):
         view_type.assert_called_once_with(20, 10, service)
         view = view_type.return_value
         self.assertIs(view.settings, settings)
-        view.show_section.assert_called_once_with("community")
+        view.show_section.assert_called_once_with("community", picker=False)
         files.assert_called_once_with("community", view.design)
         interaction.response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
         self.assertIs(interaction.edit_original_response.await_args.kwargs["view"], view)
         attachment.close.assert_called_once()
+
+    async def test_ticket_dropdown_keeps_setup_admin_only_and_manage_available(self):
+        from ky_bot.tickets.command import Tickets
+
+        cog = SimpleNamespace(
+            store=SimpleNamespace(by_channel=AsyncMock(return_value={"id": "test-ticket"})),
+            admin=AsyncMock(),
+            action=AsyncMock(),
+        )
+        interaction = SimpleNamespace(
+            permissions=discord.Permissions.none(),
+            guild_id=10,
+            channel_id=30,
+            response=SimpleNamespace(defer=AsyncMock()),
+        )
+        command = Tickets.ticket
+        self.assertEqual(command.qualified_name, "ticket")
+        self.assertIn("manage", [choice.value for choice in command.parameters[0].choices])
+        with self.assertRaises(discord.app_commands.MissingPermissions):
+            await command.callback(cog, interaction, "panels")
+        cog.admin.assert_not_awaited()
+        cog.store.by_channel.assert_not_awaited()
+
+        await command.callback(cog, interaction, "manage")
+        cog.action.assert_awaited_once_with(interaction, "test-ticket", "manage")
+        interaction.permissions = discord.Permissions(administrator=True)
+        with patch("ky_bot.tickets.command.private_admin_parent", new_callable=AsyncMock) as parent:
+            await command.callback(cog, interaction, "panels")
+        cog.admin.assert_awaited_once_with(interaction, parent.return_value, page="panels")
+        interaction.response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
