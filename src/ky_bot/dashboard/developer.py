@@ -1,5 +1,6 @@
 """Authenticated developer-only bug triage and public issue review."""
 
+from asyncio import gather
 from html import escape
 
 import discord
@@ -7,7 +8,7 @@ from aiohttp import web
 
 from ky_bot.admin_functions.bugs import STATUSES
 
-from . import ROOT, sidebar
+from . import ROOT, menu_headings, sidebar
 
 BASE = ROOT + "developer/"
 
@@ -116,16 +117,27 @@ class DeveloperPortal:
 {nav}<main id="configuration" tabindex="-1">
 <header class="settings-heading"><h1>
 <img src="{ROOT}art/{artwork}.png" alt="{title}"></h1></header>
-{notice}{content}</main></body></html>""",
+{notice}{menu_headings(content)}</main></body></html>""",
         )
+
+    async def developer_name(self, user_id):
+        account = self.bot.get_user(user_id)
+        if account is None:
+            try:
+                account = await self.bot.fetch_user(user_id)
+            except discord.HTTPException:
+                return f"Unknown user ({user_id})"
+        return f"@{account.name} ({user_id})"
 
     async def page(self, request):
         cog, user = await self.access(request)
         key = request.match_info.get("key", "")
         if key == "access":
             ids = await cog.developers()
+            labels = await gather(*(self.developer_name(value) for value in ids))
             members = "".join(
-                f"<li>{value}{' · Owner' if i == 0 else ''}</li>" for i, value in enumerate(ids)
+                f"<li>{escape(label)}{' · Owner' if i == 0 else ''}</li>"
+                for i, label in enumerate(labels)
             )
             manage = (
                 '<form method="post">'
@@ -174,11 +186,11 @@ class DeveloperPortal:
                 f"<strong>{escape(row[1]['summary'])}</strong></a></li>"
                 for row in shown
             )
-            + "</ul></article>"
+            + "</ul>"
+            + ("" if shown else '<p class="developer-empty">No reports match this filter.</p>')
+            + "</article>"
         )
-        detail = (
-            await self.detail(cog, *current) if current else "<p>No reports match this filter.</p>"
-        )
+        detail = await self.detail(cog, *current) if current else ""
         return self.layout("Developer Portal", f'<div class="developer-grid">{queue}{detail}</div>')
 
     async def detail(self, cog, key, report, public):

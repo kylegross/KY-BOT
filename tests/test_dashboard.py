@@ -235,6 +235,26 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
                     allow_redirects=False,
                 )
             cookies = {SESSION_COOKIE: response.cookies[SESSION_COOKIE].value}
+            help_response = await client.get(ROOT + "help?guide=admin", cookies=cookies)
+            help_page = await help_response.text()
+            self.assertEqual(help_response.status, 200)
+            self.assertIn('alt="Admin Guide"', help_page)
+            self.assertIn("page=help&amp;guide=admin", help_page)
+            self.assertLess(
+                help_page.index("<summary>Help Center"), help_page.index("Command Guide")
+            )
+            selected = await client.get(
+                ROOT + "manage/?server=456&page=help&guide=admin",
+                cookies=cookies,
+                allow_redirects=False,
+            )
+            server_help = ROOT + "manage/456/help"
+            self.assertEqual(selected.headers.get("Location"), server_help + "?guide=admin")
+            response = await client.get(server_help, cookies=cookies)
+            member_help = await response.text()
+            self.assertEqual(response.status, 200)
+            self.assertIn('alt="Member Guide"', member_help)
+            self.assertIn('href="/dashboard/help?guide=member"', member_help)
             response = await client.get(ROOT, cookies=cookies)
             guide = await response.text()
             self.assertIn("+ Add KY BOT to Server", guide)
@@ -323,14 +343,16 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
                 ROOT + "manage/?server=456&page=guide", cookies=cookies, allow_redirects=False
             )
             self.assertEqual(response.headers["Location"], guide_path)
-            guide_sidebar = guide.split('<nav aria-label="Dashboard">', 1)[1].split(
-                "</details>", 1
-            )[0]
-            selected_sidebar = selected.split('<nav aria-label="Dashboard">', 1)[1].split(
-                "</details>", 1
-            )[0]
+            guide_sidebar, selected_sidebar = (
+                "</details>".join(
+                    page.split('<nav aria-label="Dashboard">', 1)[1].split("</details>", 2)[:2]
+                )
+                for page in (guide, selected)
+            )
             self.assertEqual(
-                selected_sidebar.replace(guide_path + "#", ROOT + "#"),
+                selected_sidebar.replace(guide_path + "#", ROOT + "#").replace(
+                    server_help + "?", ROOT + "help?"
+                ),
                 guide_sidebar.replace(' aria-current="page"', ""),
             )
             self.assertIn('<details class="nav-group" open>', guide_sidebar)

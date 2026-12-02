@@ -45,6 +45,7 @@ class BugReportTests(unittest.IsolatedAsyncioTestCase):
             cog = BugReports(bot)
             cog.owner = 12
             bot.get_cog = lambda name: cog if name == "BugReports" else None
+            bot.get_user = lambda user_id: SimpleNamespace(name="ky-owner")
             for statement in SCHEMA:
                 await repository.connection.execute(statement)
 
@@ -76,6 +77,14 @@ class BugReportTests(unittest.IsolatedAsyncioTestCase):
                     response = await client.post(route, headers=headers, data={"action": "resolve"})
                     self.assertEqual(response.status, 403)
                 with patch.object(Dashboard, "session_user", return_value=12):
+                    access = await client.get("/dashboard/developer/access")
+                    self.assertIn("@ky-owner (12) · Owner", await access.text())
+                    empty = await client.get("/dashboard/developer/?status=Resolved")
+                    empty_page = (await empty.text()).split("developer-queue", 1)[1]
+                    self.assertIn(
+                        '<p class="developer-empty">No reports match this filter.</p>',
+                        empty_page.split("</article>", 1)[0],
+                    )
                     response = await client.get(route)
                     self.assertIn("Private reproduction details", await response.text())
                     response = await client.post(

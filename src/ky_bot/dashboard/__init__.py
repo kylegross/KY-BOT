@@ -1,9 +1,11 @@
 """Serve the KY BOT command guide and Discord sign-in on Railway."""
 
 import logging
+import re
 import secrets
 import time
 from contextlib import asynccontextmanager
+from html import escape, unescape
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -22,22 +24,56 @@ SESSION_TTL = 3600
 DISCORD_API = "https://discord.com/api/v10"
 
 
-def sidebar(guide_url=ROOT, server_navigation="", *, invite_button="", home_current=True):
+def sidebar(
+    guide_url=ROOT,
+    server_navigation="",
+    *,
+    invite_button="",
+    home_current=True,
+    help_url=ROOT + "help",
+    help_current="",
+):
+    help_nav = "".join(
+        f'<a href="{help_url}?guide={key}"'
+        f"{' aria-current=page' if key == help_current else ''}>{label}</a>"
+        for key, label in (("member", "Member Guide"), ("admin", "Admin Guide"))
+    )
     return (
         (STATIC / "sidebar.html")
         .read_text(encoding="utf-8")
         .replace("{{guide_url}}", guide_url)
         .replace("{{home_current}}", ' aria-current="page"' if home_current else "")
+        .replace("{{help_open}}", " open" if help_current else "")
+        .replace("<!-- help navigation -->", help_nav)
         .replace("<!-- add bot -->", invite_button)
         .replace("<!-- server navigation -->", server_navigation)
     )
 
 
+def heading_art(label):
+    return "heading-" + re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-") + ".png"
+
+
+def menu_headings(html):
+    def style(match):
+        tag, label = match.groups()
+        art = heading_art(unescape(label))
+        if (STATIC / "art" / art).is_file():
+            label = f'<img src="{ROOT}art/{art}" alt="{escape(unescape(label))}">'
+        else:
+            label = f"<span>{label}</span>"
+        return f'<{tag} class="section-title menu-heading">{label}</{tag}>'
+
+    return re.sub(r"<(h[2-6])>([^<>]+)</\1>", style, html)
+
+
 def command_guide(sidebar_html, server_picker=""):
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     return web.Response(
-        text=html.replace("<!-- dashboard sidebar -->", sidebar_html).replace(
-            "<!-- server selection -->", server_picker
+        text=menu_headings(
+            html.replace("<!-- dashboard sidebar -->", sidebar_html).replace(
+                "<!-- server selection -->", server_picker
+            )
         ),
         content_type="text/html",
     )
@@ -216,6 +252,33 @@ def create_app(settings: DashboardSettings, http: ClientSession, bot=None) -> we
 
     app.router.add_get("/dashboard", dashboard_redirect)
     app.router.add_get(ROOT, dashboard.index)
+
+    async def dashboard_help(request):
+        from .help_center import guide_key, help_center
+
+        user = dashboard.session_user(request)
+        if user is None:
+            raise web.HTTPSeeOther(ROOT)
+        key = guide_key(request)
+        picker = (
+            dashboard.command_center.selector(user, help_guide=key)
+            if dashboard.command_center
+            else ""
+        )
+        developer = (
+            dashboard.developer_portal.navigation
+            if dashboard.developer_portal and await dashboard.developer_portal.available(user)
+            else ""
+        )
+        navigation = sidebar(
+            server_navigation=developer,
+            invite_button=dashboard.install_button(),
+            home_current=False,
+            help_current=key,
+        )
+        return help_center(key, navigation, picker)
+
+    app.router.add_get(ROOT + "help", dashboard_help)
     app.router.add_get(ROOT + "dashboard.css", stylesheet)
     app.router.add_get(ROOT + "sign-in.js", browser_script)
     app.router.add_get(ROOT + "command-guide.js", guide_script)

@@ -209,6 +209,16 @@ main { width: 100%; }
 .section-title { display: flex; align-items: center; gap: 1rem; }
 .section-title img { display: block; height: auto; width: auto; max-height: 1rem; max-width: 76%; object-fit: contain; }
 .section-title::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, #8295ad, var(--border)); }
+.section-title.menu-heading { min-width: 0; }
+.menu-heading img { max-height: 1em; object-position: left; }
+.menu-heading span { min-width: 0; overflow-wrap: anywhere; color: var(--accent); }
+.menu-heading::after { min-width: 1rem; }
+#help-center > .menu-heading { font-size: 1rem; }
+.help-nav + .nav-group { margin-top: 0.7rem; }
+.help-topics { display: grid; gap: 0.75rem; margin-top: 0.85rem; }
+.help-topic dt { border-top: 1px solid var(--border); padding: 0.75rem 1rem 0; }
+.help-topic dd { margin: 0; padding: 0.2rem 1rem 0.75rem; }
+.developer-empty { font-style: italic; margin-top: 0.75rem; }
 h1, h2, h3, p, dl, dd { margin: 0; }
 h1 { font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.15; letter-spacing: -0.04em; }
 h2 { font-size: 1.45rem; }
@@ -568,7 +578,7 @@ article:target { border-color: var(--accent); }
 .channel-picker label { display: grid; gap: 0.3rem; }
 .channel-picker select { padding: 0.55rem; border: 1px solid var(--border); border-radius: 0.4rem; background: var(--surface); font: inherit; color: inherit; }
 @media (forced-colors: none) {
-  .dashboard select:not([multiple]):is(:not([size]), [size="1"]) {
+  select:not([multiple]):is(:not([size]), [size="1"]) {
     appearance: none;
     padding-right: 2.5rem;
     background-image: var(--dropdown-chevron);

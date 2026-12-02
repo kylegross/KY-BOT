@@ -13,7 +13,7 @@ from ky_bot.admin_functions.autoreact.store import CONTENT, FILTERS, defaults
 from ky_bot.design.footers import MAX_UPLOAD
 from ky_bot.services.log_exclusions import CHANNEL_TYPES, LOG_TYPES
 
-from . import ROOT, command_guide, sidebar
+from . import ROOT, command_guide, menu_headings, sidebar
 from .channel_picker import channel_picker
 
 MANAGE = ROOT + "manage/"
@@ -170,10 +170,11 @@ class DashboardCommandCenter:
         router.add_get(path + "invite-contest/preview/{region}", self.contest_preview)
         router.add_post(path + "invite-contest/preview/styles", self.contest_draft_preview)
         router.add_get(path + "guide", self.guide)
+        router.add_get(path + "help", self.help)
         router.add_get(path + "{section}", self.page)
         router.add_post(path + "{section}", self.save)
 
-    def selector(self, user_id, selected=None, *, guide=False):
+    def selector(self, user_id, selected=None, *, guide=False, help_guide=""):
         eligible = []
         for guild in self.bot.guilds:
             if guild.unavailable:
@@ -202,6 +203,10 @@ class DashboardCommandCenter:
         )
         guide_current = ' aria-current="true"' if guild is None else ""
         destination = "&amp;page=guide" if guide else ""
+        general_url = ROOT
+        if help_guide:
+            destination = f"&amp;page=help&amp;guide={help_guide}"
+            general_url += f"help?guide={help_guide}"
         options = "".join(
             f'<li><a href="{MANAGE}?server={item.id}{destination}"'
             f"{' aria-current=true' if item.id == selected else ''}>"
@@ -212,7 +217,7 @@ class DashboardCommandCenter:
         return (
             f'<div class="{picker_class}">{label}<details class="server-select">'
             f'<summary>{current}</summary><ul aria-labelledby="dashboard-server">'
-            f'<li><a href="{ROOT}"{guide_current}>{guide_icon}'
+            f'<li><a href="{general_url}"{guide_current}>{guide_icon}'
             "<span>Command guide only</span></a></li>"
             f"{options}</ul></details></div>"
         )
@@ -264,10 +269,15 @@ class DashboardCommandCenter:
         guild, member = await self.server_member(guild_id, user_id)
         if not member.guild_permissions.administrator:
             raise web.HTTPForbidden(text="Server administrator permission is required.")
-        section = "guide" if request.query.get("page") == "guide" else "overview"
+        section = request.query.get("page")
+        if section == "help":
+            from .help_center import guide_key
+
+            raise web.HTTPSeeOther(f"{MANAGE}{guild.id}/help?guide={guide_key(request)}")
+        section = "guide" if section == "guide" else "overview"
         raise web.HTTPSeeOther(f"{MANAGE}{guild.id}/{section}")
 
-    def server_sidebar(self, guild_id, section=None):
+    def server_sidebar(self, guild_id, section=None, *, help_current=""):
         base = f"{MANAGE}{guild_id}/"
 
         def page_link(key, label):
@@ -309,12 +319,25 @@ class DashboardCommandCenter:
             navigation,
             invite_button=self.dashboard.install_button(another=True),
             home_current=section is None,
+            help_url=base + "help",
+            help_current=help_current,
         )
 
     async def guide(self, request):
         guild, member = await self.administrator(request)
         return command_guide(
             self.server_sidebar(guild.id), self.selector(member.id, guild.id, guide=True)
+        )
+
+    async def help(self, request):
+        from .help_center import guide_key, help_center
+
+        guild, member = await self.administrator(request)
+        key = guide_key(request)
+        return help_center(
+            key,
+            self.server_sidebar(guild.id, "help", help_current=key),
+            self.selector(member.id, guild.id, help_guide=key),
         )
 
     def layout(self, guild, user_id, section, content, *, notice="", error=False):
@@ -341,7 +364,8 @@ class DashboardCommandCenter:
 <main id="configuration" tabindex="-1">
 <header class="settings-heading">{self.selector(user_id, guild.id)}
 <h1>{heading}</h1></header>
-{status}{content}</main><script src="{ROOT}command-guide.js" defer></script></body></html>""",
+{status}{menu_headings(content)}</main>
+<script src="{ROOT}command-guide.js" defer></script></body></html>""",
         )
 
     async def settings_page(self, request, guild, member, *, notice="", error=False):
