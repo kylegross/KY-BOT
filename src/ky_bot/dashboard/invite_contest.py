@@ -4,6 +4,7 @@ import asyncio
 import base64
 import hashlib
 import io
+import json
 import re
 import time
 from datetime import UTC, datetime
@@ -73,7 +74,7 @@ def layout_picker(guild, config, *, fresh=False):
     )
 
 
-def palette_editor(config, *, save_label="Save design"):
+def palette_editor(config, palettes, *, save_label="Save design"):
     palette = config.get("metallic_palette") or {"base": config["accent"]}
     swatches, editors = [], []
     for key, label in PALETTE_FIELDS.items():
@@ -87,15 +88,28 @@ def palette_editor(config, *, save_label="Save design"):
             + color_field(f"metallic_{key}", label, value, optional=True)
             + "</div>"
         )
-    finish = config["accent"] if not config.get("metallic_palette") else "custom"
+    finish = config["accent"]
+    if config.get("metallic_palette") or finish not in PALETTES:
+        preferred = config.get("metallic_palette_name")
+        name = (
+            preferred
+            if palettes.get(preferred) == palette
+            else next((name for name, saved in palettes.items() if saved == palette), "")
+        )
+        finish = f"palette:{name}" if name else "custom"
+    named = "".join(
+        f'<option value="{escape("palette:" + name)}" '
+        f'data-metallic="{escape(json.dumps(saved))}"'
+        f"{' selected' if finish == 'palette:' + name else ''}>{escape(name)}</option>"
+        for name, saved in palettes.items()
+    )
     return (
         '<section class="contest-palette" data-contest-palette><h3>Custom metallic palette</h3>'
-        + choice(
-            "palette",
-            "Accent finish",
-            PALETTES | {"custom": "Custom"},
-            finish if finish in PALETTES else "custom",
-        )
+        '<label>Accent finish<select name="palette">'
+        + "".join(option(value, label, finish == value) for value, label in PALETTES.items())
+        + named
+        + option("custom", "Create custom colors…", finish == "custom")
+        + "</select></label>"
         + '<div class="contest-palette-grid" data-custom-palette>'
         '<div class="contest-swatches" data-contest-swatches hidden>'
         + "".join(swatches)
@@ -111,7 +125,14 @@ def palette_editor(config, *, save_label="Save design"):
         '<div class="setting-actions"><button class="button primary" type="button" '
         "data-preview-contest hidden>Preview all styles</button>"
         f'<button class="button" type="submit">{save_label}</button></div>'
-        '<p data-design-status role="status"></p></div></div></section>'
+        '<p data-design-status role="status"></p></div></div>'
+        '<dialog class="contest-enlarged-preview" data-name-palette aria-label="Name this palette">'
+        "<h3>Name this color palette</h3><p>Make these colors reusable in this server.</p>"
+        '<label>Palette name<input name="palette_name" maxlength="40" '
+        'placeholder="Example: Rose Quartz"></label>'
+        '<div class="setting-actions"><button class="button" type="button" data-cancel-name>'
+        'Cancel</button><button class="button primary" type="button" data-confirm-name>'
+        "Save palette</button></div></dialog></section>"
     )
 
 
@@ -176,6 +197,7 @@ async def contest_forms(center, guild):
         return f"<p>{error}</p>"
     contest = await service.get(guild.id)
     config = contest["config"] if contest else defaults()
+    palettes = await center.bot.server_settings.repository.get_palettes(guild.id)
 
     def date(key):
         return (
@@ -196,7 +218,7 @@ async def contest_forms(center, guild):
         timing
         + channel_select(guild, "Leaderboard channel", config["channel"], disable=False)
         + styles
-        + palette_editor(config)
+        + palette_editor(config, palettes)
         + artwork_editor(config)
         + choice("limit", "Rankings shown", {3: "Top 3", 5: "Top 5", 10: "Top 10"}, config["limit"])
     )
@@ -222,7 +244,9 @@ async def contest_forms(center, guild):
                 artwork_editor(config), artwork_editor(new_config), 1
             )
             new_settings = new_settings.replace(
-                palette_editor(config), palette_editor(config, save_label="Create a new contest"), 1
+                palette_editor(config, palettes),
+                palette_editor(config, palettes, save_label="Create a new contest"),
+                1,
             )
             cards.append(
                 form(
@@ -341,7 +365,8 @@ async def draft_preview(center, guild, fields):
     try:
         contest = await contest_service(center).get(guild.id)
         config = defaults() if not contest or fields.get("action") == "new" else contest["config"]
-        config = await asyncio.to_thread(appearance_config, config, fields, guild)
+        selection = await selected_palette(center, guild.id, fields)
+        config = await asyncio.to_thread(appearance_config, config, fields, guild, selection)
         sample = preview_members()
         images = await asyncio.to_thread(
             lambda: {
@@ -389,7 +414,18 @@ def hex_color(value):
     return value.upper()
 
 
-def appearance_config(config, fields, guild):
+async def selected_palette(center, guild_id, fields):
+    finish = fields.get("palette", "")
+    if not isinstance(finish, str) or not finish.startswith("palette:"):
+        return None
+    name = finish.removeprefix("palette:")
+    palettes = await center.bot.server_settings.repository.get_palettes(guild_id)
+    if name not in palettes:
+        raise ValueError("Choose a palette saved in this server.")
+    return name, palettes[name]
+
+
+def appearance_config(config, fields, guild, selection=None):
     title = str(fields.get("title", "")).strip()
     if not title or len(title) > 48:
         raise ValueError("Use a title with 1–48 characters.")
@@ -400,7 +436,11 @@ def appearance_config(config, fields, guild):
         accent = str(fields.get("accent", "")) if finish == "custom" else str(finish)
         return config | changes | {"accent": hex_color(accent), "metallic_palette": None}
     metallic = None
-    if finish == "custom":
+    palette_name = None
+    if selection:
+        palette_name, metallic = selection
+        accent = metallic["base"]
+    elif finish == "custom":
         metallic = parse_palette({key: fields.get(f"metallic_{key}") for key in PALETTE_FIELDS})
         accent = metallic["base"]
     elif finish in PALETTES:
@@ -436,6 +476,7 @@ def appearance_config(config, fields, guild):
         | dict(
             accent=accent,
             metallic_palette=metallic,
+            metallic_palette_name=palette_name,
             footer_emoji=emoji,
             art=art,
             finishes=finishes,
@@ -473,13 +514,20 @@ async def save_contest(center, guild, fields, action):
                 contest and time.time() >= contest["ends"] and ("stay" in fields) != config["stay"]
             ):
                 raise ValueError("Scoring cannot change after the contest ends.")
-            config = await asyncio.to_thread(appearance_config, config, fields, guild)
+            selection = await selected_palette(center, guild.id, fields)
+            config = await asyncio.to_thread(appearance_config, config, fields, guild, selection)
             config.update(
                 style=style,
                 channel=channel,
                 limit=limit,
                 stay="stay" in fields,
             )
+            if fields.get("palette") == "custom" and "appearance_editor" in fields:
+                name = " ".join(str(fields.get("palette_name", "")).split())
+                await center.bot.server_settings.repository.add_palette(
+                    guild.id, name, config["metallic_palette"]
+                )
+                config["metallic_palette_name"] = name
             await service.save(guild.id, starts, ends, config, replace=action == "new")
             return
         if not contest:

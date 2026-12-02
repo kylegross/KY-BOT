@@ -434,6 +434,9 @@ for (const picker of document.querySelectorAll("[data-contest-layouts]")) {
   const preview = form.querySelector("[data-preview-contest]");
   const status = form.querySelector("[data-design-status]");
   const colors = [...form.querySelectorAll("[data-preview-color]")];
+  const nameDialog = form.querySelector("[data-name-palette]");
+  const paletteName = form.elements.namedItem("palette_name");
+  const confirmName = nameDialog.querySelector("[data-confirm-name]");
   const images = [...picker.querySelectorAll("[data-layout-preview]")];
   const previewURL = new URL("styles", images[0].src);
   const select = key => {
@@ -454,8 +457,10 @@ for (const picker of document.querySelectorAll("[data-contest-layouts]")) {
       swatch.querySelector("span").textContent = hex || "Automatic";
     }
     if (!isCustom) {
-      for (const key of Object.keys(values)) values[key] = "";
-      values.base = palette.value;
+      const named = palette.selectedOptions[0]?.dataset.metallic;
+      Object.assign(values, named ? JSON.parse(named) : {
+        base: palette.value, highlight: "", shadow: "", accent: "",
+      });
     }
     const base = values.base || "#D6E2F3";
     const rgb = base.slice(1).match(/../g).map(channel => parseInt(channel, 16));
@@ -494,6 +499,36 @@ for (const picker of document.querySelectorAll("[data-contest-layouts]")) {
   form.addEventListener("input", changed);
   palette.addEventListener("change", changed);
   form.addEventListener("accent-preview", changed);
+  form.addEventListener("submit", event => {
+    if (nameDialog.open) {
+      event.preventDefault();
+      confirmName.click();
+      return;
+    }
+    if (palette.value !== "custom" || paletteName.value.trim()) return;
+    event.preventDefault();
+    nameDialog.showModal();
+    paletteName.focus();
+  });
+  const clearName = () => {
+    paletteName.value = "";
+    paletteName.setCustomValidity("");
+  };
+  nameDialog.querySelector("[data-cancel-name]").addEventListener("click", () => {
+    clearName();
+    nameDialog.close();
+  });
+  nameDialog.addEventListener("cancel", clearName);
+  confirmName.addEventListener("click", () => {
+    if (!paletteName.value.trim()) {
+      paletteName.setCustomValidity("Enter a palette name.");
+      paletteName.reportValidity();
+      return;
+    }
+    nameDialog.close();
+    form.requestSubmit();
+  });
+  paletteName.addEventListener("input", () => paletteName.setCustomValidity(""));
   preview.addEventListener("click", async () => {
     const version = revision;
     preview.disabled = true;

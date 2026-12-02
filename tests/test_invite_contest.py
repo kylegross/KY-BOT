@@ -4,7 +4,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import discord
 from navigation_audit import assert_footer_dividers
@@ -19,10 +19,54 @@ from ky_bot.admin_functions.invite_contest import (
     render,
 )
 from ky_bot.admin_functions.settings_repository import open_settings
-from ky_bot.dashboard.invite_contest import contest_preview, draft_preview
+from ky_bot.dashboard.invite_contest import (
+    contest_preview,
+    draft_preview,
+    palette_editor,
+    save_contest,
+    selected_palette,
+)
+from ky_bot.design.metallic import parse_palette
+from ky_bot.design.palette_editor import load_palettes
 
 
 class InviteContestTests(unittest.IsolatedAsyncioTestCase):
+    async def test_dashboard_and_discord_share_palettes_only_within_the_selected_server(self):
+        async with open_settings(Path(":memory:")) as repository:
+            bot = SimpleNamespace(server_settings=SimpleNamespace(repository=repository))
+            service = InviteContests(bot)
+            bot.get_cog = lambda _: SimpleNamespace(contests=service)
+            center = SimpleNamespace(bot=bot)
+            guild = SimpleNamespace(id=1)
+            existing = parse_palette({"base": "#882233"})
+            await repository.add_palette(1, "Discord Rose", existing)
+            html = palette_editor(defaults(), await repository.get_palettes(1))
+            self.assertLess(html.index("Iridescent Red"), html.index("Discord Rose"))
+            self.assertLess(html.index("Discord Rose"), html.index("Create custom colors"))
+            fields = {
+                "appearance_editor": "1",
+                "palette": "custom",
+                "palette_name": "Dashboard Silver",
+                "metallic_base": "#AABBCC",
+                "title": "INVITE CONTEST",
+                "starts": "2027-01-01T12:00",
+                "ends": "2027-01-02T12:00",
+                "style": "garden",
+                "channel": "42",
+                "limit": "5",
+            }
+            with patch("ky_bot.dashboard.invite_contest.destination"):
+                await save_contest(center, guild, fields, "settings")
+                selected = fields | {"palette": "palette:Discord Rose"}
+                await save_contest(center, guild, selected, "settings")
+            saved = await service.get(1)
+            self.assertEqual(saved["config"]["metallic_palette"], existing)
+            shared = await load_palettes(SimpleNamespace(guild_id=1, client=bot))
+            self.assertEqual(shared["Dashboard Silver"]["base"], "#AABBCC")
+            self.assertEqual(await load_palettes(SimpleNamespace(guild_id=2, client=bot)), {})
+            with self.assertRaisesRegex(ValueError, "this server"):
+                await selected_palette(center, 2, selected)
+
     async def test_style_previews_work_before_save_and_follow_accent(self):
         service = SimpleNamespace(get=AsyncMock(return_value=None))
         center = SimpleNamespace(
