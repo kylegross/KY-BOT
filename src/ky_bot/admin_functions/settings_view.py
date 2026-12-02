@@ -504,7 +504,7 @@ class SettingsView(discord.ui.LayoutView):
             row(f"**COMMAND CENTER**\n-# {pager[1]}", self.button(pager[0], turn_page))
             controls.add_item(self.button("Refresh", self.reload_settings))
         if self.panel_manager:
-            if section != "overview" or self.home_page == 2:
+            if section != "overview":
                 controls.add_item(self.button("Home", self.close_menu))
         elif section == "overview":
             controls.add_item(self.button("Close", self.close_menu))

@@ -8,6 +8,23 @@ from ky_bot.views.sections import section_dividers
 
 
 class NavigationLayoutTests(unittest.IsolatedAsyncioTestCase):
+    async def test_shared_main_menu_second_page_uses_previous_page_without_home(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        from ky_bot.admin_functions.settings_view import SettingsView
+
+        view = SettingsView(7, 1, Mock(), panel_manager=SimpleNamespace())
+        view.show_section("overview", home_page=2)
+        labels = [
+            item.label for item in view.walk_children() if isinstance(item, discord.ui.Button)
+        ]
+        self.assertIn("Previous page", labels)
+        self.assertIn("Refresh", labels)
+        self.assertNotIn("Home", labels)
+        self.assertNotIn("Return to the main menu.", str(view.to_components()))
+        view.stop()
+
     async def test_saved_embeds_is_plain_bold_navigation_with_one_regular_divider(self):
         panel = discord.ui.Container()
         panel.add_item(

@@ -54,6 +54,21 @@ def heading_art(label):
     return "heading-" + re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-") + ".png"
 
 
+def submenu_introduction(key):
+    """Reuse the Command Center's centered, italic brand lettering below submenu headers."""
+    from ky_bot.design.menu_introductions import INTRODUCTIONS
+
+    if key not in INTRODUCTIONS:
+        return ""
+    name = "intro-" + key.replace(":", "-").replace("_", "-") + ".png"
+    return (
+        '<p class="submenu-introduction">'
+        '<picture><source media="(max-width: 46rem)" '
+        f'srcset="{ROOT}art/{name.removesuffix(".png")}-mobile.png">'
+        f'<img src="{ROOT}art/{name}" alt="{escape(INTRODUCTIONS[key])}"></picture></p>'
+    )
+
+
 def menu_headings(html):
     def style(match):
         tag, label = match.groups()

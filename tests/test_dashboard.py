@@ -21,6 +21,28 @@ CONFIG = DashboardSettings("https://ky.example", "123456789012345678", "secret",
 
 
 class DashboardTests(unittest.IsolatedAsyncioTestCase):
+    async def test_submenu_introductions_use_shared_brand_art_below_header(self):
+        from ky_bot.dashboard import STATIC, submenu_introduction
+        from ky_bot.design.menu_introductions import INTRODUCTIONS
+
+        for key, description in INTRODUCTIONS.items():
+            markup = submenu_introduction(key)
+            name = "intro-" + key.replace(":", "-").replace("_", "-") + ".png"
+            self.assertIn(name, markup)
+            self.assertTrue((STATIC / "art" / name).is_file())
+            self.assertIn(description, markup)
+        center = DashboardCommandCenter(Mock(), Mock())
+        center.selector = Mock(return_value="")
+        center.server_sidebar = Mock(return_value="")
+        response = center.layout(SimpleNamespace(id=1), 7, "welcome", "<h2>Settings</h2>")
+        self.assertLess(
+            response.text.index("</h1>"), response.text.index('class="submenu-introduction"')
+        )
+        self.assertLess(
+            response.text.index("</header>"), response.text.index('class="submenu-introduction"')
+        )
+        self.assertEqual(submenu_introduction("not-a-menu"), "")
+
     async def test_flash_destination_is_not_promoted_to_an_unconfigured_source(self):
         category = SimpleNamespace(id=10, name="After Dark", type=discord.ChannelType.category)
         source = SimpleNamespace(id=11, name="Exposed", category_id=10, is_nsfw=lambda: True)

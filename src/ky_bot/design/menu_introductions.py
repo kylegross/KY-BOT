@@ -46,9 +46,9 @@ INTRODUCTIONS = {
 
 
 @lru_cache(maxsize=64)
-def introduction_band(key, width, font_path):
+def introduction_band(key, width, font_path, font_size=None):
     """Use the existing body font with a gentle italic slant and centered ink bounds."""
-    font = ImageFont.truetype(font_path, max(1, round(width * 36 / 1600)))
+    font = ImageFont.truetype(font_path, font_size or max(1, round(width * 36 / 1600)))
     max_width = round(width * 0.92)
     lines = []
     line = ""

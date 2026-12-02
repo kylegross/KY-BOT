@@ -1115,5 +1115,20 @@ deleted, moved, or stale menus cannot assign roles. Up to 25 roles fit in one me
 up to 25 autorole rules and 25 self-assign menus can be saved per server.
 
 Role settings, history, join timers and bulk operations use SQLite or PostgreSQL.
-The dashboard does not expose these new controls yet. Reopen or refresh Command Center
-menus after restarting the bot to see the new controls and centered header introductions.
+The dashboard exposes the same controls under **General Settings → Role Management**.
+Assign Roles and Remove Roles use a guided flow: choose roles, choose members, then review
+and confirm. Review drafts are private to the administrator and server, expire after ten
+minutes, and can be confirmed only once. They do not apply changes until confirmation.
+Autorole rules and self-assign menus share saved settings with the Command Center; publishing
+uses the same validated Discord panel service. Role History shows shared progress, stop
+controls and reviewed retries. Reopen menus after restarting to load new controls.
+
+Role Management uses the existing dashboard masthead and branded title artwork, followed
+by the same centered, italic introduction as its Command Center submenu. The five-menu
+navigation sits beside the guided workspace and wraps above it on smaller screens.
+
+
+Dashboard submenus use `submenu_introduction(key)` directly below their top header.
+Reuse the matching Command Center introduction key and its generated `intro-*.png` artwork
+to preserve the centered, italic KY BOT lettering. These images are generated from the
+shared description text and body typography; no licensed font files are served to browsers.

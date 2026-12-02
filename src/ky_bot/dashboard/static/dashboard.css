@@ -220,6 +220,41 @@ main { width: 100%; }
 .help-topic dd { margin: 0; padding: 0.2rem 1rem 0.75rem; }
 .developer-empty { font-style: italic; margin-top: 0.75rem; }
 h1, h2, h3, p, dl, dd { margin: 0; }
+.submenu-introduction { text-align: center; margin: 0.75rem 0 1rem; }
+.settings-heading:has(+ .submenu-introduction) { margin-bottom: 0; }
+.submenu-introduction img { display: block; width: 100%; height: auto; }
+.role-layout { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 1.5rem; }
+.role-dashboard > main, .role-dashboard > .sidebar { min-width: 0; }
+.role-rail { display: flex; flex-direction: column; align-self: start; gap: 0.5rem; }
+.role-rail .button { text-align: left; white-space: normal; }
+.role-rail [aria-current="page"], .role-steps [aria-current="step"] {
+  background: var(--selected); border-color: var(--accent); color: var(--accent);
+}
+.role-workflow { min-width: 0; }
+.role-workflow > * + * { margin-top: 1rem; }
+.role-workflow .setting { margin-top: 1rem; }
+.role-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.role-steps > span { padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--border); }
+.role-workflow .role-check { display: flex; align-items: center; gap: 0.5rem; }
+.role-workflow .role-check input { width: auto; }
+.role-workflow details > :not(summary) { margin-top: 0.65rem; }
+.role-workflow small { color: var(--muted); font-weight: 400; }
+.role-review { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.65rem 1rem; }
+.role-review dt { color: var(--accent); }
+.role-review dd { overflow-wrap: anywhere; }
+.role-empty { padding: 2rem 0; text-align: center; font-style: italic; }
+.role-workflow select[multiple] { min-height: 8rem; }
+.role-workflow .setting-actions form { display: inline; }
+@media(max-width: 48rem) {
+  .role-layout { grid-template-columns: minmax(0, 1fr); }
+  .role-rail { flex-direction: row; flex-wrap: wrap; }
+  .role-review { grid-template-columns: 1fr; gap: 0.25rem; }
+  .role-review dd { margin-bottom: 0.65rem; }
+}
+@media(max-width: 46rem) {
+  .role-dashboard { grid-template-columns: minmax(0, 1fr); }
+  .role-dashboard .sidebar nav { grid-template-columns: minmax(0, 1fr); }
+}
 h1 { font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.15; letter-spacing: -0.04em; }
 h2 { font-size: 1.45rem; }
 h3 { font-size: 1.06rem; }

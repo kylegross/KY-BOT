@@ -13,8 +13,10 @@ from ky_bot.admin_functions.autoreact.store import CONTENT, FILTERS, defaults
 from ky_bot.design.footers import MAX_UPLOAD
 from ky_bot.services.log_exclusions import CHANNEL_TYPES, LOG_TYPES
 
-from . import ROOT, command_guide, menu_headings, sidebar
+from . import ROOT, command_guide, menu_headings, sidebar, submenu_introduction
 from .channel_picker import channel_picker
+from .roles import MENUS as ROLE_MENUS
+from .roles import DashboardRoles
 
 MANAGE = ROOT + "manage/"
 SECTIONS = {
@@ -164,6 +166,8 @@ class DashboardCommandCenter:
         self.bot = bot
 
     def register(self, router):
+        self.roles = DashboardRoles(self)
+        self.roles.register(router)
         router.add_get(MANAGE, self.select)
         path = MANAGE + r"{guild:[0-9]{1,20}}/"
         router.add_get(path + "welcome/preview", self.preview)
@@ -278,6 +282,8 @@ class DashboardCommandCenter:
         raise web.HTTPSeeOther(f"{MANAGE}{guild.id}/{section}")
 
     def server_sidebar(self, guild_id, section=None, *, help_current=""):
+        if section and section.startswith("roles-"):
+            section = "roles"
         base = f"{MANAGE}{guild_id}/"
 
         def page_link(key, label):
@@ -305,6 +311,7 @@ class DashboardCommandCenter:
             entries = [(f"log-{kind}", LOG_SECTIONS[f"log-{kind}"]) for kind in kinds]
             if title == "General Settings":
                 entries.insert(0, ("autoreact", SECTIONS["autoreact"]))
+                entries.insert(1, ("roles", "Role Management"))
             groups.append(group(title, entries))
         navigation = (
             '<div class="nav-group"><p class="nav-heading">'
@@ -341,7 +348,22 @@ class DashboardCommandCenter:
         )
 
     def layout(self, guild, user_id, section, content, *, notice="", error=False):
-        title = SECTIONS[section]
+        title = (
+            ROLE_MENUS[section.removeprefix("roles-")][0]
+            if section.startswith("roles-")
+            else SECTIONS[section]
+        )
+        intro_key = (
+            ROLE_MENUS[section.removeprefix("roles-")][1]
+            if section.startswith("roles-")
+            else "logs"
+            if section == "logs" or section.startswith("log-")
+            else "invite_contest"
+            if section == CONTEST_SECTION
+            else "settings:welcome"
+            if section == "welcome"
+            else section
+        )
         heading = f'<img src="{ROOT}art/settings-{section}.png" alt="{escape(title)}">'
         status_code = 400 if error else 200
         status_role = "alert" if error else "status"
@@ -358,14 +380,17 @@ class DashboardCommandCenter:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} · KY BOT</title><link rel="stylesheet" href="{ROOT}dashboard.css">
 <link rel="icon" href="{ROOT}art/ky-bot-icon.png" type="image/png"></head>
-<body class="dashboard">
+<body class="dashboard{' role-dashboard' if section.startswith('roles-') else ''}">
 <a class="skip-link" href="#configuration">Skip to configuration</a>
 {self.server_sidebar(guild.id, section)}
 <main id="configuration" tabindex="-1">
 <header class="settings-heading">{self.selector(user_id, guild.id)}
 <h1>{heading}</h1></header>
+{submenu_introduction(intro_key)}
 {status}{menu_headings(content)}</main>
-<script src="{ROOT}command-guide.js" defer></script></body></html>""",
+<script src="{ROOT}command-guide.js" defer></script>
+{f'<script src="{ROOT}role-management.js" defer></script>' if section.startswith("roles-") else ""}
+</body></html>""",
         )
 
     async def settings_page(self, request, guild, member, *, notice="", error=False):
