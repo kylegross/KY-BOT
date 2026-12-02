@@ -7,6 +7,7 @@ from ky_bot.checklists.inline import InlineView
 from ky_bot.checklists.notices import notice
 from ky_bot.design.collection import COLOURS
 from ky_bot.views.private_style import private_heading
+from ky_bot.views.sections import section_dividers
 
 PRIORITIES = {"high": "🔴 High", "medium": "🟡 Medium", "low": "🟢 Low"}
 
@@ -153,12 +154,12 @@ class ItemControls(InlineView):
                     await notice(interaction, str(exc), ephemeral=True)
 
             back.callback = return_to_categories
-            self.add_item(discord.ui.Separator())
             self.add_item(
                 discord.ui.Section(
                     "**CATEGORIES**\n-# Return to the category list.", accessory=back
                 )
             )
+            section_dividers(self.panel)
 
     async def interaction_check(self, interaction):
         return await allowed(interaction)

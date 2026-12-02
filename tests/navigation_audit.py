@@ -5,6 +5,7 @@ import discord
 LABELS = {
     "refresh",
     "home",
+    "return",
     "back",
     "close",
     "close menu",

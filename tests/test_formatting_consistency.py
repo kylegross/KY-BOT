@@ -13,9 +13,14 @@ from ky_bot.confessions.store import Store as ConfessionStore
 from ky_bot.custom_embeds.model import defaults as embed_defaults
 from ky_bot.custom_embeds.views import EditModal, Session
 from ky_bot.custom_embeds.views import Editor as EmbedEditor
+from ky_bot.dashboard.invite_contest import PALETTES
+from ky_bot.design.collection import COLOURS, FINISHES
+from ky_bot.design.color_review import PRESETS
 from ky_bot.design.editor import AppearanceModal, DesignSession
 from ky_bot.design.editor import Editor as DesignEditor
 from ky_bot.design.menu_design import default_profile, render_menu
+from ky_bot.design.metallic import resolved_palette
+from ky_bot.design.palette_editor import PaletteModal
 from ky_bot.tickets.store import defaults, new_panel, new_type
 from ky_bot.tickets.views import Admin as TicketAdmin
 from ky_bot.tickets.views import PublicPanel
@@ -45,6 +50,20 @@ def buttons(view):
 
 
 class FormattingConsistencyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_standard_palette_labels_and_order_match_across_surfaces(self):
+        finishes = ["Silver Neon", "Dark Silver", "Gold", "Iridescent Red"]
+        self.assertEqual(list(FINISHES.values()), finishes)
+        self.assertEqual(list(PRESETS), finishes)
+        self.assertEqual(list(PALETTES.values()), finishes)
+        self.assertEqual(list(PALETTES), list(COLOURS.values()))
+        modal = PaletteModal(None, None, None, None)
+        self.assertEqual(list(modal.fields), list(resolved_palette({"base": "#D6E2F3"})))
+        self.assertEqual(
+            [field.label.split()[0] for field in modal.fields.values()],
+            ["Main", "Highlight", "Shadow", "Shimmer"],
+        )
+        modal.stop()
+
     def assert_editor(self, view, *, image=False):
         view.to_components()
         self.assertLessEqual(view.total_children_count, 40)
@@ -87,6 +106,15 @@ class FormattingConsistencyTests(unittest.IsolatedAsyncioTestCase):
                                 )
                             if module == "advice" and page != root:
                                 self.assertIn("Saved colors", [b.label for b in buttons(menu)])
+                                payload = str(menu.to_components())
+                                self.assertLess(
+                                    payload.index("**SAVED CUSTOM COLORS**"),
+                                    payload.index("**RESET IMAGE**"),
+                                )
+                                self.assertLess(
+                                    payload.index("**RESET IMAGE**"),
+                                    payload.index("**PRIVATE PREVIEW**"),
+                                )
                                 choices = [
                                     option.label
                                     for child in menu.walk_children()
@@ -202,6 +230,21 @@ class FormattingConsistencyTests(unittest.IsolatedAsyncioTestCase):
                             pick=pick,
                         )
                         self.assert_editor(view, image=page.startswith("art_"))
+                        if page.startswith("art_"):
+                            payload = str(view.to_components())
+                            positions = [
+                                payload.index("**" + label + "**")
+                                for label in (
+                                    "IMAGE SOURCE",
+                                    "UPLOAD IMAGE",
+                                    "IMAGE COLORS",
+                                    "CUSTOM IMAGE COLORS",
+                                    "IMAGE TEXT & COLORS",
+                                    "SAVED CUSTOM COLORS",
+                                    "PRIVATE PREVIEW",
+                                )
+                            ]
+                            self.assertEqual(positions, sorted(positions))
                         view.stop()
         for page in ("type_appearance", "type_lettering"):
             view = TicketAdmin(cog, parent, "r", config, page=page, selected=topic)

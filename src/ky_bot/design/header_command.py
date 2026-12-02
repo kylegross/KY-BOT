@@ -9,6 +9,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from ky_bot.design.artwork_view import ArtworkView
+from ky_bot.design.collection import FINISHES
 from ky_bot.design.footers import MAX_UPLOAD, FooterError
 from ky_bot.design.headers import render_header
 
@@ -26,10 +27,7 @@ class Headers(commands.Cog):
     @app_commands.checks.cooldown(1, 15, key=lambda interaction: interaction.user.id)
     @app_commands.choices(
         style=[
-            app_commands.Choice(name="Metallic gold", value="gold"),
-            app_commands.Choice(name="Iridescent silver · rainbow tint", value="silver_neon"),
-            app_commands.Choice(name="Dark metallic silver", value="dark_silver"),
-            app_commands.Choice(name="Iridescent red · ruby sheen", value="red_iridescent"),
+            app_commands.Choice(name=label, value=value) for value, label in FINISHES.items()
         ]
     )
     @app_commands.describe(

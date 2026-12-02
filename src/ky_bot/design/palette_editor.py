@@ -8,7 +8,7 @@ import discord
 from ky_bot.errors import report_error, send_private
 from ky_bot.views.media import NoAltMediaGalleryItem
 
-from .metallic import parse_palette, resolved_palette
+from .metallic import PALETTE_FIELDS, parse_palette, resolved_palette
 
 
 def palette_defaults(config, part):
@@ -27,21 +27,16 @@ class PaletteModal(discord.ui.Modal):
         allowed,
         *,
         title="Choose KY BOT colors",
-        field_labels=None,
         save_label="Save colors",
     ):
         super().__init__(title=title)
         self.render, self.commit, self.allowed = render, commit, allowed
         self.save_label = save_label
         self.fields = {}
-        for key, label in (
-            ("base", "Main hex color (for example #7B2CBF)"),
-            ("highlight", "Light color (blank = automatic)"),
-            ("shadow", "Dark color (blank = automatic)"),
-            ("accent", "Shimmer color (blank = automatic)"),
-        ):
+        for key, label in PALETTE_FIELDS.items():
             field = discord.ui.TextInput(
-                label=(field_labels or {}).get(key, label),
+                label=f"{label} HEX" if key == "base" else f"{label} HEX (blank = automatic)",
+                placeholder="#7B2CBF" if key == "base" else None,
                 default=(current or {}).get(key) or "",
                 required=key == "base",
                 max_length=7,
@@ -83,9 +78,7 @@ class PaletteReview(discord.ui.LayoutView):
                 "**COLOR PREVIEW**\n"
                 "Preview only. Use the button below to keep these colors, or discard them.\n"
                 + " · ".join(
-                    {"base": "Main", "highlight": "Light", "shadow": "Dark", "accent": "Shimmer"}[
-                        key
-                    ]
+                    PALETTE_FIELDS[key]
                     + ": #"
                     + "".join(f"{c:02X}" for c in rgb)
                     for key, rgb in resolved.items()

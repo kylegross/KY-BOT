@@ -5,10 +5,16 @@ from importlib.resources import files
 from PIL import Image, ImageOps
 
 COLOURS = {
+    "silver_neon": "#D6E2F3",
     "dark_silver": "#BDC3CA",
     "gold": "#E8C47C",
-    "silver_neon": "#D6E2F3",
     "red_iridescent": "#BC344F",
+}
+FINISHES = {
+    "silver_neon": "Silver Neon",
+    "dark_silver": "Dark Silver",
+    "gold": "Gold",
+    "red_iridescent": "Iridescent Red",
 }
 
 

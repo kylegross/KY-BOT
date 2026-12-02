@@ -6,6 +6,7 @@ import discord
 
 from ky_bot.confessions.command import destination
 from ky_bot.confessions.menus import Artwork
+from ky_bot.design.collection import FINISHES as COLOR_NAMES
 from ky_bot.design.color_review import preview_hex, show_swatches, swatch_option, swatch_row
 from ky_bot.errors import report_error, send_private
 from ky_bot.views.menu_context import display_menu, menu_parent
@@ -16,13 +17,6 @@ from .command import administrator
 from .layout import arrange, attachments
 from .panels import Panel, access_panel, artwork_bytes, submission_panel
 from .store import defaults, validate
-
-COLOR_NAMES = {
-    "silver_neon": "Silver",
-    "dark_silver": "Dark silver",
-    "gold": "Gold",
-    "red_iridescent": "Red",
-}
 
 
 class Edit(discord.ui.Modal):
@@ -207,12 +201,6 @@ class Admin(discord.ui.LayoutView):
                 allowed,
                 title="Choose " + kind + " colors",
                 save_label="Save " + kind + " colors",
-                field_labels={
-                    "base": "Main hex color (for example #7B2CBF)",
-                    "highlight": "Light color (blank = automatic)",
-                    "shadow": "Dark color (blank = automatic)",
-                    "accent": "Shimmer color (blank = automatic)",
-                },
             )
         )
 
@@ -601,7 +589,7 @@ class Admin(discord.ui.LayoutView):
                 )
             self.setting(
                 panel,
-                "PREVIEW PANELS",
+                "PRIVATE PREVIEW",
                 "See your saved design privately.",
                 self.button("Preview", lambda click: self.preview(click, True)),
             )
@@ -621,7 +609,7 @@ class Admin(discord.ui.LayoutView):
                 )
             self.setting(
                 panel,
-                "PREVIEW PANELS",
+                "PRIVATE PREVIEW",
                 "See both saved images on the member-facing panel.",
                 self.button("Preview", lambda click: self.preview(click, True)),
             )
@@ -769,7 +757,7 @@ class Admin(discord.ui.LayoutView):
                     "FOOTER IMAGE TEXT",
                     (self.config["footer_image_text"] or "No text added")
                     + " · Works on KY BOT artwork and your uploaded image.",
-                    self.button("Edit text & color", footer_text, modal=True),
+                    self.button("Edit text & colors", footer_text, modal=True),
                 )
 
             async def reset(click):
@@ -805,7 +793,7 @@ class Admin(discord.ui.LayoutView):
             )
             self.setting(
                 panel,
-                "PREVIEW PANELS",
+                "PRIVATE PREVIEW",
                 "Preview the saved images and panel text together.",
                 self.button("Preview", lambda click: self.preview(click, True)),
             )
@@ -1218,7 +1206,7 @@ class Admin(discord.ui.LayoutView):
         if page == "sections":
             self.setting(
                 panel,
-                "PREVIEW PANELS",
+                "PRIVATE PREVIEW",
                 "See your saved section styles privately.",
                 self.button("Preview", lambda click: self.preview(click, True)),
             )

@@ -978,18 +978,17 @@ class Admin(Panel):
                     (
                         part + " IMAGE",
                         (
-                            part + " SOURCE",
-                            "YOUR OWN IMAGE",
-                            "KY BOT IMAGE COLORS",
+                            "IMAGE SOURCE",
+                            "UPLOAD IMAGE",
+                            "IMAGE COLORS",
                             "CUSTOM IMAGE COLORS",
                         ),
                     ),
                     (
                         "TITLE",
                         (
-                            "HEADER IMAGE TEXT",
                             "FOOTER CONTENT",
-                            "FOOTER IMAGE TEXT",
+                            "IMAGE TEXT & COLORS",
                             "FOOTER ICON",
                             "SAVED CUSTOM COLORS",
                         ),
@@ -1551,72 +1550,6 @@ class Admin(Panel):
         from ky_bot.design.menu_design import FINISHES
 
         item = self.config["panels"][self.selected]
-        self.row(
-            "SAVED CUSTOM COLORS",
-            "Name and reuse colors for this panel’s text and lines.",
-            "Saved colors",
-            self.open_saved_colors,
-        )
-        if kind == "header":
-            self.row(
-                "HEADER IMAGE TEXT",
-                safe(
-                    item.get("header_title")
-                    if item.get("header_title") is not None
-                    else item["title"]
-                )
-                or "No header lettering",
-                "Edit text & color",
-                self.edit_header_text,
-            )
-        else:
-            content = item.get("footer_content", "emblem")
-            labels = {
-                "emblem": "Default design",
-                "text": "Text inside the footer",
-                "icon": "Custom footer icon",
-            }
-            self.row(
-                "FOOTER CONTENT",
-                labels[content],
-                "Choose",
-                self.go(self.page, self.selected, pick="content"),
-            )
-            if self.pick == "content":
-                control = discord.ui.Select(
-                    placeholder="Choose footer content",
-                    options=[
-                        discord.SelectOption(label=label, value=key, default=key == content)
-                        for key, label in labels.items()
-                    ],
-                )
-
-                async def choose_content(i):
-                    value = control.values[0]
-                    if value == "icon" and not item.get("footer_icon"):
-                        return await i.response.send_modal(ArtworkUpload(self, "footer_icon"))
-                    if value == "text" and not item.get("footer_banner_text"):
-                        return await self.edit_footer_text(i)
-                    await self.set_panel_art(i, {"footer_content": value})
-
-                self.picker(control, choose_content)
-            self.row(
-                "FOOTER IMAGE TEXT",
-                safe(item.get("footer_banner_text", "")) or "No text yet",
-                "Edit text & color",
-                self.edit_footer_text,
-            )
-            if content == "icon":
-
-                async def icon_upload(i):
-                    await i.response.send_modal(ArtworkUpload(self, "footer_icon"))
-
-                self.row(
-                    "FOOTER ICON",
-                    "Use your own transparent image.",
-                    "Upload / replace",
-                    icon_upload,
-                )
         mode = item.get(kind + "_mode", "ky")
         labels = {
             "ky": "KY BOT design",
@@ -1624,7 +1557,7 @@ class Admin(Panel):
             "none": "Hidden",
         }
         self.row(
-            kind.upper() + " SOURCE",
+            "IMAGE SOURCE",
             labels[mode],
             "Choose",
             self.go(self.page, self.selected, pick="source"),
@@ -1645,9 +1578,18 @@ class Admin(Panel):
                 await self.set_panel_art(i, {kind + "_mode": value})
 
             self.picker(select, source)
+        async def upload(i):
+            await i.response.send_modal(ArtworkUpload(self, kind))
+
+        self.row(
+            "UPLOAD IMAGE",
+            "Upload a still PNG, JPEG or WebP image. Your image keeps its own design.",
+            "Upload image",
+            upload,
+        )
         finish = item.get(kind + "_finish", "dark_silver")
         self.row(
-            "KY BOT IMAGE COLORS",
+            "IMAGE COLORS",
             "Custom metallic colors" if item.get(kind + "_palette") else FINISHES[finish],
             "Choose",
             self.go(self.page, self.selected, pick="finish"),
@@ -1707,19 +1649,76 @@ class Admin(Panel):
 
         self.row(
             "CUSTOM IMAGE COLORS",
-            "Choose a main color and optional light, dark and shimmer colors.",
+            "Preview Main, Highlight, Shadow and Shimmer before saving.",
             "Custom colors",
             custom_colors,
         )
 
-        async def upload(i):
-            await i.response.send_modal(ArtworkUpload(self, kind))
+        if kind == "header":
+            self.row(
+                "IMAGE TEXT & COLORS",
+                safe(
+                    item.get("header_title")
+                    if item.get("header_title") is not None
+                    else item["title"]
+                )
+                or "No header lettering",
+                "Edit text & colors",
+                self.edit_header_text,
+            )
+        else:
+            content = item.get("footer_content", "emblem")
+            labels = {
+                "emblem": "Default design",
+                "text": "Text inside the footer",
+                "icon": "Custom footer icon",
+            }
+            self.row(
+                "FOOTER CONTENT",
+                labels[content],
+                "Choose",
+                self.go(self.page, self.selected, pick="content"),
+            )
+            if self.pick == "content":
+                control = discord.ui.Select(
+                    placeholder="Choose footer content",
+                    options=[
+                        discord.SelectOption(label=label, value=key, default=key == content)
+                        for key, label in labels.items()
+                    ],
+                )
 
+                async def choose_content(i):
+                    value = control.values[0]
+                    if value == "icon" and not item.get("footer_icon"):
+                        return await i.response.send_modal(ArtworkUpload(self, "footer_icon"))
+                    if value == "text" and not item.get("footer_banner_text"):
+                        return await self.edit_footer_text(i)
+                    await self.set_panel_art(i, {"footer_content": value})
+
+                self.picker(control, choose_content)
+            self.row(
+                "IMAGE TEXT & COLORS",
+                safe(item.get("footer_banner_text", "")) or "No text yet",
+                "Edit text & colors",
+                self.edit_footer_text,
+            )
+            if content == "icon":
+
+                async def icon_upload(i):
+                    await i.response.send_modal(ArtworkUpload(self, "footer_icon"))
+
+                self.row(
+                    "FOOTER ICON",
+                    "Use your own transparent image.",
+                    "Upload / replace",
+                    icon_upload,
+                )
         self.row(
-            "YOUR OWN IMAGE",
-            "Upload a still PNG, JPEG or WebP image. Your image keeps its own design.",
-            "Upload",
-            upload,
+            "SAVED CUSTOM COLORS",
+            "Name and reuse colors for this panel’s text and lines.",
+            "Saved colors",
+            self.open_saved_colors,
         )
         self.row(
             "PRIVATE PREVIEW",

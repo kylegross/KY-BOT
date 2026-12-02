@@ -8,6 +8,7 @@ import warnings
 import discord
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from ky_bot.design.collection import COLOURS, FINISHES
 from ky_bot.views.media import NoAltMediaGalleryItem
 
 STYLES = {
@@ -30,8 +31,7 @@ FIELD_STYLES = {
 }
 MAX_SECTIONS = 5
 PRESETS = {
-    "BDC3CA": "Dark silver",
-    "E8C47C": "Gold",
+    **{COLOURS[key][1:]: name for key, name in FINISHES.items()},
     "39DCCB": "Teal",
     "5865F2": "Indigo",
     "E989BA": "Rose",

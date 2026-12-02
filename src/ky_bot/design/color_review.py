@@ -8,15 +8,10 @@ from PIL import Image, ImageDraw
 from ky_bot.errors import send_private
 from ky_bot.views.media import NoAltMediaGalleryItem
 
-from .collection import COLOURS
+from .collection import COLOURS, FINISHES
 from .text_colour import text_colour
 
-PRESETS = {
-    "Silver Neon": COLOURS["silver_neon"],
-    "Dark Silver": COLOURS["dark_silver"],
-    "Gold": COLOURS["gold"],
-    "Iridescent Red": COLOURS["red_iridescent"],
-}
+PRESETS = {label: COLOURS[key] for key, label in FINISHES.items()}
 HEX_FIELDS = {
     "accent": "Accent",
     "color": "Color",

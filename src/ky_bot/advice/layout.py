@@ -33,28 +33,28 @@ LAYOUTS = {
             ("HEADER IMAGE", "FOOTER IMAGE", "TEXT & COLORS"),
         ),
         ("MESSAGE", ("ASK CHANNEL PANEL", "ACCESS PANEL TEXT")),
-        ("REVIEW & PUBLISH", ("PREVIEW PANELS",)),
+        ("REVIEW & PUBLISH", ("PRIVATE PREVIEW",)),
     ),
     "lettering": (
         ("DESIGN", ("PANEL TEXT & HIGHLIGHT", "ALL SECTION HEADINGS")),
-        ("REVIEW & PUBLISH", ("PREVIEW PANELS",)),
+        ("REVIEW & PUBLISH", ("PRIVATE PREVIEW",)),
     ),
     "artwork": (
         ("DESIGN", ("HEADER IMAGE", "FOOTER IMAGE")),
-        ("REVIEW & PUBLISH", ("PREVIEW PANELS", "PUBLISH CHANGES")),
+        ("REVIEW & PUBLISH", ("PRIVATE PREVIEW", "PUBLISH CHANGES")),
     ),
     "header_artwork": (
-        ("HEADER IMAGE", ("IMAGE SOURCE", "UPLOAD IMAGE", "IMAGE COLORS", "RESET IMAGE")),
+        ("HEADER IMAGE", ("IMAGE SOURCE", "UPLOAD IMAGE", "IMAGE COLORS")),
         (
             "TITLE",
             ("TITLE TEXT", "TITLE COLOR", "TITLE ON YOUR UPLOADED IMAGE", "SAVED CUSTOM COLORS"),
         ),
-        ("REVIEW & PUBLISH", ("PREVIEW PANELS", "PUBLISH CHANGES")),
+        ("REVIEW & PUBLISH", ("RESET IMAGE", "PRIVATE PREVIEW", "PUBLISH CHANGES")),
     ),
     "footer_artwork": (
-        ("FOOTER IMAGE", ("IMAGE SOURCE", "UPLOAD IMAGE", "IMAGE COLORS", "RESET IMAGE")),
+        ("FOOTER IMAGE", ("IMAGE SOURCE", "UPLOAD IMAGE", "IMAGE COLORS")),
         ("TITLE", ("FOOTER IMAGE TEXT", "SAVED CUSTOM COLORS")),
-        ("REVIEW & PUBLISH", ("PREVIEW PANELS", "PUBLISH CHANGES")),
+        ("REVIEW & PUBLISH", ("RESET IMAGE", "PRIVATE PREVIEW", "PUBLISH CHANGES")),
     ),
     "sections": (("MESSAGE", ("PANEL SECTIONS", "ADD SECTION")),),
     "section": (

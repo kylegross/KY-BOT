@@ -66,10 +66,10 @@ for part in ("header", "footer"):
     FORMAT_GROUPS[part + "_image"] = (
         (
             part.upper() + " IMAGE",
-            ("IMAGE SOURCE", "IMAGE COLORS", "CUSTOM IMAGE COLORS", "RESET IMAGE"),
+            ("IMAGE SOURCE", "IMAGE COLORS", "CUSTOM IMAGE COLORS"),
         ),
         ("TITLE", ("IMAGE TEXT & COLORS", "FOOTER ICON", "SAVED CUSTOM COLORS")),
-        ("REVIEW & PUBLISH", ("PRIVATE PREVIEW",)),
+        ("REVIEW & PUBLISH", ("RESET IMAGE", "PRIVATE PREVIEW")),
     )
 GROUPS.update({"design:" + page: groups for page, groups in FORMAT_GROUPS.items()})
 

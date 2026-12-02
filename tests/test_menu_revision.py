@@ -27,8 +27,8 @@ class MenuRevisionTests(unittest.IsolatedAsyncioTestCase):
                 view = PublicPanel(cog)
                 seen = []
 
-                def images(profile=None):
-                    seen.append(profile)
+                def images(profile=None, panel=None):
+                    seen.append((profile, panel))
                     return [discord.File(io.BytesIO(b"image"), filename="ask_header.png")]
 
                 with patch("ky_bot.askdm.command.uploads", side_effect=images):
@@ -36,8 +36,9 @@ class MenuRevisionTests(unittest.IsolatedAsyncioTestCase):
                     files = await cog.appearance(2)
                     for file in files:
                         file.close()
-                self.assertEqual(seen[0]["title"], "ASK FIRST")
-                self.assertIsNone(seen[1])
+                self.assertEqual(seen[0][0]["title"], "ASK FIRST")
+                self.assertIs(seen[0][1], view)
+                self.assertEqual(seen[1], (None, None))
                 self.assertEqual(view.panel.to_component_dict()["accent_color"], 0xE8C47C)
                 self.assertFalse(channel.send.await_args.kwargs["allowed_mentions"].everyone)
                 view.stop()

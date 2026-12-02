@@ -10,6 +10,7 @@ NAVIGATION_LABELS = {
     "back to editing",
     "cancel",
     "home",
+    "return",
     "refresh",
     "return home",
     "return to home",

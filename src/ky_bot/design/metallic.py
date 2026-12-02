@@ -9,22 +9,23 @@ from contextvars import ContextVar
 from PIL import Image, ImageChops, ImageColor, ImageOps
 
 _CURRENT = ContextVar("ky_metallic_palette", default=None)
+PALETTE_FIELDS = {"base": "Main", "highlight": "Highlight", "shadow": "Shadow", "accent": "Shimmer"}
 
 
 def parse_palette(value):
     if value is None:
         return None
-    if not isinstance(value, dict) or set(value) - {"base", "highlight", "shadow", "accent"}:
-        raise ValueError("Choose a base color and optional highlight, shadow and accent colors.")
+    if not isinstance(value, dict) or set(value) - PALETTE_FIELDS.keys():
+        raise ValueError("Choose a main color and optional highlight, shadow and shimmer colors.")
     result = {}
-    for key in ("base", "highlight", "shadow", "accent"):
+    for key in PALETTE_FIELDS:
         text = str(value.get(key) or "").strip().removeprefix("#")
         if not text and key != "base":
             result[key] = None
         elif re.fullmatch(r"[0-9a-fA-F]{6}", text):
             result[key] = "#" + text.upper()
         else:
-            raise ValueError("Use six-digit hex colors, such as #7B2CBF. Base color is required.")
+            raise ValueError("Use six-digit HEX colors, such as #7B2CBF. Main color is required.")
     return result
 
 
@@ -40,12 +41,12 @@ def resolved_palette(value):
 
     return dict(
         base=base,
-        shadow=ImageColor.getrgb(raw["shadow"])
-        if raw["shadow"]
-        else tuple(round(c * 0.16) for c in base),
         highlight=ImageColor.getrgb(raw["highlight"])
         if raw["highlight"]
         else tuple(round(c * 0.18 + 255 * 0.82) for c in base),
+        shadow=ImageColor.getrgb(raw["shadow"])
+        if raw["shadow"]
+        else tuple(round(c * 0.16) for c in base),
         accent=ImageColor.getrgb(raw["accent"])
         if raw["accent"]
         else rgb(hue + 0.13, max(0.25, saturation * 0.75), max(0.85, brightness)),

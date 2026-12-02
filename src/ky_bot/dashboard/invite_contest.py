@@ -23,19 +23,13 @@ from ky_bot.admin_functions.invite_contest import (
     render,
 )
 from ky_bot.confessions.command import destination
+from ky_bot.design.collection import COLOURS, FINISHES
 from ky_bot.design.footers import MAX_UPLOAD, read_upload
-from ky_bot.design.metallic import parse_palette
+from ky_bot.design.metallic import PALETTE_FIELDS, parse_palette
 from ky_bot.design.typography import text_mask
 from ky_bot.leveling.store import MAX_XP
 
 from .command_center import MANAGE, channel_select, color_field, field, form, option, snowflake
-
-FINISHES = {
-    "silver_neon": "Silver Neon",
-    "dark_silver": "Dark Silver",
-    "gold": "Gold",
-    "red_iridescent": "Iridescent Red",
-}
 
 PRIZE_TYPES = {
     "xp": "Add XP",
@@ -43,13 +37,7 @@ PRIZE_TYPES = {
     "gradient": "Special Role Gradient",
     "custom": "Add custom prize",
 }
-PALETTES = {
-    "#D6E2F3": "Silver Neon",
-    "#BDC3CA": "Dark Silver",
-    "#E8C47C": "Gold",
-    "#BC344F": "Iridescent Red",
-}
-PALETTE_FIELDS = {"base": "Main", "highlight": "Highlight", "shadow": "Shadow", "accent": "Shimmer"}
+PALETTES = {COLOURS[key]: label for key, label in FINISHES.items()}
 
 
 def contest_service(center):

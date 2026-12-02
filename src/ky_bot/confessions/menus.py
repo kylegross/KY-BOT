@@ -844,7 +844,7 @@ class Admin(discord.ui.LayoutView):
 
                 row(
                     "CUSTOM IMAGE COLORS",
-                    "Preview main, light, dark and shimmer colors before saving.",
+                    "Preview Main, Highlight, Shadow and Shimmer before saving.",
                     "Custom colors",
                     custom_image_colors,
                     modal=True,
@@ -976,14 +976,14 @@ class Admin(discord.ui.LayoutView):
                 row(
                     "HEADER TITLE",
                     config["header_title"] + " · Edit text and metallic color.",
-                    "Edit text & color",
+                    "Edit text & colors",
                     ("header",),
                 )
                 row(
                     "FOOTER IMAGE TEXT",
                     config["footer_image_text"]
                     or "Add metallic text over standard artwork or your uploaded footer.",
-                    "Edit text & color",
+                    "Edit text & colors",
                     ("footer_image",),
                 )
                 if config["header"]:

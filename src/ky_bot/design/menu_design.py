@@ -7,17 +7,12 @@ import discord
 from PIL import Image, ImageOps
 
 from ky_bot.checklists.artwork import png
+from ky_bot.design.collection import FINISHES as FINISHES
 from ky_bot.design.collection import floral_background
 from ky_bot.design.footers import centered_overlay, read_upload, rectangular_frame
 from ky_bot.design.headers import render_header
 from ky_bot.design.typography import text_mask
 
-FINISHES = {
-    "gold": "Gold",
-    "dark_silver": "Dark silver",
-    "silver_neon": "Silver",
-    "red_iridescent": "Red",
-}
 AUTOMATION_KEYS = ("autodelete", "autothread", "autoreact")
 
 
