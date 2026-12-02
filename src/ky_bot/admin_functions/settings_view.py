@@ -98,6 +98,7 @@ class SettingsView(discord.ui.LayoutView):
         self.settings = GuildSettings(guild_id)
         self.guild: discord.Guild | None = None
         self.section = "overview"
+        self.home_page = 1
         self.picker = False
         self.design = None
         self.back_menu = None
@@ -115,6 +116,8 @@ class SettingsView(discord.ui.LayoutView):
                 await self.panel_manager.reset(self.guild_id)
                 return
             self.section, self.picker = target, picker
+            if target == "overview":
+                self.home_page = 1
             await self.refresh(interaction)
 
         return self.button(label, callback)
@@ -136,9 +139,10 @@ class SettingsView(discord.ui.LayoutView):
         return self.button(label, callback)
 
     def show_section(
-        self, section: str, *, picker: bool = False, notice: str | None = None
+        self, section: str, *, picker: bool = False, notice: str | None = None, home_page: int = 1
     ) -> None:
         self.section, self.picker = section, picker
+        self.home_page = home_page if section == "overview" else 1
         self.clear_items()
         from ky_bot.design.collection import COLOURS
 
@@ -170,7 +174,7 @@ class SettingsView(discord.ui.LayoutView):
                 return f"<#{channel_id}>" if channel_id else "Not configured"
             return channel_label(channel_id, self.guild)
 
-        if section == "overview":
+        if section == "overview" and self.home_page == 1:
             row(
                 "**COMMAND CENTER CHANNEL**\n-# "
                 + channel(self.settings.command_center_channel_id)
@@ -202,12 +206,6 @@ class SettingsView(discord.ui.LayoutView):
             )
             separator()
             row(
-                "**COMMUNITY FEATURES**\n-# "
-                "Leveling, Confessions, Ask for Advice and Ask to DM/FR.",
-                self.navigation("Manage", "community"),
-            )
-            separator()
-            row(
                 "**MODERATION**\n-# Kick or ban members and apply custom-duration timeouts.",
                 self.automation_navigation("Moderation"),
             )
@@ -226,7 +224,7 @@ class SettingsView(discord.ui.LayoutView):
                 "**MANAGE EMBEDS**\n-# Custom posts, images, formatting and sticky messages.",
                 self.automation_navigation("CustomEmbeds", label="Manage"),
             )
-        elif section == "community":
+        elif section == "community" or (section == "overview" and self.home_page == 2):
             for title, description, cog in (
                 ("LEVELING", "XP, rewards and member rankings.", "Leveling"),
                 ("CONFESSIONS", "Anonymous posts, replies, approvals and styling.", "Confessions"),
@@ -248,6 +246,10 @@ class SettingsView(discord.ui.LayoutView):
             ):
                 row(f"**{title}**\n-# {description}", self.automation_navigation(cog))
                 separator()
+            row(
+                "**SERVER INVITE CONTEST**\n-# Configure scoring, dates and the leaderboard.",
+                self.button("Manage", self.open_invite_contest),
+            )
         elif section == "general":
             for index, (title, description, cog_name) in enumerate(
                 (
@@ -473,9 +475,22 @@ class SettingsView(discord.ui.LayoutView):
         if section in {"welcome", "welcome_design"}:
             controls.add_item(self.button("Preview", self.preview_welcome))
         if section == "overview":
+
+            async def turn_page(interaction: discord.Interaction) -> None:
+                await interaction.response.defer()
+                self.home_page = 3 - home_page
+                self.picker = False
+                await self.refresh(interaction)
+
+            pager = (
+                ("Next page", "Page 1 of 2 · Community Features")
+                if home_page == 1
+                else ("Previous page", "Page 2 of 2 · Server Setup and Administration")
+            )
+            row(f"**COMMAND CENTER**\n-# {pager[1]}", self.button(pager[0], turn_page))
             controls.add_item(self.button("Refresh", self.reload_settings))
         if self.panel_manager:
-            if section != "overview":
+            if section != "overview" or self.home_page == 2:
                 controls.add_item(self.button("Home", self.close_menu))
         elif section == "overview":
             controls.add_item(self.button("Close", self.close_menu))
@@ -497,7 +512,7 @@ class SettingsView(discord.ui.LayoutView):
             )
         )
         panel.add_item(controls)
-        group_sections(panel, "settings:" + section)
+        group_sections(panel, settings_group(section, self.home_page))
         section_dividers(panel)
         if section == "overview":
             for child in reversed(panel.children):
@@ -554,8 +569,10 @@ class SettingsView(discord.ui.LayoutView):
 
         key = "settings:" + self.section
         replacement.design = profile_for(profiles, key) if key in profiles else None
-        replacement.show_section(self.section, picker=self.picker, notice=notice)
-        attachments = settings_files(self.section, replacement.design)
+        replacement.show_section(
+            self.section, picker=self.picker, notice=notice, home_page=self.home_page
+        )
+        attachments = settings_files(self.section, replacement.design, home_page=self.home_page)
         try:
             if self.panel_manager:
                 replacement.message = await self.panel_manager.edit(
@@ -832,9 +849,15 @@ class WelcomeStyleModal(WelcomeDesignModal):
             await send_private(interaction, str(error))
 
 
-def settings_files(section: str, design=None):
+def settings_group(section: str, home_page: int) -> str:
+    return (
+        "settings:community" if section == "overview" and home_page == 2 else "settings:" + section
+    )
+
+
+def settings_files(section: str, design=None, *, home_page: int = 1):
     return _base_settings_files(section, design) + strip_files(
-        "settings:" + section,
+        settings_group(section, home_page),
         (design or {}).get("style", "silver_neon"),
         (design or {}).get("text_color"),
     )

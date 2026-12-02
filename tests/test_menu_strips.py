@@ -152,7 +152,7 @@ class MenuStripTests(unittest.IsolatedAsyncioTestCase):
                 control.callback.assert_awaited_once_with("interaction")
 
     async def test_command_center_order_and_roomier_rows_preserve_discord_limits(self):
-        expected = ["SERVER SETUP", "COMMUNITY", "ADMINISTRATION"]
+        expected = ["SERVER SETUP", "ADMINISTRATION"]
         for manager in (None, Mock()):
             view = SettingsView(50, 1, Mock(), panel_manager=manager)
             self.assertEqual(strip_titles(view), expected)
@@ -172,7 +172,38 @@ class MenuStripTests(unittest.IsolatedAsyncioTestCase):
             }
             for title in spaced:
                 self.assertTrue(rows[title].children[0].content.endswith("\n-# \u200b"), title)
-            for title in ("WELCOME EXPERIENCE", "COMMUNITY FEATURES", "LOGS"):
+            for title in ("WELCOME EXPERIENCE", "LOGS"):
                 self.assertFalse(rows[title].children[0].content.endswith("\n-# \u200b"), title)
             view.to_components()
+            view.stop()
+
+    async def test_command_center_home_pages_include_the_invite_contest(self):
+        for manager in (None, Mock()):
+            view = SettingsView(50, 1, Mock(), panel_manager=manager)
+            view.refresh = AsyncMock()
+            event = SimpleNamespace(response=SimpleNamespace(defer=AsyncMock()))
+
+            def button(label):
+                return next(
+                    item
+                    for item in view.walk_children()
+                    if isinstance(item, discord.ui.Button) and item.label == label
+                )
+
+            await button("Next page").callback(event)
+            self.assertEqual(view.home_page, 2)
+            view.refresh.assert_awaited_once_with(event)
+            view.show_section("overview", home_page=view.home_page)
+            self.assertEqual(strip_titles(view), ["COMMUNITY"])
+            self.assertIn("SERVER INVITE CONTEST", str(view.to_components()))
+            self.assertLessEqual(view.total_children_count, 40)
+            assert_footer_dividers(self, view)
+            uploads = settings_files("overview", home_page=2)
+            try:
+                self.assertIn(filename("COMMUNITY"), {upload.filename for upload in uploads})
+            finally:
+                for upload in uploads:
+                    upload.close()
+            await button("Previous page").callback(event)
+            self.assertEqual(view.home_page, 1)
             view.stop()

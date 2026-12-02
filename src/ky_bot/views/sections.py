@@ -21,6 +21,8 @@ NAVIGATION_LABELS = {
     "back to logs",
     "back to welcome",
     "back to general",
+    "next page",
+    "previous page",
 }
 
 

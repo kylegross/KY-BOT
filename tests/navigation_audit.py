@@ -21,6 +21,8 @@ LABELS = {
     "main menu",
     "return to editing",
     "cancel setup",
+    "next page",
+    "previous page",
 }
 
 
