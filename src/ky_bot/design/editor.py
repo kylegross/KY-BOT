@@ -213,6 +213,8 @@ class DesignSession:
         )
 
     async def show(self, interaction, page="edit", notice=None):
+        from .palette_editor import load_palettes
+
         notice = take_notice(self, notice)
         self.generation += 1
         if self.preview_origin is not None:
@@ -237,6 +239,11 @@ class DesignSession:
                 allowed_mentions=discord.AllowedMentions.none(),
             )
             return
+        self.palettes = (
+            await load_palettes(interaction)
+            if page in {"header_image", "footer_image", "finish"}
+            else {}
+        )
         view = Editor(self, page, notice)
         attachments = (
             strip_files(view.strip_menu, "silver_neon")
@@ -791,24 +798,40 @@ class Editor(discord.ui.LayoutView):
                         disabled=s.page == 0 if delta < 0 else (s.page + 1) * 25 >= len(entries),
                     )
             else:
-                for key, label in FINISHES.items():
+                from .palette_editor import CREATE_PALETTE, named_palettes
 
-                    async def choose(i, key=key):
+                saved = named_palettes(getattr(s, "palettes", {}))
+                finish = discord.ui.Select(
+                    placeholder="Choose metallic colors",
+                    options=[
+                        discord.SelectOption(label=label, value=key)
+                        for key, label in FINISHES.items()
+                    ]
+                    + [entry[0] for entry in saved.values()]
+                    + [CREATE_PALETTE],
+                )
+
+                async def choose(i):
+                    if finish.values[0] == CREATE_PALETTE.value:
+                        return await custom(i, "header")
+                    async with s.lock:
+                        if not await s.allowed(i, self.generation):
+                            return
+                        await i.response.defer()
+                        selected = finish.values[0]
+                        named = saved.get(selected)
+                        palette = named[1] if named else None
                         s.change(
-                            style=key,
-                            header_palette=None,
-                            footer_palette=None,
+                            **({"style": selected} if named is None else {}),
+                            header_palette=palette,
+                            footer_palette=palette if s.selected != ["welcome_image"] else None,
                             header_finish=None,
                             footer_finish=None,
                         )
                         await s.show(i)
 
-                    row(
-                        label.upper(),
-                        "Use this preset for both images; replaces their custom artwork colors.",
-                        label,
-                        choose,
-                    )
+                finish.callback = choose
+                panel.add_item(discord.ui.ActionRow(finish))
             if page == "finish":
                 for part in (
                     ("header",) if s.selected == ["welcome_image"] else ("header", "footer")
@@ -888,6 +911,9 @@ class Editor(discord.ui.LayoutView):
                 panel.add_item(
                     discord.ui.TextDisplay("**IMAGE COLORS**\nChoose a KY BOT artwork preset.")
                 )
+                from .palette_editor import CREATE_PALETTE, named_palettes
+
+                saved = named_palettes(getattr(s, "palettes", {}), current.get(part + "_palette"))
                 picker = discord.ui.Select(
                     placeholder="Choose image colors",
                     options=[
@@ -898,18 +924,25 @@ class Editor(discord.ui.LayoutView):
                             and not current.get(part + "_palette"),
                         )
                         for key, label in FINISHES.items()
-                    ],
+                    ]
+                    + [entry[0] for entry in saved.values()]
+                    + [CREATE_PALETTE],
                 )
 
                 async def choose_image(i):
+                    if picker.values[0] == CREATE_PALETTE.value:
+                        return await custom(i)
                     async with s.lock:
                         if not await s.allowed(i, self.generation):
                             return
                         await i.response.defer()
+                        named = saved.get(picker.values[0])
                         s.change(
                             **{
-                                part + "_finish": picker.values[0],
-                                part + "_palette": None,
+                                part + "_finish": current.get(part + "_finish")
+                                if named
+                                else picker.values[0],
+                                part + "_palette": named[1] if named else None,
                                 part + "_background": None,
                             }
                         )

@@ -2,11 +2,13 @@ import base64
 import io
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 from PIL import Image
 
+from ky_bot.admin_functions.settings_repository import open_settings
 from ky_bot.custom_embeds.artwork import custom_image
 from ky_bot.custom_embeds.model import defaults as embed_defaults
 from ky_bot.custom_embeds.model import validate as validate_embed
@@ -18,13 +20,41 @@ from ky_bot.design.metallic import (
     tint,
     using_palette,
 )
-from ky_bot.design.palette_editor import PaletteReview
+from ky_bot.design.palette_editor import NamePalette, PaletteReview, load_palettes, named_palettes
 from ky_bot.tickets.artwork import public_files
 from ky_bot.tickets.presentation import published_layout
 from ky_bot.tickets.store import defaults, new_panel
 
 
 class MetallicPaletteTests(unittest.IsolatedAsyncioTestCase):
+    async def test_confirm_names_palette_in_server_library_before_applying_it(self):
+        async with open_settings(Path(":memory:")) as repo:
+            interaction = SimpleNamespace(
+                guild_id=1,
+                user=SimpleNamespace(id=42),
+                client=SimpleNamespace(server_settings=SimpleNamespace(repository=repo)),
+                response=SimpleNamespace(send_modal=AsyncMock()),
+            )
+            palette = parse_palette({"base": "#D74B8A", "shadow": "#401529"})
+            commit = AsyncMock()
+            view = PaletteReview(palette, [], commit, AsyncMock(return_value=True), reuse=True)
+            await view.use(interaction)
+            modal = interaction.response.send_modal.await_args.args[0]
+            self.assertIsInstance(modal, NamePalette)
+            commit.assert_not_awaited()
+            modal.name._value = "Rose Quartz"
+            await modal.on_submit(interaction)
+            commit.assert_awaited_once_with(interaction, palette)
+            stored = await load_palettes(interaction)
+            self.assertEqual(stored, {"Rose Quartz": palette})
+            self.assertEqual(await repo.get_palettes(2), {})
+            option, stored_palette = named_palettes(stored, palette)["palette:Rose Quartz"]
+            self.assertTrue(option.default)
+            self.assertEqual(stored_palette, palette)
+            with self.assertRaises(ValueError):
+                await repo.add_palette(1, "rose quartz", palette)
+            modal.stop()
+
     def test_hex_validation_derived_colors_and_custom_overrides(self):
         raw = parse_palette({"base": "7b2cbf"})
         self.assertEqual(raw["base"], "#7B2CBF")

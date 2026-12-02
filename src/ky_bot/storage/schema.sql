@@ -107,6 +107,10 @@ CREATE INDEX IF NOT EXISTS ticket_events_pending ON ticket_events(delivered,crea
 CREATE TABLE IF NOT EXISTS ticket_archives (id TEXT PRIMARY KEY, guild BIGINT NOT NULL, created DOUBLE PRECISION NOT NULL, body TEXT NOT NULL);
 
 CREATE TABLE IF NOT EXISTS server_custom_colors (guild_id TEXT PRIMARY KEY, revision TEXT NOT NULL, colors TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS server_metallic_palettes (
+    guild_id TEXT NOT NULL, name_key TEXT NOT NULL, name TEXT NOT NULL,
+    palette TEXT NOT NULL, PRIMARY KEY (guild_id, name_key)
+);
 CREATE TABLE IF NOT EXISTS server_color_imports (guild_id TEXT NOT NULL, signature TEXT NOT NULL, PRIMARY KEY(guild_id,signature));
 
 -- Member-initiated, media-only cleanup.

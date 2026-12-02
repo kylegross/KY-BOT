@@ -365,12 +365,15 @@ class CustomEmbedTests(unittest.IsolatedAsyncioTestCase):
             await cog.authorize(SimpleNamespace(guild=guild, user=SimpleNamespace(id=50)))
 
     async def test_standard_artwork_dropdowns_save_independent_durable_images(self):
-        from ky_bot.custom_embeds.artwork import standard_image
+        from ky_bot.custom_embeds.artwork import custom_image, standard_image
         from ky_bot.design.menu_design import FINISHES
+        from ky_bot.design.metallic import parse_palette
 
         original = image_upload(self.png())
         await self.save(header=original, footer=original)
         session = Session(self.cog, 50, 1, self.ident)
+        palette = parse_palette({"base": "#D74B8A"})
+        session.palettes = {"Rose Quartz": palette}
         for key in ("header", "footer"):
             for finish in FINISHES:
                 session.row = await self.store.get(1, self.ident)
@@ -384,7 +387,10 @@ class CustomEmbedTests(unittest.IsolatedAsyncioTestCase):
                     if isinstance(item, discord.ui.Select)
                     and item.placeholder == f"Choose KY BOT {key} colors"
                 )
-                self.assertEqual([option.value for option in picker.options], [*FINISHES, "__swatches"])
+                self.assertEqual(
+                    [option.value for option in picker.options],
+                    [*FINISHES, "palette:Rose Quartz", "__custom_palette", "__swatches"],
+                )
                 picker._values = [finish]
                 with patch.object(session, "show", new=AsyncMock()):
                     await picker.callback(self.interaction())
@@ -394,6 +400,22 @@ class CustomEmbedTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(base64.b64decode(saved[key]).startswith(b"\x89PNG"))
                 self.assertEqual(self.timeline, [])
                 view.stop()
+        session.row = await self.store.get(1, self.ident)
+        view = Editor(session)
+        picker = next(
+            item
+            for item in view.walk_children()
+            if isinstance(item, discord.ui.Select)
+            and item.placeholder == "Choose KY BOT footer colors"
+        )
+        picker._values = ["palette:Rose Quartz"]
+        with patch.object(session, "show", new=AsyncMock()):
+            await picker.callback(self.interaction())
+        saved = (await self.store.get(1, self.ident))["draft"]
+        self.assertEqual(saved["footer"], custom_image("footer", palette))
+        self.assertEqual(saved["footer_palette"], palette)
+        self.assertEqual(saved["header"], session.row["draft"]["header"])
+        view.stop()
         # An upload can replace a preset; removing it clears the same saved image field.
         await self.save(header=original)
         session.row = await self.store.get(1, self.ident)

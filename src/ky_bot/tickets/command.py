@@ -123,13 +123,18 @@ class Tickets(commands.Cog):
         await self.admin(i, parent)
 
     async def admin(self, i, parent, **kwargs):
+        from ky_bot.design.palette_editor import load_palettes
+
         parent = menu_parent(parent, i)
         revision, config = await self.store.config(parent.guild_id)
         selected = kwargs.get("selected")
         if selected and selected not in config["panels"] and selected not in config["types"]:
             kwargs = dict(notice="That entry is no longer available.")
         records = await self.store.listed(parent.guild_id) if kwargs.get("page") == "queue" else ()
-        view = Admin(self, parent, revision, config, tickets=records, **kwargs)
+        palettes = (
+            await load_palettes(i) if kwargs.get("page") in {"art_header", "art_footer"} else {}
+        )
+        view = Admin(self, parent, revision, config, tickets=records, palettes=palettes, **kwargs)
         uploads = await self.appearance(parent.guild_id, view)
         try:
             await display_menu(i, view, uploads, parent)

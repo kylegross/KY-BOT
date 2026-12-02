@@ -680,8 +680,14 @@ class Admin(discord.ui.LayoutView):
         }:
             if page in {"artwork", "lettering"}:
                 from ky_bot.design.menu_design import FINISHES
+                from ky_bot.design.palette_editor import (
+                    CREATE_PALETTE,
+                    load_palettes,
+                    named_palettes,
+                )
 
                 key = "artwork_finish" if page == "artwork" else "text_finish"
+                named_finishes = named_palettes(await load_palettes(i)) if page == "artwork" else {}
                 picker = discord.ui.Select(
                     placeholder="Choose a standard finish",
                     options=[
@@ -706,6 +712,10 @@ class Admin(discord.ui.LayoutView):
                             default=bool(config["text_color"]),
                         )
                     )
+                else:
+                    for option, _ in named_finishes.values():
+                        picker.append_option(option)
+                    picker.append_option(CREATE_PALETTE)
                 revision, selected_channel = self.revision, self.channel
 
                 async def choose_finish(event):
@@ -717,14 +727,17 @@ class Admin(discord.ui.LayoutView):
                     if picker.values[0] == "__custom":
                         await event.response.send_modal(Edit(self, "lettercolor"))
                         return
+                    if picker.values[0] == CREATE_PALETTE.value:
+                        return await custom(event, "header")
                     await event.response.defer(ephemeral=True)
-                    values = {key: picker.values[0]}
+                    named = named_finishes.get(picker.values[0])
+                    values = {} if named else {key: picker.values[0]}
                     if key == "text_finish":
                         values["text_color"] = None
                     else:
                         values.update(
-                            header_palette=None,
-                            footer_palette=None,
+                            header_palette=named[1] if named else None,
+                            footer_palette=named[1] if named else None,
                             header_artwork_finish=None,
                             footer_artwork_finish=None,
                         )
@@ -769,7 +782,13 @@ class Admin(discord.ui.LayoutView):
             elif page in {"header_artwork", "footer_artwork"}:
                 from ky_bot.confessions.appearance import configured_artwork
                 from ky_bot.design.menu_design import FINISHES
-                from ky_bot.design.palette_editor import PaletteModal, palette_defaults
+                from ky_bot.design.palette_editor import (
+                    CREATE_PALETTE,
+                    PaletteModal,
+                    load_palettes,
+                    named_palettes,
+                    palette_defaults,
+                )
 
                 part = page.removesuffix("_artwork")
                 revision = self.revision
@@ -783,6 +802,7 @@ class Admin(discord.ui.LayoutView):
                     discord.ui.TextDisplay("**IMAGE COLORS**\nChoose a KY BOT artwork preset.")
                 )
                 finish = config.get(part + "_artwork_finish") or config["artwork_finish"]
+                saved = named_palettes(await load_palettes(i), config.get(part + "_palette"))
                 picker = discord.ui.Select(
                     placeholder="Choose image colors",
                     options=[
@@ -792,22 +812,28 @@ class Admin(discord.ui.LayoutView):
                             default=key == finish and not config.get(part + "_palette"),
                         )
                         for key, label in FINISHES.items()
-                    ],
+                    ]
+                    + [entry[0] for entry in saved.values()]
+                    + [CREATE_PALETTE],
                 )
 
                 async def choose_image_finish(event):
+                    if picker.values[0] == CREATE_PALETTE.value:
+                        return await custom_image_colors(event)
+                    named = saved.get(picker.values[0])
+                    await event.response.defer()
                     await self.save(
                         event,
                         revision,
                         **{
                             part: None,
-                            part + "_palette": None,
-                            part + "_artwork_finish": picker.values[0],
+                            part + "_palette": named[1] if named else None,
+                            part + "_artwork_finish": finish if named else picker.values[0],
                         },
                     )
                     await self.show(event, page, "Saved.")
 
-                picker.callback = self.button("Choose", choose_image_finish).callback
+                picker.callback = self.button("Choose", choose_image_finish, modal=True).callback
                 panel.add_item(discord.ui.ActionRow(picker))
 
                 async def custom_image_colors(event):

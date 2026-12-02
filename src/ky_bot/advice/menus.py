@@ -302,6 +302,8 @@ class Admin(discord.ui.LayoutView):
                 file.close()
 
     async def show(self, i, page, notice=None):
+        from ky_bot.design.palette_editor import CREATE_PALETTE, load_palettes, named_palettes
+
         notice = take_notice(self, notice)
         await self.allowed(i)
         self.parent = menu_parent(self.parent, i)
@@ -646,6 +648,7 @@ class Admin(discord.ui.LayoutView):
             )
             current = self.config.get(kind + "_artwork_finish") or self.config["artwork_finish"]
             custom = bool(self.config.get(kind + "_palette")) and not self.config[kind]
+            saved = named_palettes(await load_palettes(i), self.config.get(kind + "_palette"))
             picker = discord.ui.Select(
                 placeholder="Choose colors for this image",
                 options=[
@@ -657,7 +660,12 @@ class Admin(discord.ui.LayoutView):
                         )
                         for key, label in COLOR_NAMES.items()
                     ],
-                    discord.SelectOption(label="Custom colors…", value="custom", default=custom),
+                    *(entry[0] for entry in saved.values()),
+                    discord.SelectOption(
+                        label=CREATE_PALETTE.label,
+                        value=CREATE_PALETTE.value,
+                        default=custom and not any(entry[0].default for entry in saved.values()),
+                    ),
                     swatch_option(),
                 ],
             )
@@ -665,16 +673,17 @@ class Admin(discord.ui.LayoutView):
             async def image_colors(click, values):
                 if values[0] == "__swatches":
                     return await show_swatches(click)
-                if values[0] == "custom":
+                if values[0] == CREATE_PALETTE.value:
                     return await self.open_palette(click, kind)
+                named = saved.get(values[0])
                 await click.response.defer()
                 await self.save(
                     click,
                     self.revision,
                     **{
                         kind: None,
-                        kind + "_palette": None,
-                        kind + "_artwork_finish": values[0],
+                        kind + "_palette": named[1] if named else None,
+                        kind + "_artwork_finish": current if named else values[0],
                     },
                 )
                 await self.show(

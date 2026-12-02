@@ -121,7 +121,7 @@ class FormattingConsistencyTests(unittest.IsolatedAsyncioTestCase):
                                     if isinstance(child, discord.ui.Select)
                                     for option in child.options
                                 ]
-                                self.assertIn("Custom colors…", choices)
+                                self.assertIn("Create custom colors…", choices)
                     if module == "confessions":
                         for page in ("artwork", "lettering", "image_text"):
                             await menu.show(i, page)

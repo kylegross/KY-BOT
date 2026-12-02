@@ -96,6 +96,29 @@ class SettingsRepository:
             row = await cursor.fetchone()
         return (row[0], json.loads(row[1])) if row else (None, {})
 
+    async def get_palettes(self, guild_id):
+        async with self.connection.execute(
+            "SELECT name, palette FROM server_metallic_palettes WHERE guild_id=? ORDER BY name",
+            (str(guild_id),),
+        ) as cursor:
+            return {name: json.loads(raw) for name, raw in await cursor.fetchall()}
+
+    async def add_palette(self, guild_id, name, palette):
+        from ky_bot.design.metallic import parse_palette
+
+        name = " ".join(name.split())
+        if not 1 <= len(name) <= 40:
+            raise ValueError("Enter a palette name with 1–40 characters.")
+        guild_id = str(guild_id)
+        async with self.connection.execute(
+            "INSERT INTO server_metallic_palettes (guild_id, name_key, name, palette) "
+            "SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM server_metallic_palettes "
+            "WHERE guild_id=?) < 19 ON CONFLICT (guild_id,name_key) DO NOTHING RETURNING name",
+            (guild_id, name.casefold(), name, json.dumps(parse_palette(palette)), guild_id),
+        ) as cursor:
+            if await cursor.fetchone() is None:
+                raise ValueError("Choose a unique name. Each server can save up to 19 palettes.")
+
     async def save_colors(self, guild_id, colors, expected):
         from ky_bot.design.saved_colors import validate_colors
 
@@ -380,4 +403,9 @@ async def open_settings(path: Path, *, database_url: str | None = None):
 
         for statement in SCHEMA:
             await connection.execute(statement)
+        await connection.execute(
+            "CREATE TABLE IF NOT EXISTS server_metallic_palettes "
+            "(guild_id TEXT NOT NULL, name_key TEXT NOT NULL, name TEXT NOT NULL, "
+            "palette TEXT NOT NULL, PRIMARY KEY (guild_id,name_key))"
+        )
         yield SettingsRepository(connection)

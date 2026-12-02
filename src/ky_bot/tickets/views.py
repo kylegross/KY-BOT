@@ -187,9 +187,11 @@ class Admin(Panel):
         tickets=(),
         opening=False,
         panel_context=None,
+        palettes=None,
     ):
         super().__init__(timeout=None if parent.panel_manager else 600, artwork=True)
         self.cog, self.parent, self.revision = cog, parent, revision
+        self.palettes = palettes or {}
         self.panel_context = (
             panel_context
             if panel_context in config["panels"]
@@ -1578,6 +1580,7 @@ class Admin(Panel):
                 await self.set_panel_art(i, {kind + "_mode": value})
 
             self.picker(select, source)
+
         async def upload(i):
             await i.response.send_modal(ArtworkUpload(self, kind))
 
@@ -1596,25 +1599,35 @@ class Admin(Panel):
         )
         if self.pick == "finish":
             from ky_bot.design.color_review import show_swatches, swatch_option
+            from ky_bot.design.palette_editor import CREATE_PALETTE, named_palettes
 
+            saved = named_palettes(self.palettes, item.get(kind + "_palette"))
             select_finish = discord.ui.Select(
                 placeholder="Choose a KY BOT finish",
                 options=[
-                    discord.SelectOption(label=label, value=key, default=key == finish)
+                    discord.SelectOption(
+                        label=label,
+                        value=key,
+                        default=key == finish and not item.get(kind + "_palette"),
+                    )
                     for key, label in FINISHES.items()
                 ]
-                + [swatch_option()],
+                + [entry[0] for entry in saved.values()]
+                + [CREATE_PALETTE, swatch_option()],
             )
 
             async def choose_finish(i):
                 if select_finish.values[0] == "__swatches":
                     return await show_swatches(i)
+                if select_finish.values[0] == CREATE_PALETTE.value:
+                    return await custom_colors(i)
+                named = saved.get(select_finish.values[0])
                 await self.set_panel_art(
                     i,
                     {
-                        kind + "_finish": select_finish.values[0],
+                        kind + "_finish": finish if named else select_finish.values[0],
                         kind + "_mode": "ky",
-                        kind + "_palette": None,
+                        kind + "_palette": named[1] if named else None,
                     },
                 )
 

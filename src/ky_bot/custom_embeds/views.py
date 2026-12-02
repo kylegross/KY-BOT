@@ -416,6 +416,11 @@ class Session:
         )
 
     async def show(self, i, page="main", notice=None):
+        from ky_bot.design.palette_editor import load_palettes
+
+        self.palettes = (
+            await load_palettes(i) if page in {"images", "header_image", "footer_image"} else {}
+        )
         self.row = await self.cog.store.get(self.guild, self.ident)
         self.row["draft"] = defaults() | self.row["draft"]
         if self.row["published"]:
@@ -975,10 +980,12 @@ class Editor(Base):
                 )
                 from ky_bot.design.color_review import show_swatches, swatch_option
                 from ky_bot.design.menu_design import FINISHES
+                from ky_bot.design.palette_editor import CREATE_PALETTE, named_palettes
 
                 from .artwork import standard_image
 
                 self.text(f"**{key.upper()} IMAGE COLORS**\nChoose colors for a KY BOT design.")
+                saved = named_palettes(getattr(s, "palettes", {}), data.get(key + "_palette"))
                 picker = discord.ui.Select(
                     placeholder=f"Choose KY BOT {key} colors",
                     options=[
@@ -989,12 +996,17 @@ class Editor(Base):
                         )
                         for value, label in FINISHES.items()
                     ]
-                    + [swatch_option()],
+                    + [entry[0] for entry in saved.values()]
+                    + [CREATE_PALETTE, swatch_option()],
                 )
 
-                async def standard(i, key=key, picker=picker):
+                async def standard(i, key=key, picker=picker, saved=saved):
                     if picker.values[0] == "__swatches":
                         return await show_swatches(i)
+                    if picker.values[0] == CREATE_PALETTE.value:
+                        return await custom_colors(i, key)
+                    if named := saved.get(picker.values[0]):
+                        return await apply_palette(i, key, named[1])
                     await i.response.defer()
                     await s.save(
                         i,
@@ -1012,6 +1024,21 @@ class Editor(Base):
                 picker.callback = standard
                 self.panel.add_item(discord.ui.ActionRow(picker))
 
+                async def apply_palette(i, key, palette):
+                    from .artwork import custom_image
+
+                    await i.response.defer()
+                    image = await asyncio.to_thread(custom_image, key, palette)
+                    await s.save(
+                        i,
+                        revision,
+                        **{
+                            key: image,
+                            key + "_palette": palette,
+                            key + "_finish": "dark_silver",
+                        },
+                    )
+
                 async def custom_colors(i, key=key):
                     import base64
 
@@ -1028,16 +1055,7 @@ class Editor(Base):
                         ]
 
                     async def commit(i, palette):
-                        await i.response.defer()
-                        image = await asyncio.to_thread(custom_image, key, palette)
-                        changes = {
-                            key: image,
-                            key + "_palette": palette,
-                            key + "_finish": "dark_silver",
-                        }
-                        if key == "header":
-                            changes["header_finish"] = "dark_silver"
-                        await s.save(i, revision, **changes)
+                        await apply_palette(i, key, palette)
 
                     await i.response.send_modal(
                         PaletteModal(palette_defaults(data, key), render, commit, s.allowed)
