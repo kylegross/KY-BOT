@@ -468,8 +468,15 @@ def prize_label(prize):
     return f"-# **{place}** · {label}"
 
 
+def region_palette(config, region):
+    palette = config.get("artwork_palettes", {}).get(region)
+    if palette is not None or region in config.get("finishes", {}):
+        return palette
+    return config.get("metallic_palette")
+
+
 def render(config, people):
-    with using_palette(config.get("metallic_palette")):
+    with using_palette(region_palette(config, "standings")):
         return render_artwork(config, people)
 
 
@@ -477,33 +484,49 @@ def render_artwork(config, people):
     from PIL import ImageOps
 
     accent = config["accent"]
-    heading = render_header(
-        png(background(config, "header", (1600, 280))),
-        artwork_finish(config, "header"),
-        framed=config.get("framed", True),
-        height=280,
-        title=config["title"],
-        text_color=accent,
-        dim=25,
-    )
-    footer = background(config, "footer", (1600, 150))
-    finish = artwork_finish(config, "footer")
-    art = config["art"]
-    emoji = config.get("footer_emoji")
-    if art.get("emblem"):
-        with Image.open(io.BytesIO(base64.b64decode(art["emblem"]))) as image:
-            emblem = ImageOps.contain(image.convert("RGBA"), (140, 88), Image.Resampling.LANCZOS)
-        if config.get("tint_uploads"):
-            emblem = tint(emblem)
-    elif emoji:
-        emblem = fit_text(emoji, 70, str(font_file("body")), accent, 220, height=92)
-    else:
-        emblem = centered_overlay(finish, footer.size)
-    footer.alpha_composite(
-        emblem, ((footer.width - emblem.width) // 2, (footer.height - emblem.height) // 2)
-    )
-    if config.get("framed", True):
-        footer.alpha_composite(rectangular_frame(finish, footer.size, matte=True))
+    header_palette = region_palette(config, "header")
+    with using_palette(header_palette):
+        heading = render_header(
+            png(background(config, "header", (1600, 280))),
+            artwork_finish(config, "header"),
+            framed=config.get("framed", True),
+            height=280,
+            title=config["title"],
+            text_color=(header_palette or {}).get("base", accent),
+            dim=25,
+        )
+    footer_palette = region_palette(config, "footer")
+    with using_palette(footer_palette):
+        footer = background(config, "footer", (1600, 150))
+        finish = artwork_finish(config, "footer")
+        art = config["art"]
+        emoji = config.get("footer_emoji")
+        if art.get("emblem"):
+            with Image.open(io.BytesIO(base64.b64decode(art["emblem"]))) as image:
+                emblem = ImageOps.contain(
+                    image.convert("RGBA"), (140, 88), Image.Resampling.LANCZOS
+                )
+            if config.get("tint_uploads"):
+                emblem = tint(emblem)
+        elif emoji:
+            emblem = fit_text(
+                emoji,
+                70,
+                str(font_file("body")),
+                (footer_palette or {}).get("base", accent),
+                220,
+                height=92,
+            )
+        else:
+            emblem = centered_overlay(finish, footer.size)
+        footer.alpha_composite(
+            emblem, ((footer.width - emblem.width) // 2, (footer.height - emblem.height) // 2)
+        )
+        if config.get("framed", True):
+            footer.alpha_composite(rectangular_frame(finish, footer.size, matte=True))
+    accent = (region_palette(config, "standings") or {}).get("base", accent)
+    winner_palette = region_palette(config, "winner")
+    winner_accent = (winner_palette or {}).get("base", config["accent"])
     style = config["style"]
     height = max(330, len(people) * 68 + (230 if style == "podium" else 48))
     board = background(config, "standings", (1600, height))
@@ -525,32 +548,46 @@ def render_artwork(config, people):
         board.alpha_composite(icon, xy)
 
     def podium_card(person, index, x, y, width, h):
-        card = background(config, "winner", (width, h))
+        with using_palette(winner_palette):
+            card = background(config, "winner", (width, h))
         card.alpha_composite(Image.new("RGBA", card.size, "#080e17bb"))
         board.alpha_composite(card, (x, y))
-        draw.rounded_rectangle((x, y, x + width - 1, y + h - 1), radius=12, outline=accent, width=3)
-        lettering(("FIRST PLACE", "SECOND PLACE", "THIRD PLACE")[index], (x + 20, y + 13), 32)
+        draw.rounded_rectangle(
+            (x, y, x + width - 1, y + h - 1), radius=12, outline=winner_accent, width=3
+        )
+        lettering(
+            ("FIRST PLACE", "SECOND PLACE", "THIRD PLACE")[index],
+            (x + 20, y + 13),
+            32,
+            winner_accent,
+        )
         avatar(person, (x + 20, y + 62), 100)
         board.alpha_composite(name_image(person[1], person[0], 40, width - 155), (x + 135, y + 62))
-        lettering(person[2], (x + 135, y + 110), 53)
+        lettering(person[2], (x + 135, y + 110), 53, winner_accent)
 
     x, y, start = 35, 30, 0
     if people and style == "garden":
         from ky_bot.design.image_text import metallic_ink
 
         first = people[0]
-        card = background(config, "winner", (525, height - 56))
+        with using_palette(winner_palette):
+            card = background(config, "winner", (525, height - 56))
         card.alpha_composite(Image.new("RGBA", card.size, "#080e17bb"))
         board.alpha_composite(card, (35, 28))
-        draw.rounded_rectangle((35, 28, 559, height - 29), radius=14, outline=accent, width=3)
+        draw.rounded_rectangle(
+            (35, 28, 559, height - 29), radius=14, outline=winner_accent, width=3
+        )
         center_y = height // 2
         mask = text_mask("FIRST PLACE", role="display", size=38)
-        title = metallic_ink(mask, artwork_finish(config, "winner"), accent)
+        with using_palette(winner_palette):
+            title = metallic_ink(mask, artwork_finish(config, "winner"), winner_accent)
         board.alpha_composite(title, (297 - title.width // 2, center_y - 118))
         avatar(first, (249, center_y - 72), 96)
         name = name_image(first[1], first[0], 43, 465)
         board.alpha_composite(name, (297 - name.width // 2, center_y + 30))
-        draw.text((297, center_y + 83), str(first[2]), font=body_font(56), fill=accent, anchor="mm")
+        draw.text(
+            (297, center_y + 83), str(first[2]), font=body_font(56), fill=winner_accent, anchor="mm"
+        )
         draw.text(
             (297, center_y + 116), "CREDITED JOINS", font=body_font(23), fill="#E2E8F2", anchor="mm"
         )

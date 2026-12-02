@@ -136,7 +136,7 @@ def palette_editor(config, palettes, *, save_label="Save design"):
     )
 
 
-def artwork_editor(config):
+def artwork_editor(config, palettes):
     def upload(region, label):
         return (
             "<label>" + label + f'<input type="file" name="image_{region}" '
@@ -150,11 +150,16 @@ def artwork_editor(config):
         )
 
     def finish(region):
+        saved = config.get("artwork_palette_names", {}).get(region)
         return choice(
             f"finish_{region}",
             "Artwork finish",
-            {"accent": "Match accent finish"} | FINISHES,
-            config.get("finishes", {}).get(region, "accent"),
+            {"accent": "Match accent finish"}
+            | FINISHES
+            | {f"palette:{name}": name for name in palettes},
+            f"palette:{saved}"
+            if saved in palettes
+            else config.get("finishes", {}).get(region, "accent"),
         )
 
     return (
@@ -219,7 +224,7 @@ async def contest_forms(center, guild):
         + channel_select(guild, "Leaderboard channel", config["channel"], disable=False)
         + styles
         + palette_editor(config, palettes)
-        + artwork_editor(config)
+        + artwork_editor(config, palettes)
         + choice("limit", "Rankings shown", {3: "Top 3", 5: "Top 5", 10: "Top 10"}, config["limit"])
     )
     cards = [form("settings", "Schedule & Leaderboard", settings, None, upload=True)]
@@ -241,7 +246,7 @@ async def contest_forms(center, guild):
             new_config = config | {"art": {}}
             new_settings = settings.replace(styles, layout_picker(guild, new_config, fresh=True), 1)
             new_settings = new_settings.replace(
-                artwork_editor(config), artwork_editor(new_config), 1
+                artwork_editor(config, palettes), artwork_editor(new_config, palettes), 1
             )
             new_settings = new_settings.replace(
                 palette_editor(config, palettes),
@@ -366,7 +371,10 @@ async def draft_preview(center, guild, fields):
         contest = await contest_service(center).get(guild.id)
         config = defaults() if not contest or fields.get("action") == "new" else contest["config"]
         selection = await selected_palette(center, guild.id, fields)
-        config = await asyncio.to_thread(appearance_config, config, fields, guild, selection)
+        artwork = await selected_artwork_palettes(center, guild.id, fields)
+        config = await asyncio.to_thread(
+            appearance_config, config, fields, guild, selection, artwork
+        )
         sample = preview_members()
         images = await asyncio.to_thread(
             lambda: {
@@ -425,7 +433,16 @@ async def selected_palette(center, guild_id, fields):
     return name, palettes[name]
 
 
-def appearance_config(config, fields, guild, selection=None):
+async def selected_artwork_palettes(center, guild_id, fields):
+    selections = {}
+    for region in REGIONS:
+        value = fields.get(f"finish_{region}", "")
+        if isinstance(value, str) and value.startswith("palette:"):
+            selections[region] = await selected_palette(center, guild_id, {"palette": value})
+    return selections
+
+
+def appearance_config(config, fields, guild, selection=None, artwork=None):
     title = str(fields.get("title", "")).strip()
     if not title or len(title) > 48:
         raise ValueError("Use a title with 1–48 characters.")
@@ -455,6 +472,9 @@ def appearance_config(config, fields, guild, selection=None):
         emoji = emojis[0]
     art = dict(config["art"])
     finishes = dict(config.get("finishes", {}))
+    artwork = artwork or {}
+    artwork_palettes = {}
+    artwork_palette_names = {}
     for region in (*REGIONS, "emblem"):
         if f"reset_{region}" in fields:
             art.pop(region, None)
@@ -464,7 +484,10 @@ def appearance_config(config, fields, guild, selection=None):
             art[region] = base64.b64encode(png(image)).decode("ascii")
         if region in REGIONS:
             region_finish = fields.get(f"finish_{region}", "accent")
-            if region_finish == "accent":
+            if region in artwork:
+                artwork_palette_names[region], artwork_palettes[region] = artwork[region]
+                finishes.pop(region, None)
+            elif region_finish == "accent":
                 finishes.pop(region, None)
             elif region_finish in FINISHES:
                 finishes[region] = region_finish
@@ -477,6 +500,8 @@ def appearance_config(config, fields, guild, selection=None):
             accent=accent,
             metallic_palette=metallic,
             metallic_palette_name=palette_name,
+            artwork_palettes=artwork_palettes,
+            artwork_palette_names=artwork_palette_names,
             footer_emoji=emoji,
             art=art,
             finishes=finishes,
@@ -515,7 +540,10 @@ async def save_contest(center, guild, fields, action):
             ):
                 raise ValueError("Scoring cannot change after the contest ends.")
             selection = await selected_palette(center, guild.id, fields)
-            config = await asyncio.to_thread(appearance_config, config, fields, guild, selection)
+            artwork = await selected_artwork_palettes(center, guild.id, fields)
+            config = await asyncio.to_thread(
+                appearance_config, config, fields, guild, selection, artwork
+            )
             config.update(
                 style=style,
                 channel=channel,

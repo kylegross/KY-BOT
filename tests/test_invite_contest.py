@@ -1,3 +1,4 @@
+import asyncio
 import io
 import json
 import time
@@ -20,6 +21,7 @@ from ky_bot.admin_functions.invite_contest import (
 )
 from ky_bot.admin_functions.settings_repository import open_settings
 from ky_bot.dashboard.invite_contest import (
+    artwork_editor,
     contest_preview,
     draft_preview,
     palette_editor,
@@ -40,6 +42,7 @@ class InviteContestTests(unittest.IsolatedAsyncioTestCase):
             guild = SimpleNamespace(id=1)
             existing = parse_palette({"base": "#882233"})
             await repository.add_palette(1, "Discord Rose", existing)
+            await repository.add_palette(1, "Ocean Blue", parse_palette({"base": "#1277AA"}))
             html = palette_editor(defaults(), await repository.get_palettes(1))
             self.assertLess(html.index("Iridescent Red"), html.index("Discord Rose"))
             self.assertLess(html.index("Discord Rose"), html.index("Create custom colors"))
@@ -57,12 +60,42 @@ class InviteContestTests(unittest.IsolatedAsyncioTestCase):
             }
             with patch("ky_bot.dashboard.invite_contest.destination"):
                 await save_contest(center, guild, fields, "settings")
-                selected = fields | {"palette": "palette:Discord Rose"}
+                selected = fields | {
+                    "palette": "palette:Discord Rose",
+                    "finish_header": "palette:Ocean Blue",
+                    "finish_footer": "palette:Dashboard Silver",
+                    "finish_standings": "palette:Discord Rose",
+                    "finish_winner": "palette:Ocean Blue",
+                }
                 await save_contest(center, guild, selected, "settings")
             saved = await service.get(1)
             self.assertEqual(saved["config"]["metallic_palette"], existing)
+            self.assertEqual(
+                saved["config"]["artwork_palette_names"],
+                {
+                    "header": "Ocean Blue",
+                    "footer": "Dashboard Silver",
+                    "standings": "Discord Rose",
+                    "winner": "Ocean Blue",
+                },
+            )
             shared = await load_palettes(SimpleNamespace(guild_id=1, client=bot))
             self.assertEqual(shared["Dashboard Silver"]["base"], "#AABBCC")
+            html = artwork_editor(saved["config"], shared)
+            self.assertEqual(html.count('value="palette:Ocean Blue"'), 4)
+            self.assertEqual(html.count('value="palette:Ocean Blue" selected'), 2)
+            original = await asyncio.to_thread(render, saved["config"], [])
+            changed = dict(
+                saved["config"],
+                artwork_palettes={
+                    **saved["config"]["artwork_palettes"],
+                    "header": existing,
+                },
+            )
+            updated = await asyncio.to_thread(render, changed, [])
+            self.assertNotEqual(original["header"], updated["header"])
+            self.assertEqual(original["footer"], updated["footer"])
+            self.assertEqual(original["standings"], updated["standings"])
             self.assertEqual(await load_palettes(SimpleNamespace(guild_id=2, client=bot)), {})
             with self.assertRaisesRegex(ValueError, "this server"):
                 await selected_palette(center, 2, selected)

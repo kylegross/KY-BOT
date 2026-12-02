@@ -37,7 +37,10 @@ FEATURE_LOG_GROUPS = {
 
 
 def option(value, label, selected=False):
-    return f'<option value="{value}"{" selected" if selected else ""}>{escape(label)}</option>'
+    return (
+        f'<option value="{escape(str(value))}"{" selected" if selected else ""}>'
+        f"{escape(label)}</option>"
+    )
 
 
 def server_icon(guild):
