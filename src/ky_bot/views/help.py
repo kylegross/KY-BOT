@@ -99,8 +99,8 @@ GUIDES = {
             (
                 "MANAGE YOUR BOARD",
                 "Use the inline **Manage** button beside a task to access its available "
-                "actions. Depending on your permissions, you can edit or reorder tasks, mark "
-                "them complete and open a private discussion thread.",
+                "actions. Tasks sort by priority. Depending on your permissions, you can edit, "
+                "complete or discuss tasks and set an optional due date or personal DM reminder.",
             ),
             (
                 "DELETE A CHECKLIST",
@@ -142,7 +142,7 @@ GUIDES = {
         (
             (
                 "SUBMIT PRIVATELY",
-                "Use `/confess` or Submit confession on a channel’s panel. "
+                "Use `/confess` or the submission button on a channel’s panel. "
                 "Choose a configured destination, write your message and review the privacy "
                 "notice before confirming. Your name and avatar never appear on the public post.",
             ),
@@ -162,7 +162,7 @@ GUIDES = {
             ),
             (
                 "CHANNEL SETTINGS",
-                "Administrators use Command Center → Confessions to configure "
+                "Administrators choose **Confessions** under `/community` to configure "
                 "multiple channels independently: header title, embed color, artwork finish, "
                 "four lettering finishes or a custom text color, uploaded header/footer artwork, "
                 "panel text, "
@@ -172,8 +172,8 @@ GUIDES = {
                 "STICKY PANEL & LOGS",
                 "Sticky settings move only the submission panel after the "
                 "configured number of member messages. Confessions stay in order. "
-                "Logs → Other Logs "
-                "→ Confessions opens the same per-channel log and administrator-review settings.",
+                "Under `/logs`, choose **Community Features** to find Confessions "
+                "logging settings.",
             ),
         ),
     ),
@@ -186,9 +186,24 @@ GUIDES = {
                 "controls. Server features still require KY BOT in the relevant server.",
             ),
             (
+                "ASK FOR ADVICE",
+                "Use `/advice`, `/ask-advice`, or **Ask anonymously** on the server’s advice "
+                "panel. Use **Respond to question** on a published post to reply. Check the "
+                "privacy notice for the destination’s approval and author logging settings.",
+            ),
+            (
+                "MANAGE A TICKET",
+                "Use the server’s ticket panel to open a request. Inside your ticket channel, "
+                "run `/ticket` and choose **Manage Current Ticket** to open the controls available "
+                "to you.",
+            ),
+            (
+                "REPORT A BUG",
+                "Use `/bug` to send a private report to KY BOT’s developer.",
+            ),
+            (
                 "CHECK KY BOT",
-                "`/ping` checks responsiveness and heartbeat latency in a server. "
-                "Use `/bug` to send a private bug report to KY BOT’s developer.",
+                "`/ping` checks responsiveness and heartbeat latency in a server.",
             ),
             (
                 "PERSONAL INSTALLATION",
@@ -209,46 +224,36 @@ GUIDES = {
         (
             (
                 "SERVER CONFIGURATION",
-                "Run `/settings` as a server administrator. Choose a **Command Center channel** "
-                "to keep a permanent management panel in your server. Use `/configure`, "
-                "`/community`, `/ticket`, or `/logs` and choose a menu for direct access.",
+                "Run `/settings` to open the Command Center. To choose where it lives, run "
+                "`/configure` and select **Command Center Channel** in the Menu dropdown.",
             ),
             (
-                "ASK TO DM/FR",
-                "Choose request and staff log channels, set sender and recipient role "
-                "permissions, and choose whether requests appear in the channel. Select **Publish "
-                "/ refresh**, then **Enable**.",
+                "WELCOME, LOGS & APPEARANCE",
+                "Use `/configure` for Welcome Experience or Menu Appearance. Use `/logs` "
+                "for logging destinations and channel exclusions.",
             ),
             (
-                "MEMBER EXPERIENCE",
-                "Configure welcomes, Leveling, server activity logs and embed design from their "
-                "Command Center sections.",
+                "COMMUNITY FEATURES",
+                "Use `/community` and choose the feature you want to configure. Options "
+                "include Confessions, Ask for Advice, Ask to DM/FR, Leveling, Media Removal, "
+                "Invite Contest, Checklist Setup and Known Issues.",
             ),
             (
-                "CREATE CUSTOM EMBEDS",
-                "Open **Command Center → Manage Embeds**. Add images, text, a highlight color and "
-                "optional footer. Preview privately, then publish. Sticky posts can move after "
-                "every message or a chosen message count; their old copy is removed. Saved drafts "
-                "do not change live posts until you publish. Menu appearance settings are under "
-                "General Settings.",
+                "CUSTOM EMBEDS",
+                "Open **Manage Embeds** in the Command Center or run `/create embed`. "
+                "Edit your draft, preview it privately and publish when ready.",
             ),
             (
-                "MEMBER MODERATION",
-                "Open **Command Center → Moderation** for a private member picker. Or use `/ban "
-                "member`, `/kick member` and `/timeout member duration`. "
-                "Timeout examples: `30m`, `2h`, `3d 12h`. "
-                "Maximum: **28 days**. Kick Members, Ban Members or Moderate Members "
-                "permissions are required, "
-                "and actions show a confirmation before applying.",
+                "TICKET SETUP",
+                "Use `/ticket` and choose **Setup Overview**, **Panels**, **Types**, "
+                "**Shared Defaults**, **Automation**, or **Active Tickets**. "
+                "Administrator access is required for these options.",
             ),
             (
                 "LEVEL-UP FORMATTING & XP",
-                "**Leveling → Level-Up Messages → Edit formatting** changes the heading, "
-                "announcement message, card height and text sizes. Message placeholders: "
-                "`{mention}`, `{name}`, `{level}`. Select **Preview** "
-                "to check the card privately.\n"
-                "`/xp add` · `/xp remove` · `/xp level`\n"
-                "Administrator-only commands for adjusting a member’s XP or level.",
+                "In Leveling, open **Level-Up Messages** and select **Edit formatting**. "
+                "Preview changes before saving. Use `/xp add`, `/xp remove`, or "
+                "`/xp level` to adjust a member’s XP.",
             ),
         ),
     ),
@@ -272,10 +277,10 @@ GUIDES = {
             ),
             (
                 "CREATE A CHECKLIST",
-                "`/create checklist`\n"
-                "Requires **Manage Server**. Choose Yes for a separate checklist log channel "
-                "or No to create without one. An authorized role and custom title are "
-                "optional.",
+                "Administrators can choose **Checklist Setup** under `/community` to set up "
+                "a board or edit an existing one. Members with **Manage Server** can also "
+                "start with `/create checklist`. A log channel, authorized role and custom "
+                "title are optional.",
             ),
         ),
     ),
@@ -417,12 +422,12 @@ GUIDES = {
             ),
             (
                 "MENU APPEARANCE",
-                "Command Center → Logs → Menu Appearance manages the shared design "
+                "`/configure` → Menu Appearance manages the shared design "
                 "of KY BOT menus. Preview the selected finishes and apply them together.",
             ),
             (
                 "OTHER LOGS",
-                "Logs → Other Logs collects feature logging shortcuts. Checklist logs are also "
+                "The `/logs` dropdown groups logging shortcuts by feature. Checklist logs are also "
                 "selected during checklist setup. Ask to DM/FR has its "
                 "own staff log channel and public/hidden request switch. Changing request "
                 "visibility does not turn staff logging off.",
@@ -531,7 +536,7 @@ class HelpView(discord.ui.LayoutView):
                 ),
                 (
                     "QUICK REFERENCE",
-                    "Essential commands and help with expired controls.",
+                    "Advice, tickets, bug reports and help with expired controls.",
                     "essentials",
                 ),
             ]
@@ -587,27 +592,23 @@ class HelpView(discord.ui.LayoutView):
             panel.add_item(discord.ui.ActionRow(self.button("Report a bug", report_bug)))
         else:
             title, sections = GUIDES[page]
-            panel.add_item(discord.ui.TextDisplay(f"**{title}**"))
+            if page != "admin":
+                panel.add_item(discord.ui.TextDisplay(f"**{title}**"))
+            links = {}
+            if page == "admin":
+                links = {"CUSTOM EMBEDS": "embeds", "WELCOME, LOGS & APPEARANCE": "server"}
+            elif page == "essentials" and self.guild_id is not None:
+                links = {"REPORT A BUG": "bug"}
             for heading, text in sections:
                 add_strip(panel, heading)
-                panel.add_item(discord.ui.TextDisplay(text))
-        if page == "admin":
-            for label, target in (
-                ("CUSTOM EMBEDS", "embeds"),
-                ("WELCOME, LOGS & APPEARANCE", "server"),
-            ):
-                panel.add_item(
-                    discord.ui.Section(
-                        f"**{label}**", accessory=self.navigation("View guide", target)
+                if heading in links:
+                    panel.add_item(
+                        discord.ui.Section(
+                            text, accessory=self.navigation("View guide", links[heading])
+                        )
                     )
-                )
-        if page == "essentials" and self.guild_id is not None:
-            panel.add_item(
-                discord.ui.Section(
-                    "**REPORT A BUG**\n-# Send a private report to KY BOT’s developer.",
-                    accessory=self.navigation("View guide", "bug"),
-                )
-            )
+                else:
+                    panel.add_item(discord.ui.TextDisplay(text))
         if page != "home":
             panel.add_item(
                 discord.ui.Section(

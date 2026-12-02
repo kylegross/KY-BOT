@@ -279,7 +279,8 @@ class SettingsView(discord.ui.LayoutView):
                 row(f"**{title}**\n-# {description}", self.automation_navigation(cog_name))
             separator()
             row(
-                "**MENU APPEARANCE**\n-# Customize KY BOT menus together, preview, then apply.",
+                "**MENU APPEARANCE**\n**CUSTOMIZATIONS**\n"
+                "-# Customize KY BOT menus together, preview, then apply.",
                 self.button("Manage", self.open_embed_design),
             )
         elif section == "welcome":

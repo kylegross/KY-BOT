@@ -38,6 +38,32 @@ class HelpTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(view.page, expected)
         view.stop()
 
+    async def test_admin_guide_links_are_inline_with_their_topics(self):
+        view = HelpView(1, 2, administrator=True)
+        for topic, target in (
+            ("ky_strip_welcome_logs_appearance.png", "server"),
+            ("ky_strip_custom_embeds.png", "embeds"),
+        ):
+            view.show("admin")
+            children = view.children[0].children
+            self.assertNotIn("**COMMAND CENTER**", str(view.to_components()))
+            index = next(
+                i
+                for i, child in enumerate(children)
+                if isinstance(child, discord.ui.MediaGallery)
+                and child.items[0].media.url.endswith(topic)
+            )
+            row = children[index + 1]
+            self.assertIsInstance(row, discord.ui.Section)
+            self.assertEqual(row.accessory.label, "View guide")
+            await row.accessory.callback(
+                SimpleNamespace(
+                    response=SimpleNamespace(defer=AsyncMock()), edit_original_response=AsyncMock()
+                )
+            )
+            self.assertEqual(view.page, target)
+        view.stop()
+
     async def test_ownership_and_current_permissions(self):
         view = HelpView(1, 2, administrator=True)
         i = SimpleNamespace(
