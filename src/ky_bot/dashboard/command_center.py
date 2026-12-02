@@ -73,7 +73,7 @@ def field(name, label, value, attributes=""):
     return f'<label>{label}<input name="{name}" value="{escape(str(value))}" {attributes}></label>'
 
 
-def color_field(name, label, value, *, palette=False):
+def color_field(name, label, value, *, palette=False, optional=False):
     palette_attribute = " data-use-palette" if palette else ""
     return (
         f'<fieldset class="color-field" data-color-field{palette_attribute}>'
@@ -89,7 +89,8 @@ def color_field(name, label, value, *, palette=False):
         '<label>Saturation<input data-saturation type="range" min="0" max="100"></label>'
         '<label>Brightness<input data-brightness type="range" min="0" max="100"></label>'
         "</div>"
-        f'<label>HEX<input name="{name}" value="{escape(value)}" type="text" required '
+        f'<label>HEX<input name="{name}" value="{escape(value)}" type="text"'
+        f"{' placeholder=Automatic' if optional else ' required'} "
         'pattern="#?[0-9A-Fa-f]{6}" maxlength="7" spellcheck="false" data-hex></label>'
         "</div></div></fieldset>"
     )
@@ -135,7 +136,7 @@ def reaction_emoji_controls(guild):
         '<summary class="button" aria-label="Available emojis"></summary>'
         '<div class="emoji-options"></div></details>'
         '<div class="emoji-hover-preview" data-emoji-hover-preview aria-hidden="true" hidden>'
-        '</div></div></div>'
+        "</div></div></div>"
         f"<template>{choices}</template>"
         '<button class="button" type="button" data-emoji-add>Add emoji</button>'
         '<div>Reaction order<div class="emoji-order" data-emoji-order role="group" '
@@ -167,6 +168,7 @@ class DashboardCommandCenter:
         path = MANAGE + r"{guild:[0-9]{1,20}}/"
         router.add_get(path + "welcome/preview", self.preview)
         router.add_get(path + "invite-contest/preview/{region}", self.contest_preview)
+        router.add_post(path + "invite-contest/preview/styles", self.contest_draft_preview)
         router.add_get(path + "guide", self.guide)
         router.add_get(path + "{section}", self.page)
         router.add_post(path + "{section}", self.save)
@@ -481,6 +483,14 @@ class DashboardCommandCenter:
             framed=request.query.get("framed"),
             fresh=request.query.get("fresh") == "1",
         )
+
+    async def contest_draft_preview(self, request):
+        from .invite_contest import draft_preview
+
+        if request.headers.get("Origin") != self.dashboard.settings.origin:
+            raise web.HTTPForbidden()
+        guild, _ = await self.administrator(request)
+        return await draft_preview(self, guild, await request.post())
 
     async def preview(self, request):
         _, member = await self.administrator(request)

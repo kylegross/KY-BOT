@@ -428,25 +428,81 @@ for (const field of document.querySelectorAll("[data-color-field]")) {
 for (const picker of document.querySelectorAll("[data-contest-layouts]")) {
   const form = picker.closest("form");
   const palette = form.elements.namedItem("palette");
-  const accent = form.elements.namedItem("accent");
-  const framed = form.elements.namedItem("framed");
-  let timer;
-  const refresh = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      const color = palette.value === "custom" ? accent.value : palette.value;
-      if (!/^#?[0-9a-f]{6}$/i.test(color)) return;
-      for (const image of picker.querySelectorAll("[data-layout-preview]")) {
-        const url = new URL(image.src);
-        url.searchParams.set("accent", color);
-        url.searchParams.set("framed", framed.checked ? "1" : "0");
-        if (image.src !== url.href) image.src = url.href;
-      }
-    }, 250);
+  const custom = form.querySelector("[data-custom-palette]");
+  const swatches = [...custom.querySelectorAll("[data-palette-swatch]")];
+  const editors = [...custom.querySelectorAll("[data-palette-editor]")];
+  const preview = form.querySelector("[data-preview-contest]");
+  const status = form.querySelector("[data-design-status]");
+  const images = [...picker.querySelectorAll("[data-layout-preview]")];
+  const previewURL = new URL("styles", images[0].src);
+  const select = key => {
+    for (const editor of editors) editor.hidden = editor.dataset.paletteEditor !== key;
+    for (const swatch of swatches) {
+      swatch.setAttribute("aria-pressed", String(swatch.dataset.paletteSwatch === key));
+    }
   };
-  palette.addEventListener("change", refresh);
-  framed.addEventListener("change", refresh);
-  accent.addEventListener("input", refresh);
-  accent.addEventListener("accent-preview", refresh);
-  if (form.elements.namedItem("action").value === "new") refresh();
+  const updatePalette = () => {
+    custom.hidden = palette.value !== "custom";
+    for (const swatch of swatches) {
+      const value = form.elements.namedItem("metallic_" + swatch.dataset.paletteSwatch).value;
+      const hex = /^#?[0-9a-f]{6}$/i.test(value) ? "#" + value.replace(/^#/, "") : "";
+      swatch.querySelector("i").style.backgroundColor = hex;
+      swatch.querySelector("span").textContent = hex || "Automatic";
+    }
+  };
+  let revision = 0;
+  const changed = () => {
+    revision += 1;
+    updatePalette();
+    status.textContent = "Preview to see your changes.";
+  };
+  for (const swatch of swatches) {
+    swatch.addEventListener("click", () => select(swatch.dataset.paletteSwatch));
+  }
+  form.addEventListener("input", changed);
+  form.addEventListener("accent-preview", changed);
+  preview.addEventListener("click", async () => {
+    const version = revision;
+    preview.disabled = true;
+    status.textContent = "Rendering previews…";
+    try {
+      const response = await fetch(previewURL, {method: "POST", body: new FormData(form)});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not render the previews.");
+      if (version !== revision) return;
+      for (const image of images) image.src = "data:image/png;base64," + result[image.dataset.layoutPreview];
+      status.textContent = "Preview updated. Save to keep the design.";
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      preview.disabled = false;
+    }
+  });
+  const dialog = document.createElement("dialog");
+  dialog.className = "contest-enlarged-preview";
+  dialog.setAttribute("aria-label", "Enlarged leaderboard preview");
+  const enlarged = document.createElement("img");
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "button";
+  close.textContent = "Close preview";
+  close.addEventListener("click", () => dialog.close());
+  dialog.append(enlarged, close);
+  picker.append(dialog);
+  for (const image of images) {
+    const open = event => {
+      event.preventDefault();
+      enlarged.src = image.src;
+      enlarged.alt = image.alt;
+      dialog.showModal();
+    };
+    image.addEventListener("click", open);
+    image.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") open(event);
+    });
+  }
+  select("base");
+  updatePalette();
+  custom.querySelector("[data-contest-swatches]").hidden = false;
+  preview.hidden = false;
 }

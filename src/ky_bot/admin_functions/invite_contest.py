@@ -17,6 +17,7 @@ from ky_bot.design.collection import COLOURS, floral_background
 from ky_bot.design.footers import centered_overlay, rectangular_frame
 from ky_bot.design.headers import render_header
 from ky_bot.design.menu_design import default_profile, render_menu
+from ky_bot.design.metallic import tint, using_palette
 from ky_bot.design.typography import UnsupportedCharacterError, font_file, text_mask
 from ky_bot.design.unicode_text import fit_text
 from ky_bot.views.media import NoAltMediaGalleryItem
@@ -406,7 +407,8 @@ def background(config, region, size):
     from PIL import ImageOps
 
     with Image.open(io.BytesIO(base64.b64decode(stored))) as image:
-        return ImageOps.fit(image.convert("RGBA"), size)
+        fitted = ImageOps.fit(image.convert("RGBA"), size)
+    return tint(fitted) if config.get("tint_uploads") else fitted
 
 
 def name_image(member, user_id, size, width):
@@ -467,6 +469,11 @@ def prize_label(prize):
 
 
 def render(config, people):
+    with using_palette(config.get("metallic_palette")):
+        return render_artwork(config, people)
+
+
+def render_artwork(config, people):
     from PIL import ImageOps
 
     accent = config["accent"]
@@ -481,7 +488,20 @@ def render(config, people):
     )
     footer = background(config, "footer", (1600, 150))
     finish = artwork_finish(config, "footer")
-    footer.alpha_composite(centered_overlay(finish, footer.size))
+    art = config["art"]
+    emoji = config.get("footer_emoji")
+    if art.get("emblem"):
+        with Image.open(io.BytesIO(base64.b64decode(art["emblem"]))) as image:
+            emblem = ImageOps.contain(image.convert("RGBA"), (140, 88), Image.Resampling.LANCZOS)
+        if config.get("tint_uploads"):
+            emblem = tint(emblem)
+    elif emoji:
+        emblem = fit_text(emoji, 70, str(font_file("body")), accent, 220, height=92)
+    else:
+        emblem = centered_overlay(finish, footer.size)
+    footer.alpha_composite(
+        emblem, ((footer.width - emblem.width) // 2, (footer.height - emblem.height) // 2)
+    )
     if config.get("framed", True):
         footer.alpha_composite(rectangular_frame(finish, footer.size, matte=True))
     style = config["style"]

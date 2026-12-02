@@ -13,6 +13,7 @@ import discord
 from aiohttp import web
 from PIL import Image
 
+from ky_bot.admin_functions.autoreact.service import parse_emojis
 from ky_bot.admin_functions.invite_contest import (
     REGIONS,
     STYLES,
@@ -23,6 +24,7 @@ from ky_bot.admin_functions.invite_contest import (
 )
 from ky_bot.confessions.command import destination
 from ky_bot.design.footers import MAX_UPLOAD, read_upload
+from ky_bot.design.metallic import parse_palette
 from ky_bot.design.typography import text_mask
 from ky_bot.leveling.store import MAX_XP
 
@@ -47,6 +49,7 @@ PALETTES = {
     "#E8C47C": "Gold",
     "#BC344F": "Iridescent Red",
 }
+PALETTE_FIELDS = {"base": "Main", "highlight": "Highlight", "shadow": "Shadow", "accent": "Shimmer"}
 
 
 def contest_service(center):
@@ -68,16 +71,102 @@ def layout_picker(guild, config, *, fresh=False):
     base = f"{MANAGE}{guild.id}/invite-contest/preview/style-"
     query = "?fresh=1" if fresh else ""
     return (
-        '<fieldset class="contest-layout-picker" data-contest-layouts>'
+        f'<fieldset class="contest-layout-picker" data-contest-layouts data-fresh="{int(fresh)}">'
         '<legend>Discord leaderboard style</legend><div class="contest-layout-grid">'
         + "".join(
             f'<label><span><input type="radio" name="style" value="{style}"'
             f"{' checked' if config['style'] == style else ''}> {escape(name)}</span>"
             f'<img src="{base}{style}{query}" alt="{escape(name)} sample leaderboard" '
-            'loading="lazy" data-layout-preview></label>'
+            f'loading="lazy" data-layout-preview="{style}" tabindex="0"></label>'
             for style, name in STYLES.items()
         )
         + "</div></fieldset>"
+    )
+
+
+def palette_editor(config):
+    palette = config.get("metallic_palette") or {"base": config["accent"]}
+    swatches, editors = [], []
+    for key, label in PALETTE_FIELDS.items():
+        value = palette.get(key) or ""
+        swatches.append(
+            f'<button type="button" class="button" data-palette-swatch="{key}">'
+            f"<i></i>{label}<span>{value or 'Automatic'}</span></button>"
+        )
+        editors.append(
+            f'<div data-palette-editor="{key}">'
+            + color_field(f"metallic_{key}", label, value, optional=True)
+            + "</div>"
+        )
+    finish = config["accent"] if not config.get("metallic_palette") else "custom"
+    return (
+        '<section class="contest-palette" data-contest-palette><h3>Metallic palette</h3>'
+        + choice(
+            "palette",
+            "Accent finish",
+            PALETTES | {"custom": "Custom"},
+            finish if finish in PALETTES else "custom",
+        )
+        + '<div class="contest-palette-grid" data-custom-palette>'
+        '<div class="contest-swatches" data-contest-swatches hidden>'
+        + "".join(swatches)
+        + '</div><div class="contest-palette-editors">'
+        + "".join(editors)
+        + '</div></div><div class="setting-actions"><button class="button" type="button" '
+        "data-preview-contest hidden>Preview all styles</button>"
+        '<p data-design-status role="status"></p></div></section>'
+    )
+
+
+def artwork_editor(config):
+    def upload(region, label):
+        return (
+            "<label>" + label + f'<input type="file" name="image_{region}" '
+            'accept="image/png,image/jpeg,image/webp"></label>'
+            + (
+                f'<label class="check"><input type="checkbox" name="reset_{region}">'
+                " Restore standard artwork</label>"
+                if region in config["art"]
+                else ""
+            )
+        )
+
+    def finish(region):
+        return choice(
+            f"finish_{region}",
+            "Artwork finish",
+            {"accent": "Match accent finish"} | FINISHES,
+            config.get("finishes", {}).get(region, "accent"),
+        )
+
+    return (
+        '<section class="contest-artwork"><h3>Artwork &amp; lettering</h3>'
+        "<details><summary>Header</summary>"
+        + field("title", "Header text", config["title"], 'required maxlength="48"')
+        + upload("header", "Header image")
+        + finish("header")
+        + "</details><details><summary>Leaderboard</summary>"
+        + upload("standings", "Leaderboard background")
+        + finish("standings")
+        + upload("winner", "Winner card image")
+        + finish("winner")
+        + "</details><details><summary>Footer</summary>"
+        + upload("footer", "Footer image")
+        + finish("footer")
+        + field(
+            "footer_emoji",
+            "Footer emoji",
+            config.get("footer_emoji", ""),
+            'maxlength="32" placeholder="Blank uses the KY BOT emblem"',
+        )
+        + upload("emblem", "Custom footer emblem")
+        + '</details><label class="check"><input type="checkbox" name="tint_uploads"'
+        + (" checked" if config.get("tint_uploads") else "")
+        + "> Apply the custom palette to uploaded images</label>"
+        '<label class="check"><input type="checkbox" name="framed"'
+        + (" checked" if config.get("framed", True) else "")
+        + "> Frame the header and footer</label>"
+        '<input type="hidden" name="appearance_editor" value="1"></section>'
     )
 
 
@@ -108,20 +197,13 @@ async def contest_forms(center, guild):
         timing
         + channel_select(guild, "Leaderboard channel", config["channel"], disable=False)
         + styles
-        + field("title", "Header title", config["title"], 'required maxlength="48"')
-        + choice(
-            "palette",
-            "Accent finish",
-            PALETTES | {"custom": "Custom"},
-            (config["accent"] if config["accent"] in PALETTES else "custom"),
-        )
-        + color_field("accent", "Accent color", config["accent"], palette=True)
-        + '<label class="check"><input type="checkbox" name="framed"'
-        + (" checked" if config.get("framed", True) else "")
-        + "> Frame the header and footer</label>"
+        + palette_editor(config)
+        + artwork_editor(config)
         + choice("limit", "Rankings shown", {3: "Top 3", 5: "Top 5", 10: "Top 10"}, config["limit"])
     )
-    cards = [form("settings", "Schedule & Leaderboard", settings, "Save contest")]
+    cards = [
+        form("settings", "Schedule & Leaderboard", settings, "Save contest design", upload=True)
+    ]
     if contest:
         base = f"{MANAGE}{guild.id}/invite-contest/preview/"
         images = "".join(
@@ -137,8 +219,20 @@ async def contest_forms(center, guild):
             f"{images}</details>"
         )
         if time.time() >= contest["ends"]:
-            new_settings = settings.replace(styles, layout_picker(guild, config, fresh=True), 1)
-            cards.append(form("new", "Start Another Contest", new_settings, "Create a new contest"))
+            new_config = config | {"art": {}}
+            new_settings = settings.replace(styles, layout_picker(guild, new_config, fresh=True), 1)
+            new_settings = new_settings.replace(
+                artwork_editor(config), artwork_editor(new_config), 1
+            )
+            cards.append(
+                form(
+                    "new",
+                    "Start Another Contest",
+                    new_settings,
+                    "Create a new contest",
+                    upload=True,
+                )
+            )
         link = (
             '<a class="button dark-silver" href="https://discord.com/channels/'
             f'{guild.id}/{contest["post_channel"]}/{contest["message"]}">View in Server</a>'
@@ -148,27 +242,6 @@ async def contest_forms(center, guild):
         cards.append(
             form("publish", "Discord Post", "", "Publish or refresh leaderboard", secondary=link)
         )
-        for region in REGIONS:
-            artwork = (
-                f'<input type="hidden" name="region" value="{region}">'
-                + choice(
-                    "finish",
-                    "Standard finish",
-                    {"accent": "Match accent finish"} | FINISHES,
-                    config.get("finishes", {}).get(region, "accent"),
-                )
-                + '<label>Upload custom image<input type="file" name="artwork" '
-                'accept="image/png,image/jpeg,image/webp"></label>'
-                + (
-                    '<label class="check"><input type="checkbox" name="reset">'
-                    " Restore standard artwork</label>"
-                    if region in config["art"]
-                    else ""
-                )
-            )
-            cards.append(
-                form("art", region.title() + " Artwork", artwork, "Save artwork", upload=True)
-            )
         roles = {"": "Choose a reward role"} | {
             role.id: role.name for role in guild.roles if reward_role(guild, role)
         }
@@ -238,9 +311,18 @@ async def contest_preview(center, guild, region, *, accent=None, framed=None, fr
                 raise web.HTTPBadRequest(text=str(error)) from error
         if framed is not None:
             config["framed"] = framed == "1"
+    if style:
+        image = await asyncio.to_thread(layout_thumbnail, config, preview_members())
+    else:
+        images = await asyncio.to_thread(render, config, preview_members())
+        image = images[region]
+    return web.Response(body=image, content_type="image/png")
+
+
+def preview_members():
     from types import SimpleNamespace
 
-    sample = [
+    return [
         (
             index,
             SimpleNamespace(display_name=name, name=f"Member {index}"),
@@ -253,12 +335,25 @@ async def contest_preview(center, guild, region, *, accent=None, framed=None, fr
             (("✧ Nóva ✧", 15), ("𝙀𝙘𝙝𝙤", 12), ("月影", 10), ("Raven 👩🏽‍💻", 8)), 1
         )
     ]
-    if style:
-        image = await asyncio.to_thread(layout_thumbnail, config, sample)
-    else:
-        images = await asyncio.to_thread(render, config, sample)
-        image = images[region]
-    return web.Response(body=image, content_type="image/png")
+
+
+async def draft_preview(center, guild, fields):
+    try:
+        contest = await contest_service(center).get(guild.id)
+        config = defaults() if not contest or fields.get("action") == "new" else contest["config"]
+        config = await asyncio.to_thread(appearance_config, config, fields, guild)
+        sample = preview_members()
+        images = await asyncio.to_thread(
+            lambda: {
+                style: base64.b64encode(
+                    layout_thumbnail(config | {"style": style}, sample)
+                ).decode()
+                for style in STYLES
+            }
+        )
+    except ValueError as error:
+        return web.json_response({"error": str(error)}, status=400)
+    return web.json_response(images)
 
 
 def layout_thumbnail(config, sample):
@@ -272,7 +367,7 @@ def layout_thumbnail(config, sample):
     for image in images:
         thumbnail.paste(image, (0, y))
         y += image.height + 12
-    thumbnail.thumbnail((640, 480), Image.Resampling.LANCZOS)
+    thumbnail.thumbnail((1000, 660), Image.Resampling.LANCZOS)
     return png(thumbnail)
 
 
@@ -292,6 +387,61 @@ def hex_color(value):
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
         raise ValueError("Choose a six-digit hex color.")
     return value.upper()
+
+
+def appearance_config(config, fields, guild):
+    title = str(fields.get("title", "")).strip()
+    if not title or len(title) > 48:
+        raise ValueError("Use a title with 1–48 characters.")
+    text_mask(title, role="display", size=58)
+    finish = fields.get("palette", "")
+    changes = dict(title=title, framed="framed" in fields)
+    if "appearance_editor" not in fields:
+        accent = str(fields.get("accent", "")) if finish == "custom" else str(finish)
+        return config | changes | {"accent": hex_color(accent), "metallic_palette": None}
+    metallic = None
+    if finish == "custom":
+        metallic = parse_palette({key: fields.get(f"metallic_{key}") for key in PALETTE_FIELDS})
+        accent = metallic["base"]
+    elif finish in PALETTES:
+        accent = finish
+    else:
+        raise ValueError("Choose an accent finish.")
+    emoji = str(fields.get("footer_emoji", "")).strip()
+    if emoji:
+        emojis = parse_emojis(emoji, guild)
+        if len(emojis) != 1 or emojis[0].startswith("<"):
+            raise ValueError("Enter one standard footer emoji, or upload a custom footer emblem.")
+        emoji = emojis[0]
+    art = dict(config["art"])
+    finishes = dict(config.get("finishes", {}))
+    for region in (*REGIONS, "emblem"):
+        if f"reset_{region}" in fields:
+            art.pop(region, None)
+        elif isinstance(upload := fields.get(f"image_{region}"), web.FileField) and upload.filename:
+            image = read_upload(upload.file.read(MAX_UPLOAD + 1), icon=region == "emblem")
+            image.thumbnail((1600, 1000), Image.Resampling.LANCZOS)
+            art[region] = base64.b64encode(png(image)).decode("ascii")
+        if region in REGIONS:
+            region_finish = fields.get(f"finish_{region}", "accent")
+            if region_finish == "accent":
+                finishes.pop(region, None)
+            elif region_finish in FINISHES:
+                finishes[region] = region_finish
+            else:
+                raise ValueError("Choose a supported artwork finish.")
+    return (
+        config
+        | changes
+        | dict(
+            accent=accent,
+            metallic_palette=metallic,
+            footer_emoji=emoji,
+            art=art,
+            finishes=finishes,
+            tint_uploads="tint_uploads" in fields,
+        )
+    )
 
 
 async def save_contest(center, guild, fields, action):
@@ -317,28 +467,18 @@ async def save_contest(center, guild, fields, action):
                 raise ValueError("Choose valid contest dates and a leaderboard style.")
             channel = snowflake(fields.get("channel"))
             destination(guild, channel)
-            title = str(fields.get("title", "")).strip()
-            if not title or len(title) > 48:
-                raise ValueError("Use a title with 1–48 characters.")
-            text_mask(title, role="display", size=58)
-            palette = fields.get("palette", "")
-            accent = hex_color(
-                str(fields.get("accent", "")) if palette == "custom" else str(palette)
-            )
             if action == "new":
                 config = defaults()
             elif (
                 contest and time.time() >= contest["ends"] and ("stay" in fields) != config["stay"]
             ):
                 raise ValueError("Scoring cannot change after the contest ends.")
+            config = await asyncio.to_thread(appearance_config, config, fields, guild)
             config.update(
-                title=title,
-                accent=accent,
                 style=style,
                 channel=channel,
                 limit=limit,
                 stay="stay" in fields,
-                framed="framed" in fields,
             )
             await service.save(guild.id, starts, ends, config, replace=action == "new")
             return

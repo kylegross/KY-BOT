@@ -1,4 +1,5 @@
 import io
+import json
 import time
 import unittest
 from pathlib import Path
@@ -18,7 +19,7 @@ from ky_bot.admin_functions.invite_contest import (
     render,
 )
 from ky_bot.admin_functions.settings_repository import open_settings
-from ky_bot.dashboard.invite_contest import contest_preview
+from ky_bot.dashboard.invite_contest import contest_preview, draft_preview
 
 
 class InviteContestTests(unittest.IsolatedAsyncioTestCase):
@@ -34,7 +35,29 @@ class InviteContestTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(silver.body, gold.body)
         self.assertNotEqual(gold.body, ladder.body)
         with Image.open(io.BytesIO(gold.body)) as thumbnail:
-            self.assertLessEqual(thumbnail.width, 640)
+            self.assertLessEqual(thumbnail.width, 1000)
+
+    async def test_draft_palette_and_footer_emoji_preview_without_writing_settings(self):
+        saved = defaults()
+        service = SimpleNamespace(get=AsyncMock(return_value={"config": saved}), save=AsyncMock())
+        center = SimpleNamespace(
+            bot=SimpleNamespace(get_cog=lambda _: SimpleNamespace(contests=service))
+        )
+        fields = {
+            "appearance_editor": "1",
+            "palette": "custom",
+            "title": "INVITE CONTEST",
+            "metallic_base": "#D74B8A",
+            "metallic_highlight": "#F9BCDB",
+            "metallic_shadow": "#401529",
+            "metallic_accent": "#C894E9",
+            "footer_emoji": "🌸",
+        }
+        result = await draft_preview(center, SimpleNamespace(id=1), fields)
+        self.assertEqual(result.status, 200, result.text)
+        self.assertEqual(set(json.loads(result.text)), set(STYLES))
+        service.save.assert_not_awaited()
+        self.assertEqual(saved, defaults())
 
     async def test_setup_uses_branded_artwork_and_a_separate_close_control(self):
         interaction = SimpleNamespace(
