@@ -171,8 +171,7 @@ class CommandCenterPanels:
         if entry.owner_id not in (None, interaction.user.id):
             await send_private(
                 interaction,
-                "Another administrator is using this panel. It becomes available when they "
-                "return Home or after ten minutes without interaction.",
+                "Another administrator is using this panel. Try again shortly.",
             )
             return False
         entry.owner_id = parent.owner_id = interaction.user.id

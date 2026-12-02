@@ -704,13 +704,6 @@ class Menu(discord.ui.LayoutView):
             controls.add_item(button("Close", close))
         if page in HEADINGS:
             panel.add_item(
-                discord.ui.TextDisplay(
-                    "-# Admin controls · Saved per server · Returns Home after 10 minutes idle"
-                    if s.command_center and s.command_center.panel_manager
-                    else "-# Private admin controls · Saved per server · 10-minute session"
-                )
-            )
-            panel.add_item(
                 discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://" + NAMES[1]))
             )
         panel.add_item(controls)
