@@ -185,7 +185,11 @@ GUIDES = {
                 "`/help` works with a server or personal installation. Only you can use its "
                 "controls. Server features still require KY BOT in the relevant server.",
             ),
-            ("CHECK KY BOT", "`/ping` checks responsiveness and heartbeat latency in a server."),
+            (
+                "CHECK KY BOT",
+                "`/ping` checks responsiveness and heartbeat latency in a server. "
+                "Use `/bug` to send a private bug report to KY BOT’s developer.",
+            ),
             (
                 "PERSONAL INSTALLATION",
                 "Personally installed `/steal` commands work across supported servers and "
@@ -560,6 +564,26 @@ class HelpView(discord.ui.LayoutView):
                         accessory=self.navigation("View guide", target),
                     )
                 )
+        elif page == "bug":
+            panel.add_item(
+                discord.ui.MediaGallery(
+                    NoAltMediaGalleryItem("attachment://ky_help_bug_prompt.png")
+                )
+            )
+            panel.add_item(
+                discord.ui.TextDisplay(
+                    "Tell KY BOT’s developer what went wrong.\nUse the button below or `/bug`."
+                )
+            )
+
+            async def report_bug(interaction):
+                cog = interaction.client.get_cog("BugReports")
+                if cog is None:
+                    await send_private(interaction, "Bug reporting is unavailable right now.")
+                    return
+                await cog.open_report(interaction)
+
+            panel.add_item(discord.ui.ActionRow(self.button("Report a bug", report_bug)))
         else:
             title, sections = GUIDES[page]
             panel.add_item(discord.ui.TextDisplay(f"**{title}**"))
@@ -576,12 +600,24 @@ class HelpView(discord.ui.LayoutView):
                         f"**{label}**", accessory=self.navigation("View guide", target)
                     )
                 )
+        if page == "essentials" and self.guild_id is not None:
+            panel.add_item(
+                discord.ui.Section(
+                    "**REPORT A BUG**\n-# Send a private report to KY BOT’s developer.",
+                    accessory=self.navigation("View guide", "bug"),
+                )
+            )
         if page != "home":
             panel.add_item(
                 discord.ui.Section(
                     "**BACK**\n-# Return to the previous guide.",
                     accessory=self.navigation(
-                        "Back", "admin" if page in {"embeds", "server"} else "home"
+                        "Back",
+                        "admin"
+                        if page in {"embeds", "server"}
+                        else "essentials"
+                        if page == "bug"
+                        else "home",
                     ),
                 )
             )
@@ -643,6 +679,17 @@ class HelpView(discord.ui.LayoutView):
 
 
 def help_files(view=None):
+    if view is not None and view.page == "bug":
+        from io import BytesIO
+
+        from ky_bot.confessions.headings import title_image
+
+        return _base_help_files() + [
+            discord.File(
+                BytesIO(title_image("SOMETHING NOT WORKING RIGHT?", "silver_neon", centered=True)),
+                filename="ky_help_bug_prompt.png",
+            )
+        ]
     if view is not None and view.page != "home":
         return _base_help_files() + category_files(
             (heading for heading, _ in GUIDES[view.page][1]), "silver_neon"

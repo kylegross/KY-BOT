@@ -38,6 +38,7 @@ GROUPS = {
                 "ASK TO DM/FR",
                 "MEDIA REMOVAL",
                 "SERVER INVITE CONTEST",
+                "KNOWN ISSUES",
             ),
         ),
     ),

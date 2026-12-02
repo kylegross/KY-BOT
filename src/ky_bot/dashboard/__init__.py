@@ -73,6 +73,7 @@ class Dashboard:
         self.redirect_uri = settings.origin + CALLBACK
         self.sessions: dict[str, tuple[str, float]] = {}
         self.command_center = None
+        self.developer_portal = None
 
     def install_button(self, *, another=False):
         label = "+ Add to another server" if another else "+ Add KY BOT to Server"
@@ -96,7 +97,14 @@ class Dashboard:
             picker = (
                 self.command_center.selector(user_id, guide=True) if self.command_center else ""
             )
-            return command_guide(sidebar(invite_button=self.install_button()), picker)
+            developer = (
+                self.developer_portal.navigation
+                if self.developer_portal and await self.developer_portal.available(user_id)
+                else ""
+            )
+            return command_guide(
+                sidebar(server_navigation=developer, invite_button=self.install_button()), picker
+            )
         html = (STATIC / "signin.html").read_text(encoding="utf-8")
         notice = (
             '<p role="alert">Discord sign-in could not be completed. Try again.</p>'
@@ -217,9 +225,12 @@ def create_app(settings: DashboardSettings, http: ClientSession, bot=None) -> we
     app.router.add_post(ROOT + "auth/logout", dashboard.logout)
     if bot is not None:
         from .command_center import DashboardCommandCenter
+        from .developer import DeveloperPortal
 
         dashboard.command_center = DashboardCommandCenter(dashboard, bot)
         dashboard.command_center.register(app.router)
+        dashboard.developer_portal = DeveloperPortal(dashboard, bot)
+        dashboard.developer_portal.register(app.router)
     return app
 
 

@@ -250,6 +250,10 @@ class SettingsView(discord.ui.LayoutView):
                 "**SERVER INVITE CONTEST**\n-# Configure scoring, dates and the leaderboard.",
                 self.button("Manage", self.open_invite_contest),
             )
+            row(
+                "**KNOWN ISSUES**\n-# View active KY BOT issues and publish them in this server.",
+                self.button("View", self.open_known_issues),
+            )
         elif section == "general":
             for index, (title, description, cog_name) in enumerate(
                 (
@@ -523,6 +527,13 @@ class SettingsView(discord.ui.LayoutView):
         from ky_bot.admin_functions.invite_contest import open_contest
 
         await open_contest(interaction)
+
+    async def open_known_issues(self, interaction: discord.Interaction) -> None:
+        cog = interaction.client.get_cog("BugReports")
+        if cog is None:
+            await send_private(interaction, "Known Issues is unavailable right now.")
+            return
+        await cog.open_known(interaction, self)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if self.panel_manager:

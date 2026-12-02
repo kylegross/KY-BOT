@@ -18,6 +18,7 @@ EXTENSIONS = (
     "ky_bot.admin_functions.settings_command",
     "ky_bot.design.artwork_command",
     "ky_bot.admin_functions.activity",
+    "ky_bot.admin_functions.bugs",
     "ky_bot.checklists.command",
     "ky_bot.admin_functions.autothread.command",
     "ky_bot.admin_functions.autoreact.command",
