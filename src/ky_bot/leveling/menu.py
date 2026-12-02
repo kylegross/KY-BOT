@@ -1,12 +1,13 @@
 """Inline Command Center leveling controls and revision-checked configuration forms."""
 
 import asyncio
+import io
 
 import discord
 
 from ky_bot.checklists.board import safe
 from ky_bot.design.collection import COLOURS
-from ky_bot.design.menu_design import menu_files, profile_for
+from ky_bot.design.menu_design import menu_files, profile_for, render_menu
 from ky_bot.errors import report_error, send_private
 from ky_bot.leveling.artwork import announcement, card_file
 from ky_bot.leveling.service import role_allowed
@@ -40,7 +41,13 @@ def _base_artwork(design, page="main"):
     profile = dict(design)
     profile["title"] = "COMMAND CENTER 𖥸 " + (profile["title"] or "LEVELING")
     profile["_rotated_divider"] = True
-    return menu_files(profile, profile["title"], HEADINGS.get(page, "LEVELING SETTINGS"), NAMES)
+    if page == "main":
+        header, footer = render_menu(profile, profile["title"])
+        return [
+            discord.File(io.BytesIO(header), filename=NAMES[0]),
+            discord.File(io.BytesIO(footer), filename=NAMES[1]),
+        ]
+    return menu_files(profile, profile["title"], HEADINGS[page], NAMES)
 
 
 class Session:
@@ -246,7 +253,7 @@ class Menu(discord.ui.LayoutView):
         s, config = session, session.config
         panel = discord.ui.Container(accent_colour=int(COLOURS[s.design["style"]][1:], 16))
         if page in HEADINGS:
-            for name in (NAMES[0], NAMES[2]):
+            for name in (NAMES[0],) if page == "main" else (NAMES[0], NAMES[2]):
                 panel.add_item(
                     discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://" + name))
                 )
