@@ -47,6 +47,7 @@ class AskDM(commands.Cog):
         self.request_lock = asyncio.Lock()
         self.sticky_due = {}
         self.sticky_scan = 0
+        self.refreshed_panels = set()
 
     async def cog_load(self):
         self.store = await Store.open(
@@ -173,7 +174,7 @@ class AskDM(commands.Cog):
             from ky_bot.design.collection import COLOURS
 
             view.panel.accent_colour = int(COLOURS[profile["style"]][1:], 16)
-        if isinstance(view, Admin):
+        if isinstance(view, (Admin, PublicPanel)):
             return await asyncio.to_thread(uploads, profile, view)
         return await asyncio.to_thread(uploads, profile) if profile else uploads()
 
@@ -196,6 +197,18 @@ class AskDM(commands.Cog):
             finally:
                 for file in attachments:
                     file.close()
+
+    @commands.Cog.listener()
+    async def on_ready(self):
+        for guild in self.bot.guilds:
+            if guild.id in self.refreshed_panels or guild.unavailable:
+                continue
+            try:
+                await self.refresh_design(guild)
+            except (ValueError, discord.HTTPException):
+                log.warning("Could not refresh the Ask to DM/FR panel in guild %s", guild.id)
+            else:
+                self.refreshed_panels.add(guild.id)
 
     async def send_panel(self, destination, view, *, private=False, edit=False):
         guild_id = (

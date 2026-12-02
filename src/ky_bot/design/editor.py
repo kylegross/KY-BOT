@@ -274,7 +274,7 @@ class DesignSession:
 
             sample = PublicPanel(self.bot.get_cog("AskDM"))
             sample.panel.accent_colour = int(COLOURS[profile["style"]][1:], 16)
-            uploads = await asyncio.to_thread(ask_uploads, profile)
+            uploads = await asyncio.to_thread(ask_uploads, profile, sample)
         elif key == "settings:leveling":
             from ky_bot.leveling.menu import Menu, Session, artwork
 

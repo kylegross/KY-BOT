@@ -13,6 +13,23 @@ from ky_bot.askdm.store import Store
 
 
 class StickyMenuTests(unittest.IsolatedAsyncioTestCase):
+    async def test_ready_updates_existing_panel_in_place_with_branded_prompt(self):
+        guild = SimpleNamespace(id=1, unavailable=False)
+        cog = AskDM(SimpleNamespace(guilds=[guild], server_settings=None))
+        cog.store = self.store
+        message = SimpleNamespace(edit=AsyncMock())
+        channel = SimpleNamespace(get_partial_message=Mock(return_value=message))
+        cog.channel = AsyncMock(return_value=channel)
+        await cog.on_ready()
+        await cog.on_ready()
+        channel.get_partial_message.assert_called_once_with(100)
+        message.edit.assert_awaited_once()
+        args = message.edit.await_args.kwargs
+        names = {upload.filename for upload in args["attachments"]}
+        self.assertEqual(names, {"ask_header.png", "ask_prompt.png", "ask_footer.png"})
+        self.assertIn("attachment://ask_prompt.png", str(args["view"].to_components()))
+        args["view"].stop()
+
     async def asyncSetUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.path = Path(self.temp.name) / "settings.sqlite3"

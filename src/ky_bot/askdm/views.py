@@ -1,5 +1,6 @@
 """Dark silver panels and participant-owned inline request controls."""
 
+import io
 from importlib.resources import files
 
 import discord
@@ -11,11 +12,11 @@ from ky_bot.views.sections import section_dividers
 
 from .store import KINDS
 
+PUBLIC_PROMPT = "ASK FIRST. WAIT FOR A YES."
+
 
 def _base_uploads(profile=None):
     if profile is not None:
-        import io
-
         from ky_bot.design.menu_design import render_menu
 
         header, footer = render_menu(profile, "ASK TO DM/FR")
@@ -73,7 +74,13 @@ def button(label, callback, *, custom_id=None):
 class PublicPanel(Panel):
     def __init__(self, cog):
         super().__init__(timeout=None)
-        self.text("Ask first. Wait for an explicit yes. Permission can be withdrawn at any time.")
+        self.panel.add_item(
+            discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://ask_prompt.png"))
+        )
+        self.text(
+            "Wait for an explicit yes before sending a DM or friend request. "
+            "Permission can be withdrawn at any time."
+        )
         self.row(
             "**MAKE A REQUEST**\nChoose a member, request type and optional private reason.",
             button("Ask to DM/FR", cog.open_form, custom_id="ky:ask:entry"),
@@ -499,6 +506,21 @@ class Admin(Panel):
 
 
 def uploads(profile=None, view=None):
+    if isinstance(view, PublicPanel):
+        from ky_bot.confessions.headings import title_image
+        from ky_bot.design.menu_design import default_profile
+
+        profile = profile or default_profile("askdm")
+        prompt = title_image(
+            PUBLIC_PROMPT,
+            profile["style"],
+            profile.get("text_color"),
+            line_color=profile.get("line_color"),
+            centered=True,
+        )
+        return _base_uploads(profile) + [
+            discord.File(io.BytesIO(prompt), filename="ask_prompt.png")
+        ]
     return _base_uploads(profile) + strip_files(
         getattr(view, "category_menu", "askdm"),
         (profile or {}).get("style", "dark_silver"),
