@@ -268,9 +268,6 @@ async def contest_forms(center, guild):
             if contest["message"]
             else ""
         )
-        cards.append(
-            form("publish", "Discord Post", "", "Publish or refresh leaderboard", secondary=link)
-        )
         roles = {"": "Choose a reward role"} | {
             role.id: role.name for role in guild.roles if reward_role(guild, role)
         }
@@ -308,7 +305,13 @@ async def contest_forms(center, guild):
                     '<label class="check"><input type="checkbox" name="remove">'
                     " Remove prize</label>"
                 )
-            cards.append(form("prize", f"Prize {index + 1}", fields, "Save prize"))
+            cards.append(
+                '<details class="setting"><summary>'
+                f'<span>Prize {index + 1}</span></summary><form method="post">'
+                f'<input type="hidden" name="action" value="prize">{fields}'
+                '<div class="setting-actions"><button class="button primary" '
+                'type="submit">Save prize</button></div></form></details>'
+            )
         if time.time() >= contest["ends"] and config["prizes"]:
             cards.append(
                 form(
@@ -318,6 +321,12 @@ async def contest_forms(center, guild):
                     "Award configured rewards",
                 )
             )
+        cards.append(
+            '<form method="post" class="setting-actions">'
+            '<input type="hidden" name="action" value="publish">'
+            '<button class="button primary" type="submit">'
+            f'Publish or refresh leaderboard</button>{link}</form>'
+        )
     return '<div class="contest-settings">' + "".join(cards) + "</div>"
 
 
