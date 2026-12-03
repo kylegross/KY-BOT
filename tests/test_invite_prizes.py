@@ -7,7 +7,12 @@ from unittest.mock import AsyncMock
 
 import discord
 
-from ky_bot.admin_functions.invite_contest import InviteContests, defaults, prize_label
+from ky_bot.admin_functions.invite_contest import (
+    ContestPrizes,
+    InviteContests,
+    defaults,
+    prize_label,
+)
 from ky_bot.admin_functions.invite_prizes import Customize, InvitePrizes
 from ky_bot.admin_functions.settings_repository import open_settings
 from ky_bot.dashboard.invite_contest import award, save_prize
@@ -105,7 +110,7 @@ class InvitePrizeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first["token"], second["token"])
         self.member.send.assert_awaited_once()
         role = await self.claim(first["token"])
-        self.assertEqual(role.name, "🌸 My prize")
+        self.assertEqual(role.name, "My prize")
         self.assertEqual(role.edits[0]["colour"], 0x123456)
         self.assertEqual(role.edits[0]["secondary_colour"], 0xABCDEF)
         self.assertEqual(self.guild.create_role.call_args.kwargs["permissions"].value, 0)
@@ -161,7 +166,26 @@ class InvitePrizeTests(unittest.IsolatedAsyncioTestCase):
         self.guild.create_role.assert_not_awaited()
         self.member.add_roles.assert_not_awaited()
         modal = Customize(self.cog, "a" * 32, "gradient")
-        self.assertEqual(len(modal.children), 4)
+        self.assertEqual(len(modal.children), 3)
+
+    async def test_native_menu_shares_types_and_keeps_role_icons_separate(self):
+        self.contest["config"]["prizes"] = [self.prize]
+        setup = SimpleNamespace(
+            service=self.service, interaction_check=AsyncMock(return_value=True)
+        )
+        view = ContestPrizes(setup, self.contest)
+        self.assertEqual(
+            {o.value for o in view.types.options}, {"xp", "custom", "role", "gradient", "emoji"}
+        )
+        self.assertLessEqual(view.total_children_count, 40)
+        self.assertEqual(len(Customize(self.cog, "a" * 32, "role").children), 2)
+        self.assertEqual(len(Customize(self.cog, "a" * 32, "emoji").children), 1)
+        self.prize["kind"] = "role"
+        claim = await self.offer()
+        role = await self.claim(claim["token"])
+        self.assertEqual(role.name, "My prize")
+        self.assertNotIn("display_icon", role.edits[0])
+        self.assertNotIn("secondary_colour", role.edits[0])
 
     async def test_name_emoji_prize_uses_role_icon_without_changing_name_or_color(self):
         self.prize["kind"] = "emoji"
@@ -184,6 +208,25 @@ class InvitePrizeTests(unittest.IsolatedAsyncioTestCase):
             [(call.args[2]["id"], call.args[3]) for call in self.cog.offer.await_args_list],
             [("first-role", 50), ("first-icon", 50), ("second-gradient", 51)],
         )
+
+    async def test_native_editor_saves_separate_prizes_for_the_same_place(self):
+        now = time.time()
+        await self.service.save(1, now + 60, now + 3600, defaults())
+        setup = SimpleNamespace(
+            service=self.service, interaction_check=AsyncMock(return_value=True)
+        )
+        interaction = SimpleNamespace(
+            guild_id=1,
+            guild=self.guild,
+            response=SimpleNamespace(edit_message=AsyncMock(), send_message=AsyncMock()),
+        )
+        for kind in ("role", "emoji"):
+            view = ContestPrizes(setup, await self.service.get(1))
+            view.kind = kind
+            await view.persist(interaction)
+        interaction.response.send_message.assert_not_awaited()
+        prizes = (await self.service.get(1))["config"]["prizes"]
+        self.assertEqual([(p["place"], p["kind"]) for p in prizes], [(1, "role"), (1, "emoji")])
 
     async def test_emoji_claim_stays_available_when_server_has_no_role_icon_support(self):
         self.guild.features = []

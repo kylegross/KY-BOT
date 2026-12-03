@@ -17,7 +17,7 @@ def choices(name, emoji, primary, secondary, kind, guild):
     name = " ".join(name.split())
     if kind != "emoji" and (not 1 <= len(name) <= 80 or "@everyone" in name or "@here" in name):
         raise ValueError("Choose a role name between 1 and 80 characters.")
-    emoji = emoji.strip()
+    emoji = emoji.strip() if kind == "emoji" else ""
     if emoji:
         parsed = parse_emojis(emoji, guild)
         if len(parsed) != 1 or kind != "emoji" and parsed[0].startswith("<"):
@@ -33,10 +33,7 @@ def choices(name, emoji, primary, secondary, kind, guild):
         if len(text) != 6 or any(c not in "0123456789abcdefABCDEF" for c in text):
             raise ValueError("Enter six-digit HEX colors, such as #B085EC.")
         colors.append(int(text, 16))
-    combined = f"{emoji} {name}".strip()
-    if len(combined) > 100:
-        raise ValueError("Keep the role name and emoji together within 100 characters.")
-    return dict(name=combined, colours=colors)
+    return dict(name=name, colours=colors)
 
 
 class InvitePrizes(commands.Cog):
@@ -219,7 +216,8 @@ class InvitePrizes(commands.Cog):
     async def claim_prize(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True, thinking=True)
         rows = await self.service.read(
-            "SELECT token, kind FROM invite_prize_claims WHERE guild_id=? AND member=? AND state<>?",
+            "SELECT token, kind FROM invite_prize_claims "
+            "WHERE guild_id=? AND member=? AND state<>?",
             (str(interaction.guild_id), str(interaction.user.id), "claimed"),
         )
         if not rows:
@@ -232,7 +230,7 @@ class InvitePrizes(commands.Cog):
                 discord.ui.TextDisplay(
                     "**YOUR INVITE PRIZE**\n"
                     + {
-                        "role": "Customize your awarded role name, optional emoji and color.",
+                        "role": "Customize your awarded role name and solid color.",
                         "gradient": "Customize your awarded gradient role.",
                         "emoji": "Choose your awarded role icon beside your name.",
                     }[row[1]]
@@ -249,9 +247,9 @@ class ClaimView(discord.ui.LayoutView):
         description = (
             "Choose the role icon to display beside your name in messages."
             if kind == "emoji"
-            else "Choose your role name, optional emoji and gradient colors."
+            else "Choose your role name and gradient colors."
             if kind == "gradient"
-            else "Choose your role name, optional emoji and color."
+            else "Choose your role name and solid color."
         )
         self.add_item(
             discord.ui.Container(
@@ -314,7 +312,7 @@ class Customize(discord.ui.Modal, title="Customize your prize role"):
             self.emoji.max_length = 100
             self.add_item(self.emoji)
             return
-        for field in (self.name, self.emoji, self.primary):
+        for field in (self.name, self.primary):
             self.add_item(field)
         if kind == "gradient":
             self.add_item(self.secondary)
@@ -326,7 +324,7 @@ class Customize(discord.ui.Modal, title="Customize your prize role"):
                 interaction.user.id,
                 self.token,
                 str(self.name),
-                str(self.emoji),
+                str(self.emoji) if self.emoji in self.children else "",
                 str(self.primary),
                 str(self.secondary),
             )

@@ -301,7 +301,8 @@ async def contest_forms(center, guild):
                 + '</div><div data-prize-for="custom">'
                 + field("custom", "Custom prize description", prize["custom"], 'maxlength="100"')
                 + '</div><p data-prize-for="role gradient">The winner chooses their own role name, '
-                "optional emoji and colors through a private prize claim. Each winner gets a "
+                "colors through a private prize claim. Role icons are a separate prize. "
+                "Each winner gets a "
                 "separate personal role. They can use /claim-prize if their DMs are closed.</p>"
                 '<p data-prize-for="emoji">The winner chooses a role icon beside their name '
                 "in messages. Requires Discord role-icon support in the server. "

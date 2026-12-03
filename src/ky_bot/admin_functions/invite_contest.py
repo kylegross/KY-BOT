@@ -136,6 +136,11 @@ class ContestSetup(discord.ui.LayoutView):
             "Publish or Refresh",
             self.publish,
         )
+        row(
+            "**CONTEST PRIZES**\n-# Assign separate rewards to each placement. Up to five prizes.",
+            "Manage Prizes",
+            self.prizes,
+        )
         dashboard = interaction.client.settings.dashboard
         if dashboard:
             panel.add_item(
@@ -172,6 +177,14 @@ class ContestSetup(discord.ui.LayoutView):
         contest = await self.service.get(interaction.guild_id)
         await interaction.response.send_modal(ContestSchedule(self, contest))
 
+    async def prizes(self, interaction):
+        contest = await self.service.get(interaction.guild_id)
+        if not contest:
+            return await interaction.response.send_message(
+                "Save the contest schedule first.", ephemeral=True
+            )
+        await interaction.response.edit_message(view=ContestPrizes(self, contest))
+
     async def publish(self, interaction):
         await interaction.response.defer(ephemeral=True, thinking=True)
         try:
@@ -186,6 +199,174 @@ class ContestSetup(discord.ui.LayoutView):
             )
         else:
             await interaction.followup.send("Leaderboard updated.", ephemeral=True)
+
+
+class ContestPrizes(discord.ui.LayoutView):
+    """Native editor sharing the dashboard's placement and prize validation."""
+
+    def __init__(self, setup, contest, selected=None):
+        from ky_bot.dashboard.invite_contest import PRIZE_TYPES
+
+        super().__init__(timeout=300)
+        self.setup, self.contest, self.selected = setup, contest, selected
+        prizes = contest["config"]["prizes"]
+        current = next((p for p in prizes if p["id"] == selected), None)
+        self.kind = current["kind"] if current else "role"
+        self.place = current["place"] if current else 1
+        panel = discord.ui.Container(accent_colour=0xBDC3CA)
+        panel.add_item(
+            discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://contest_setup_header.png"))
+        )
+        panel.add_item(
+            discord.ui.TextDisplay(
+                "**CONTEST PRIZES**\nEach entry awards only its selected prize. "
+                "Add another entry for the same placement to award multiple prizes. "
+                "Role icons are separate from role names and colors.\n"
+                + ("\n".join(prize_label(p) for p in prizes) or "No prizes configured.")
+            )
+        )
+        options = [discord.SelectOption(label="Add prize", value="new", default=not current)]
+        options.extend(
+            discord.SelectOption(label=f"Prize {i + 1}", value=p["id"], default=p["id"] == selected)
+            for i, p in enumerate(prizes)
+        )
+        self.entries = discord.ui.Select(placeholder="Choose a prize to edit", options=options)
+        self.entries.callback = self.choose_entry
+        self.types = discord.ui.Select(
+            placeholder="Prize type",
+            options=[
+                discord.SelectOption(label=label, value=kind, default=kind == self.kind)
+                for kind, label in PRIZE_TYPES.items()
+            ],
+        )
+        self.types.callback = self.choose_type
+        self.places = discord.ui.Select(
+            placeholder="Placement",
+            options=[
+                discord.SelectOption(label=label, value=str(place), default=place == self.place)
+                for place, label in {
+                    1: "1st",
+                    2: "2nd",
+                    3: "3rd",
+                    0: "All qualifying inviters",
+                }.items()
+            ],
+        )
+        self.places.callback = self.choose_place
+        for selector in (self.entries, self.types, self.places):
+            panel.add_item(discord.ui.ActionRow(selector))
+        panel.add_item(discord.ui.Separator())
+        actions = discord.ui.ActionRow()
+        for label, callback in (
+            ("Back", self.back),
+            ("Save prize", self.save),
+            ("Remove prize", self.remove),
+            ("Award prizes", self.award),
+        ):
+            button = discord.ui.Button(label=label)
+            button.callback = callback
+            if label == "Remove prize":
+                button.disabled = current is None
+            actions.add_item(button)
+        panel.add_item(actions)
+        panel.add_item(
+            discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://contest_setup_footer.png"))
+        )
+        self.add_item(panel)
+
+    async def interaction_check(self, interaction):
+        return await self.setup.interaction_check(interaction)
+
+    async def choose_entry(self, interaction):
+        contest = await self.setup.service.get(interaction.guild_id)
+        await interaction.response.edit_message(
+            view=ContestPrizes(self.setup, contest, self.entries.values[0])
+        )
+
+    async def choose_type(self, interaction):
+        self.kind = self.types.values[0]
+        await interaction.response.defer()
+
+    async def choose_place(self, interaction):
+        self.place = int(self.places.values[0])
+        await interaction.response.defer()
+
+    async def back(self, interaction):
+        await interaction.response.edit_message(view=self.setup)
+
+    async def save(self, interaction):
+        if self.kind in ("xp", "custom"):
+            return await interaction.response.send_modal(ContestPrizeDetails(self))
+        await self.persist(interaction)
+
+    async def remove(self, interaction):
+        await self.persist(interaction, remove=True)
+
+    async def persist(self, interaction, *, remove=False, detail=""):
+        from ky_bot.dashboard.invite_contest import save_prize
+
+        if not await self.interaction_check(interaction):
+            return await interaction.response.send_message(
+                "Administrator access is required.", ephemeral=True
+            )
+        try:
+            async with self.setup.service.lock(interaction.guild_id):
+                contest = await self.setup.service.get(interaction.guild_id)
+                if not contest or contest["token"] != self.contest["token"]:
+                    raise ValueError("The contest changed. Reopen its prize settings.")
+                if time.time() >= contest["ends"]:
+                    raise ValueError("Prizes are locked once the contest ends.")
+                prizes = contest["config"]["prizes"]
+                index = next(
+                    (i for i, p in enumerate(prizes) if p["id"] == self.selected), len(prizes)
+                )
+                if self.selected not in (None, "new") and index == len(prizes):
+                    raise ValueError("This prize was removed. Reopen its settings.")
+                fields = dict(
+                    index=str(index),
+                    place=str(self.place),
+                    kind=self.kind,
+                    amount=detail,
+                    custom=detail,
+                )
+                if remove:
+                    fields["remove"] = "yes"
+                save_prize(interaction.guild, contest["config"], fields)
+                await self.setup.service.save(
+                    interaction.guild_id, contest["starts"], contest["ends"], contest["config"]
+                )
+            await interaction.response.edit_message(view=ContestPrizes(self.setup, contest))
+        except ValueError as error:
+            await interaction.response.send_message(str(error), ephemeral=True)
+
+    async def award(self, interaction):
+        from ky_bot.dashboard.invite_contest import award
+
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            async with self.setup.service.lock(interaction.guild_id):
+                contest = await self.setup.service.get(interaction.guild_id)
+                if not contest or contest["token"] != self.contest["token"]:
+                    raise ValueError("The contest changed. Reopen its prize settings.")
+                await award(interaction.client, interaction.guild, self.setup.service, contest)
+            await interaction.followup.send(
+                "Prizes awarded. Customization is private to each winner.", ephemeral=True
+            )
+        except ValueError as error:
+            await interaction.followup.send(str(error), ephemeral=True)
+
+
+class ContestPrizeDetails(discord.ui.Modal, title="Contest prize details"):
+    def __init__(self, view):
+        super().__init__()
+        self.view = view
+        self.detail = discord.ui.TextInput(
+            label="XP amount" if view.kind == "xp" else "Custom prize description", max_length=100
+        )
+        self.add_item(self.detail)
+
+    async def on_submit(self, interaction):
+        await self.view.persist(interaction, detail=self.detail.value)
 
 
 class ContestSchedule(discord.ui.Modal, title="Server Invite Contest"):
@@ -473,9 +654,9 @@ def prize_label(prize):
         if kind == "custom"
         else "Emoji beside name · winner chooses a role icon"
         if kind == "emoji"
-        else "Personal gradient role · winner chooses name, emoji and colors"
+        else "Personal gradient role · winner chooses name and colors"
         if kind == "gradient"
-        else "Personal role · winner chooses name, emoji and color"
+        else "Personal role · winner chooses name and solid color"
     )
     return f"-# **{place}** · {label}"
 
