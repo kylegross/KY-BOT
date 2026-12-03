@@ -675,6 +675,34 @@ main > p a { color: var(--accent); }
 .skip-link { position: fixed; z-index: 1; top: 0.5rem; left: 0.5rem; padding: 0.5rem; background: var(--surface); color: inherit; }
 .skip-link:not(:focus) { clip-path: inset(50%); }
 
+.welcome-setup { min-width: 0; }
+.welcome-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.45rem; margin-bottom: 1.15rem; }
+.welcome-steps .button { display: flex; align-items: center; gap: 0.6rem; text-align: left; min-width: 0; font-size: 1rem; line-height: 1.35; padding: 0.7rem 0.6rem; }
+.welcome-steps img { display: block; width: auto; height: 1rem; max-width: 0.8rem; object-fit: contain; flex: none; }
+.welcome-steps [aria-current="step"] { border-color: var(--accent); background: var(--selected); color: var(--accent); }
+.welcome-step-context { margin-bottom: 1.25rem; }
+.welcome-step-context > p:first-child { font-size: 0.75rem; letter-spacing: 0.09em; margin-bottom: 0.25rem; }
+.welcome-step-context h2 { font-size: 1.15rem; margin-bottom: 0.35rem; }
+.welcome-step-context > p:last-child { font-size: 0.9rem; }
+.welcome-setup .role-live-preview[hidden] { display: none; }
+.welcome-setup [data-step-settings] { display: grid; gap: 0.7rem; min-width: 0; }
+.welcome-setup [data-step-settings][hidden] { display: none; }
+.welcome-setup [data-step-settings] > details { border: 1px solid var(--border); border-radius: 0.45rem; padding: 0.65rem; }
+.welcome-setup .role-config-body { min-width: 0; }
+.welcome-setup [data-panel-editor], .welcome-setup [data-welcome-sections] { display: grid; gap: 0.7rem; }
+.welcome-setup input:not([type="checkbox"]), .welcome-setup select, .welcome-setup textarea { max-width: 100%; }
+.welcome-setup .check input { width: auto; }
+.welcome-help { font-size: 0.85rem; color: var(--muted); }
+.welcome-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.7rem; border-top: 1px solid var(--border); margin-top: 1.5rem; padding-top: 1rem; }
+.welcome-footer > p { flex-basis: 100%; }
+.welcome-question-editor { list-style: none; display: grid; gap: 0.85rem; margin: 0; padding: 0; }
+.welcome-question-editor li { display: grid; grid-template-columns: 1rem minmax(0, 1fr) auto; align-items: end; gap: 0.7rem; }
+.welcome-question-editor img { display: block; width: auto; max-width: 1rem; height: 1.2rem; object-fit: contain; align-self: center; }
+.welcome-question-editor label { min-width: 0; }
+.welcome-active-ticket { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7rem; padding: 0.75rem 0; border-bottom: 1px solid var(--border); }
+@media(max-width: 64rem) { .welcome-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media(max-width: 30rem) { .welcome-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .welcome-footer > .primary { width: 100%; } .welcome-question-editor li { grid-template-columns: 1rem minmax(0, 1fr); } .welcome-question-editor button { grid-column: 2; justify-self: start; } }
+
 @media (max-width: 46rem) {
   .dashboard { grid-template-columns: 1fr; }
   .sidebar { position: static; height: auto; border: 0; border-bottom: 1px solid var(--border); padding: 1rem; }

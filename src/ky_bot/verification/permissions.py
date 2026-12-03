@@ -74,6 +74,17 @@ def validate_log(channel, roles):
 
 async def validate_setup(cog, guild, actor, config):
     validate_destinations(guild, config)
+    from .model import design, rules_body
+
+    rules = rules_body(config)
+    if (config["require_rules"] or config["public_rules"]) and not (
+        rules
+        if rules is not None
+        else design(config, "rules", published=False)["appearance"]["body"]
+    ).strip():
+        raise ValueError(
+            "Add at least one rule before enabling the rules check or reference panel."
+        )
     await cog.roles.checked_roles(
         guild, actor.id, [config["entry_role"], config["verified_role"]], public=True
     )

@@ -145,21 +145,21 @@ class VerificationTests(unittest.IsolatedAsyncioTestCase):
         config["published_panels"]["journey"] = panel_defaults("journey") | dict(
             button_label="Start here", button_emoji="✨"
         )
-        config["published_panels"]["welcome"] = panel_defaults("welcome") | dict(
+        config["published_panels"]["approved"] = panel_defaults("approved") | dict(
             roles_button_label="Pick your roles", roles_button_emoji="🌿"
         )
         entry = navigation_controls("journey", config, self.guild)[0]
         self.assertEqual(entry.url, "https://discord.com/channels/1/20/100")
         self.assertEqual(entry.label, "Start here")
-        role = navigation_controls("welcome", config, self.guild)[0]
+        role = navigation_controls("approved", config, self.guild)[0]
         self.assertTrue(role.url.endswith("/32"))
         self.assertEqual(role.label, "Pick your roles")
-        self.assertTrue(
-            navigation_controls("onboarding", config, self.guild)[0].url.endswith("/32")
-        )
+        self.assertEqual(navigation_controls("welcome", config, self.guild), [])
+        self.assertEqual(navigation_controls("onboarding", config, self.guild), [])
+        self.assertIsNone(role.emoji)
         self.assertTrue(navigation_controls("approved", config, self.guild)[0].url.endswith("/32"))
         self.assertTrue(
-            navigation_controls("welcome", config, self.guild, preview=True)[0].url.endswith("/22")
+            navigation_controls("approved", config, self.guild, preview=True)[0].url.endswith("/22")
         )
         self.assertEqual(live_routes(config)["initial_channel"], 31)
         self.assertEqual(allowed_channels(config), {20, 21})
@@ -243,7 +243,7 @@ class VerificationTests(unittest.IsolatedAsyncioTestCase):
         async def send(channel, key, published, guild, *args, **kwargs):
             calls.append(key)
             if key == "welcome":
-                self.assertTrue(navigation_controls(key, published, guild)[0].url.endswith("/22"))
+                self.assertEqual(navigation_controls(key, published, guild), [])
                 return SimpleNamespace(id=200)
             self.assertTrue(navigation_controls(key, published, guild)[0].url.endswith("/20/200"))
             return SimpleNamespace(id=201)

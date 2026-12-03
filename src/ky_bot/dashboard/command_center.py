@@ -17,11 +17,14 @@ from . import ROOT, command_guide, menu_headings, sidebar, submenu_introduction
 from .channel_picker import channel_picker
 from .roles import MENUS as ROLE_MENUS
 from .roles import DashboardRoles
+from .welcome import DashboardWelcome
 
 MANAGE = ROOT + "manage/"
 SECTIONS = {
     "overview": "Command Center Setup",
     "welcome": "Welcome Experience",
+    "welcome-setup": "Welcome Setup",
+    "welcome-active": "Active Verifications",
     "autoreact": "AutoReact",
     "logs": "Logs",
 }
@@ -168,6 +171,8 @@ class DashboardCommandCenter:
     def register(self, router):
         self.roles = DashboardRoles(self)
         self.roles.register(router)
+        self.welcome = DashboardWelcome(self)
+        self.welcome.register(router)
         router.add_get(MANAGE, self.select)
         path = MANAGE + r"{guild:[0-9]{1,20}}/"
         router.add_get(path + "welcome/preview", self.preview)
@@ -331,7 +336,10 @@ class DashboardCommandCenter:
             '<div class="nav-group"><p class="nav-heading">'
             f'<img src="{ROOT}art/command-center.png" alt="Command Center"></p>'
             + page_link("overview", SECTIONS["overview"])
-            + group("Welcome", [("welcome", SECTIONS["welcome"])])
+            + group(
+                "Welcome",
+                [(key, SECTIONS[key]) for key in ("welcome", "welcome-setup", "welcome-active")],
+            )
             + "".join(groups)
             + "</div>"
         )
@@ -368,7 +376,9 @@ class DashboardCommandCenter:
             else SECTIONS[section]
         )
         intro_key = (
-            ROLE_MENUS[section.removeprefix("roles-")][1]
+            "verification"
+            if section in {"welcome-setup", "welcome-active"}
+            else ROLE_MENUS[section.removeprefix("roles-")][1]
             if section.startswith("roles-")
             else "logs"
             if section == "logs" or section.startswith("log-")
@@ -404,6 +414,7 @@ class DashboardCommandCenter:
 {status}{menu_headings(content)}</main>
 <script src="{ROOT}command-guide.js" defer></script>
 {f'<script src="{ROOT}role-management.js" defer></script>' if section.startswith("roles-") else ""}
+{f'<script src="{ROOT}welcome-setup.js" defer></script>' if section == "welcome-setup" else ""}
 </body></html>""",
         )
 

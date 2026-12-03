@@ -352,7 +352,10 @@ function hsvToHex(hue, saturation, brightness) {
   }).join("").toUpperCase();
 }
 
-for (const field of document.querySelectorAll("[data-color-field]")) {
+function initializeColorFields(scope = document) {
+for (const field of scope.querySelectorAll("[data-color-field]")) {
+  if (field.dataset.colorInitialized) continue;
+  field.dataset.colorInitialized = "true";
   const wheel = field.querySelector("[data-color-wheel]");
   const popover = field.querySelector("[data-color-popover]");
   const hex = field.querySelector("[data-hex]");
@@ -424,6 +427,9 @@ for (const field of document.querySelectorAll("[data-color-field]")) {
   readHex();
   for (const visual of field.querySelectorAll("[data-color-visual]")) visual.hidden = false;
 }
+}
+initializeColorFields();
+document.addEventListener("welcome:panel-loaded", event => initializeColorFields(event.target));
 
 for (const picker of document.querySelectorAll("[data-contest-layouts]")) {
   const form = picker.closest("form");

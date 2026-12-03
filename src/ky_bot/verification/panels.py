@@ -6,11 +6,10 @@ import io
 
 import discord
 
-from ky_bot.custom_embeds.artwork import standard_image
 from ky_bot.custom_embeds.model import render as render_embed
 from ky_bot.errors import report_error, send_private
 
-from .model import design, expand, live_routes
+from .model import design, expand, live_routes, rules_body
 
 
 def values(config, guild, ticket=None):
@@ -51,11 +50,10 @@ def navigation_controls(key, config, guild, *, preview=False):
                 url=f"https://discord.com/channels/{guild.id}/{config['channel']}{suffix}",
             )
         ]
-    if key in {"welcome", "onboarding", "approved"} and config.get("role_channel"):
+    if key == "approved" and config.get("role_channel"):
         return [
             discord.ui.Button(
                 label=spec["roles_button_label"],
-                emoji=spec["roles_button_emoji"],
                 url=f"https://discord.com/channels/{guild.id}/{config['role_channel']}",
             )
         ]
@@ -65,6 +63,8 @@ def navigation_controls(key, config, guild, *, preview=False):
 def render_panel(key, config, guild, ticket=None, *, controls=(), preview=False):
     spec = design(config, key)
     data = copy.deepcopy(spec["appearance"])
+    if key == "rules" and (body := rules_body(config)) is not None:
+        data["body"] = body
     replacements = values(config, guild, ticket)
     for name in ("title", "header_title", "body", "footer_text", "footer_image_text"):
         data[name] = expand(data[name], replacements)
@@ -72,10 +72,9 @@ def render_panel(key, config, guild, ticket=None, *, controls=(), preview=False)
     for section in data["sections"]:
         for name in ("heading", "body"):
             section[name] = expand(section.get(name, ""), replacements)
-    if data["header"] is None and spec["use_header"]:
-        data["header"] = standard_image("header", data["header_finish"])
-    if data["footer"] is None and spec["use_footer"]:
-        data["footer"] = standard_image("footer", data["footer_finish"])
+    from ky_bot.roles.panels import prepare_artwork
+
+    prepare_artwork(spec, data)
     view, files = render_embed(data)
     panel = view.children[0]
     if spec["introduction"].strip():
@@ -87,6 +86,7 @@ def render_panel(key, config, guild, ticket=None, *, controls=(), preview=False)
             "verification",
             1600,
             str(font_file("body")),
+            font_size=44,
             text=expand(spec["introduction"], replacements),
         )
         buffer = io.BytesIO()
@@ -107,6 +107,16 @@ def render_panel(key, config, guild, ticket=None, *, controls=(), preview=False)
     footer = panel.children[-1] if data["footer"] else None
     if footer:
         panel.remove_item(footer)
+    questions = (ticket or {}).get("verification", {}).get("config", config).get("questions", [])
+    if key in {"onboarding", "ticket"} and questions:
+        from ky_bot.views.media import NoAltMediaGalleryItem
+
+        from .question_art import question_image
+
+        for index, question in enumerate(questions, 1):
+            name = f"verification_question_{index}.png"
+            files.append(discord.File(io.BytesIO(question_image(index, question)), filename=name))
+            panel.add_item(discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://" + name)))
     controls = [*controls, *navigation_controls(key, config, guild, preview=preview)]
     if controls:
         for control in controls:
@@ -226,9 +236,12 @@ class Intake(discord.ui.Modal, title="Welcome verification"):
         super().__init__()
         self.cog, self.token = cog, token
         self.answers = []
-        for question in questions:
+        for index, question in enumerate(questions, 1):
             field = discord.ui.TextInput(
-                label=question, required=True, max_length=1000, style=discord.TextStyle.paragraph
+                label=f"{index}. {question}"[:45],
+                required=True,
+                max_length=1000,
+                style=discord.TextStyle.paragraph,
             )
             self.answers.append(field)
             self.add_item(field)

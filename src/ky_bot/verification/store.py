@@ -9,6 +9,8 @@ from ky_bot.askdm.store import Store as Connection
 from .model import defaults, validate
 
 SCHEMA = (
+    "CREATE TABLE IF NOT EXISTS verification_dashboard_drafts (guild BIGINT PRIMARY KEY, "
+    "revision TEXT NOT NULL, source_revision TEXT, data TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS verification_journey_posts (guild BIGINT PRIMARY KEY, "
     "channel BIGINT NOT NULL, message BIGINT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS verification_settings (guild BIGINT PRIMARY KEY, "
@@ -64,6 +66,43 @@ class Store(Connection):
                 "VALUES (?,?,?,0) ON CONFLICT(guild,member) DO UPDATE SET "
                 "joined=excluded.joined,retry_at=0,error=''",
                 (member.guild.id, member.id, joined),
+            )
+
+    async def dashboard_draft(self, guild):
+        async with self.lock:
+            source, live = await self._config(guild)
+            row = await self.execute(
+                "SELECT revision,source_revision,data FROM "
+                "verification_dashboard_drafts WHERE guild=?",
+                (guild,),
+            )
+            return (
+                (row[0], row[1], defaults() | json.loads(row[2])) if row else (None, source, live)
+            )
+
+    async def save_dashboard_draft(self, guild, expected, source, config):
+        validate(config)
+        async with self.transaction(guild):
+            current, _ = await self._config(guild)
+            row = await self.execute(
+                "SELECT revision FROM verification_dashboard_drafts WHERE guild=?", (guild,)
+            )
+            if current != source or (row[0] if row else None) != expected:
+                raise ValueError("Welcome settings changed. Reload before saving this draft.")
+            revision = uuid.uuid4().hex
+            await self.execute(
+                "INSERT INTO verification_dashboard_drafts VALUES (?,?,?,?) ON CONFLICT(guild) "
+                "DO UPDATE SET revision=excluded.revision,source_revision=excluded.source_revision,"
+                "data=excluded.data",
+                (guild, revision, source, json.dumps(config)),
+            )
+        return revision
+
+    async def clear_dashboard_draft(self, guild, expected):
+        async with self.transaction(guild):
+            await self.execute(
+                "DELETE FROM verification_dashboard_drafts WHERE guild=? AND revision=?",
+                (guild, expected),
             )
 
     async def pending_join(self, guild, member, joined):

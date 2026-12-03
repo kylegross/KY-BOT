@@ -171,6 +171,33 @@ class Admin(Panel):
                 self.apply_access,
             )
         elif page == "rules":
+            self.row(
+                "RULES LIST",
+                "Add multiple rules with bullets, numbers, arrows or a custom marker.",
+                "Edit list",
+                self.edit_rules_list,
+            )
+            formats = discord.ui.Select(
+                placeholder="Rules list format",
+                options=[
+                    discord.SelectOption(
+                        label=label, value=value, default=config["rules_list_style"] == value
+                    )
+                    for value, label in (
+                        ("bullets", "Bullets"),
+                        ("numbered", "Numbered list"),
+                        ("arrows", "Arrows"),
+                        ("dashes", "Dashes"),
+                        ("custom", "Custom marker"),
+                        ("plain", "No markers"),
+                    )
+                ],
+            )
+
+            async def rule_format(i):
+                await self.commit(i, rules_list_style=formats.values[0])
+
+            self.picker(formats, rule_format)
             self.toggle(
                 "require_rules",
                 "RULES ACKNOWLEDGMENT",
@@ -309,10 +336,10 @@ class Admin(Panel):
                 "Edit",
                 self.edit_controls,
             )
-            if selected in {"welcome", "onboarding", "approved"}:
+            if selected == "approved":
                 self.row(
                     "ROLE NAVIGATION",
-                    "Customize the role-selection button label and emoji.",
+                    "Customize the role-selection button label. This link has no icon.",
                     "Edit",
                     self.edit_role_navigation,
                 )
@@ -640,13 +667,7 @@ class Admin(Panel):
         spec = design(self.config, self.selected, published=False)
 
         async def save(event, values):
-            from ky_bot.admin_functions.autoreact.service import parse_emojis
-
-            emoji = values["roles_button_emoji"].strip()
-            emojis = parse_emojis(emoji, event.guild) if emoji else []
-            if len(emojis) > 1:
-                raise ValueError("Choose one role navigation emoji.")
-            spec.update(values, roles_button_emoji=emojis[0] if emojis else None)
+            spec.update(values, roles_button_emoji=None)
             await self.save_panel(event, spec)
 
         await i.response.send_modal(
@@ -660,12 +681,30 @@ class Admin(Panel):
                         spec["roles_button_label"],
                         80,
                     ),
-                    (
-                        "roles_button_emoji",
-                        "Role-selection emoji · optional",
-                        spec["roles_button_emoji"] or "",
-                        100,
-                    ),
+                ],
+                save,
+            )
+        )
+
+    async def edit_rules_list(self, i):
+        rules = self.config.get("rules_list")
+        if rules is None:
+            rules = design(self.config, "rules", published=False)["appearance"]["body"].splitlines()
+
+        async def save(event, values):
+            await self.commit(
+                event,
+                rules_list=[line.strip() for line in values["rules"].splitlines() if line.strip()],
+                rules_marker=values["marker"],
+            )
+
+        await i.response.send_modal(
+            Edit(
+                self,
+                "Server rules list",
+                [
+                    ("rules", "One rule per line", "\n".join(rules), 3000),
+                    ("marker", "Custom list marker · optional", self.config["rules_marker"], 30),
                 ],
                 save,
             )

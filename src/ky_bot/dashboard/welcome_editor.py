@@ -1,0 +1,378 @@
+"""Welcome setup forms using the dashboard's shared controls and appearance vocabulary."""
+
+import html
+import json
+import re
+
+from ky_bot.design.collection import FINISHES
+from ky_bot.design.controls import FIELD_STYLES
+from ky_bot.design.typography import HEADING_LAYOUTS
+from ky_bot.verification.model import PANELS, design
+
+from . import ROOT
+from .channel_picker import channel_picker
+from .role_editor import artwork, emojis, section
+from .roles import role_picker, select
+from .welcome import PANEL_KEYS, editable
+
+escape = html.escape
+STEPS = (
+    ("Channels", "Channel destinations", "Choose where members arrive and verify."),
+    (
+        "Roles & Rules",
+        "Roles, rules & access",
+        "Choose access roles and the rules members must read.",
+    ),
+    (
+        "Questions & Tickets",
+        "Questions & ticket behavior",
+        "Add intake questions and configure staff tools and reminders.",
+    ),
+    ("Panel Design", "Customize your panels", "Edit each panel below its live preview."),
+    (
+        "Logs & Publish",
+        "Logging & publishing",
+        "Choose optional private logging, then publish your setup.",
+    ),
+)
+
+
+def field(name, label, value="", *, maximum=250):
+    return (
+        f'<label>{label}<input name="{name}" '
+        f'value="{escape(str(value or ""), quote=True)}" maxlength="{maximum}"></label>'
+    )
+
+
+def area(name, label, value="", *, maximum=3500, rows=4):
+    return (
+        f'<label>{label}<textarea name="{name}" maxlength="{maximum}" rows="{rows}">'
+        f"{escape(str(value or ''))}</textarea></label>"
+    )
+
+
+def toggle(name, label, value):
+    return (
+        f'<label class="check"><input type="checkbox" name="{name}"'
+        f"{' checked' if value else ''}>{label}</label>"
+    )
+
+
+def channel(guild, key, label, value):
+    return channel_picker(
+        guild, label, [value] if value else (), name="config." + key, placeholder="Not selected"
+    )
+
+
+def roles(guild, key, label, value):
+    if isinstance(value, list):
+        return role_picker(guild, "config." + key, label, value)
+    choices = [("", "Choose a role…")] + [
+        (str(role.id), role.name)
+        for role in sorted(guild.roles, key=lambda role: role.position, reverse=True)
+        if not role.is_default() and not role.managed
+    ]
+    return select("config." + key, label, choices, str(value) if value else "")
+
+
+def fold(title, hint, content, *, opened=False):
+    return section(title, hint, content, opened=opened, name="welcome-settings")
+
+
+def panel_editor(guild, spec, panel_key):
+    from .command_center import color_field
+
+    appearance = spec["appearance"]
+    content = field(
+        "panel.appearance.header_title",
+        "Header text · displayed in all caps",
+        appearance["header_title"],
+        maximum=80,
+    )
+    content += area(
+        "panel.introduction",
+        "Centered italic KY BOT description below header",
+        spec["introduction"],
+        maximum=250,
+        rows=2,
+    )
+    content += field(
+        "panel.appearance.title", "Message title · optional", appearance["title"], maximum=200
+    )
+    content += area("panel.appearance.body", "Message", appearance["body"])
+    content += (
+        '<p class="welcome-help">Placeholders: {member}, {server_name}, '
+        "{entry_role}, {verified_role}, {welcome_channel}, "
+        "{initial_channel}, {roles_channel}.</p>"
+    )
+    content += (
+        '<div data-welcome-sections></div><button class="button" '
+        'type="button" data-add-section>Add custom section</button>'
+    )
+    result = fold(
+        "Content & sections", "Message · Description · Custom sections", content, opened=True
+    )
+    for kind in ("header", "footer"):
+        controls = artwork(spec, kind, {})
+        controls = (
+            controls.replace('name="menu.', 'name="panel.')
+            .replace("data-role-upload", "data-welcome-upload")
+            .replace("data-role-remove-image", "data-welcome-remove-image")
+        )
+        controls = re.sub(r"<label>Palette name · optional<input.*?</label>", "", controls)
+        controls = re.sub(
+            r"<label>Saved metallic palette<select.*?</label>", "", controls, flags=re.S
+        )
+        result += fold(kind.title(), "Artwork · Lettering · Frame · Custom colors", controls)
+    text = ""
+    for key, label in (
+        ("title_style", "Title style"),
+        ("body_style", "Message style"),
+        ("footer_style", "Footer text style"),
+    ):
+        text += select("panel.appearance." + key, label, FIELD_STYLES.items(), appearance[key])
+    for key, label in (
+        ("line_layout", "Default lettering layout"),
+        ("title_line_layout", "Title layout"),
+        ("body_line_layout", "Message lettering layout"),
+        ("footer_line_layout", "Footer lettering layout"),
+    ):
+        text += select(
+            "panel.appearance." + key,
+            label,
+            [("", "Follow default"), *HEADING_LAYOUTS.items()],
+            appearance[key] or "",
+        )
+    text += select(
+        "panel.appearance.text_finish",
+        "Decorative lettering finish",
+        FINISHES.items(),
+        appearance["text_finish"],
+    )
+    for key, label in (
+        ("color", "Highlight color"),
+        ("text_color", "Text color"),
+        ("line_color", "Heading line color"),
+    ):
+        text += color_field(
+            "panel.appearance." + key,
+            label + " · #RRGGBB",
+            appearance[key] or "",
+            optional=key != "color",
+        )
+    text += field("color_name", "Name this color") + field("color_value", "Color · #RRGGBB")
+    text += (
+        '<button class="button" type="button" data-save-color>Save custom '
+        "color</button><label>Saved custom colors<select "
+        'data-saved-colors><option value="">Choose a '
+        "color…</option></select></label>"
+    )
+    result += fold("Typography & colors", "All shared formats · Layouts · Saved colors", text)
+    choices = [("", "No emoji"), *emojis(guild)]
+    button = field("panel.button_label", "Primary button label", spec["button_label"], maximum=80)
+    button += select(
+        "panel.button_emoji", "Primary button emoji", choices, spec["button_emoji"] or ""
+    )
+    button += select(
+        "panel.button_color",
+        "Button style",
+        [(key, key.title()) for key in ("secondary", "primary", "success", "danger")],
+        spec["button_color"],
+    )
+    button += field("panel.ack_label", "Rules acknowledgment label", spec["ack_label"], maximum=80)
+    if panel_key == "approved":
+        button = field(
+            "panel.roles_button_label",
+            "After approval · role-selection button label (no icon)",
+            spec["roles_button_label"],
+            maximum=80,
+        )
+    result += fold("Buttons", "Labels · Emoji selection · Style", button)
+    return result
+
+
+def editor(guild, config, revision, source):
+    value = editable(config)
+    settings = []
+    channels = channel(
+        guild, "initial_channel", "Initial welcome channel", config["initial_channel"]
+    )
+    channels += channel(guild, "channel", "Read rules & verify destination", config["channel"])
+    channels += channel(
+        guild, "role_channel", "Role-selection destination · after approval", config["role_channel"]
+    )
+    channels += (
+        '<p class="welcome-help">The welcome journey panel reposts on each'
+        " join. Its previous copy is removed after the new copy sends "
+        "successfully. Members see the role-selection button only after "
+        "approval.</p>"
+    )
+    settings.append(
+        fold(
+            "Channels & destinations",
+            "Initial welcome → Verification → After approval",
+            channels,
+            opened=True,
+        )
+    )
+
+    access = roles(guild, "entry_role", "Entry role on join", config["entry_role"])
+    access += roles(guild, "verified_role", "Verified role after approval", config["verified_role"])
+    access += roles(guild, "staff_roles", "Verification staff role(s)", config["staff_roles"])
+    access += (
+        '<div class="setting-actions"><button class="button" type="button"'
+        ' data-welcome-action="apply-access">Apply newcomer '
+        'access</button><button class="button" type="button" '
+        'data-welcome-action="check-access">Check access</button></div><p '
+        'class="welcome-help">Apply entry-role access before publishing. '
+        "This changes only the selected entry role’s channel "
+        "restrictions.</p>"
+    )
+    rules = toggle(
+        "config.require_rules",
+        "Require rules agreement before staff review",
+        config["require_rules"],
+    )
+    rules += select(
+        "config.rules_list_style",
+        "List format",
+        [
+            ("bullets", "Bullets"),
+            ("numbered", "Numbered list"),
+            ("arrows", "Arrows"),
+            ("dashes", "Dashes"),
+            ("custom", "Custom symbol or emoji"),
+            ("plain", "No markers"),
+        ],
+        config["rules_list_style"],
+    )
+    rules += field(
+        "config.rules_marker",
+        "Custom marker · used for custom lists",
+        config["rules_marker"],
+        maximum=30,
+    )
+    rules += area(
+        "rules_text",
+        "Rules · one rule per line",
+        "\n".join(value["rules_list"]),
+        maximum=3000,
+        rows=6,
+    )
+    rules += toggle(
+        "config.public_rules", "Publish an optional permanent rules panel", config["public_rules"]
+    )
+    rules += channel(
+        guild, "rules_channel", "Optional permanent rules channel", config["rules_channel"]
+    )
+    rules += (
+        '<p class="welcome-help">The private check and optional reference '
+        "channel use the same saved rules.</p>"
+    )
+    settings.append(
+        fold("Roles & access", "Entry · Verified · Staff", access, opened=True)
+        + fold(
+            "Server rules", "Multiple rules · List formatting · Optional reference channel", rules
+        )
+    )
+
+    questions = (
+        '<ol class="welcome-question-editor" data-questions></ol><button '
+        'class="button" type="button" data-add-question>Add '
+        'question</button><p class="welcome-help">Up to five questions, 45'
+        " characters each. Blank questions are omitted.</p>"
+    )
+    ticket = select(
+        "config.reminder_hours",
+        "Remind untouched newcomers after",
+        [(str(n), f"{n} hours") for n in (6, 12, 18, 23)],
+        str(config["reminder_hours"]),
+    )
+    ticket += area(
+        "saved_replies",
+        "Saved replies · one name | message per line",
+        "\n".join(f"{k} | {v}" for k, v in config["saved_replies"].items()),
+        maximum=15000,
+    )
+    ticket += (
+        '<p class="welcome-help">Completed tickets archive after 12 hours.'
+        " Untouched tickets archive after 24 hours. Expiration notices go "
+        "to the member by DM. Staff tools remain available in the private "
+        "thread.</p>"
+    )
+    settings.append(
+        fold("Intake questions", "Numbered · Up to five", questions, opened=True)
+        + fold("Staff tools & timing", "Saved replies · Reminder · Archive behavior", ticket)
+    )
+
+    options = [
+        (key, "Guided Journey" if key == "journey" else PANELS[key][0].title())
+        for key in PANEL_KEYS
+    ]
+    panel_picker = select("panel_key", "Panel to customize", options, "journey")
+    panel_picker += "<div data-panel-editor></div>"
+    panel_picker += toggle(
+        "config.use_server_name",
+        "Use server-name wording in default member messages",
+        config["use_server_name"],
+    )
+    settings.append(panel_picker)
+    logs = toggle(
+        "config.log_enabled",
+        "Save verification conversations and staff logs",
+        config["log_enabled"],
+    )
+    logs += channel(guild, "log_channel", "Private verification log channel", config["log_channel"])
+    logs += (
+        '<p class="welcome-help">Optional. The log uses KY BOT’s fixed '
+        "staff-log styling. Failed transcript delivery keeps the thread "
+        'open for retry.</p><button class="button" type="button" '
+        'data-welcome-action="check-log">Check log privacy</button>'
+    )
+    settings.append(
+        fold("Transcripts & staff logs", "Optional · Private destination", logs, opened=True)
+    )
+    steps = "".join(
+        f'<button class="button" type="button" data-step="{index}" '
+        f'aria-current="{"step" if index == 0 else "false"}">'
+        f'<img src="{ROOT}art/welcome-number-{index + 1}.png" alt="{index + 1}">'
+        f"<span>{label}</span></button>"
+        for index, (label, _, _) in enumerate(STEPS)
+    )
+    panels = "".join(
+        f'<template data-panel-template="{key}">'
+        f"{panel_editor(guild, design(config, key, published=False), key)}</template>"
+        for key in PANEL_KEYS
+    )
+    step_html = "".join(
+        f'<section data-step-settings="{index}"{" hidden" if index else ""}>{body}</section>'
+        for index, body in enumerate(settings)
+    )
+    return (
+        '<div class="welcome-setup" data-welcome-editor '
+        f'data-base="{ROOT}manage/{guild.id}/welcome-setup" '
+        f'data-config="{escape(json.dumps(value, ensure_ascii=False), quote=True)}" '
+        f'data-revision="{revision or ""}" data-source-revision="{source or ""}">'
+        f'<nav class="welcome-steps" aria-label="Welcome setup steps">{steps}</nav>'
+        '<div class="welcome-step-context"><p data-step-count>STEP 1 OF '
+        "5</p><h2 data-step-title>Channel destinations</h2><p "
+        "data-step-hint>Choose where members arrive and verify.</p></div>"
+        '<article class="setting role-menu-editor"><section '
+        'class="role-live-preview" '
+        "data-preview-container><h3>Member-facing message</h3><p "
+        'class="role-preview-explanation">Your changes appear here before '
+        'publishing.</p><div class="role-message-preview" '
+        'data-welcome-preview aria-live="polite"></div></section>'
+        f'<form data-welcome-form>{step_html}<div class="welcome-footer">'
+        '<div class="setting-actions"><button class="button" type="button" '
+        'data-previous hidden>← Previous</button><button class="button" '
+        'name="action" value="save">Save Draft</button></div>'
+        '<button class="button primary" type="button" data-continue>'
+        'Continue to Roles &amp; Rules →</button><button class="button primary" '
+        'name="action" value="publish" data-publish hidden>Publish welcome setup</button>'
+        '<p class="welcome-help">Nothing is published until the final step.</p></div></form>'
+        '<button class="button" type="button" data-welcome-action="reset" '
+        "data-reset-draft hidden>Discard draft and reload latest settings</button>"
+        '<p data-welcome-status role="status"></p></article>'
+        f"{panels}</div>"
+    )

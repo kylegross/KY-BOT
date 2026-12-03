@@ -48,9 +48,13 @@ class Designs:
         for kind in ("header", "footer"):
             if kind in changes:
                 panel["use_" + kind] = changes[kind] is not None
+                panel[kind + "_mode"] = "custom" if changes[kind] is not None else "none"
             if data[kind] == standard_image(kind, data[kind + "_finish"]):
                 data[kind] = None
+                panel[kind + "_mode"] = "ky"
         panel["appearance"] = data
+        if key == "rules" and "body" in changes:
+            config["rules_list"] = None
         config["panels"][key] = panel
         return await self.cog.store.save(guild, expected, config)
 

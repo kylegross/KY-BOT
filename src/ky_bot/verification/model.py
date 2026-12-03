@@ -100,6 +100,17 @@ TOKENS = {
     "outcome",
     "archive_reason",
 }
+PANEL_INTRODUCTIONS = {
+    "journey": "A few simple steps, then make yourself at home.",
+    "welcome": "Read the rules, meet the team, and get ready to join in.",
+    "onboarding": "A private space to complete your welcome and verification.",
+    "rules": "Read these guidelines before requesting staff review.",
+    "ticket": "Your verification team will continue the conversation here.",
+    "reminder": "Your next step is waiting whenever you are ready.",
+    "approved": "You are ready to choose your roles and make yourself at home.",
+    "denied": "Review the team’s decision and any next steps below.",
+    "expired": "Start again from your original verification panel.",
+}
 
 
 def panel_defaults(key):
@@ -124,7 +135,7 @@ def panel_defaults(key):
                 heading="GET STARTED",
                 body="**1 · Read the rules & verify**\n"
                 "Open your private verification ticket and meet the team.\n\n"
-                "**2 · Choose your roles**\nAfter approval, pick the roles that fit you.\n\n"
+                "**2 · Staff approval**\nThe verification team will review your request.\n\n"
                 "**3 · Make yourself at home**\nExplore the channels and join the conversation.",
             )
         ]
@@ -132,13 +143,19 @@ def panel_defaults(key):
         appearance=appearance,
         use_header=True,
         use_footer=True,
-        introduction="A few simple steps, then make yourself at home." if key == "journey" else "",
+        introduction=PANEL_INTRODUCTIONS.get(key, ""),
         ack_label="I have read and agree to the rules",
         button_label=button,
         button_emoji=None,
         button_color="secondary",
         roles_button_label="Choose your roles",
         roles_button_emoji=None,
+        header_mode="ky",
+        footer_mode="ky",
+        header_frame=True,
+        footer_frame=True,
+        footer_content="emblem",
+        footer_icon=None,
     )
 
 
@@ -169,6 +186,9 @@ def defaults():
         published_panels={},
         questions=[],
         saved_replies={},
+        rules_list=None,
+        rules_list_style="bullets",
+        rules_marker="→",
     )
 
 
@@ -178,6 +198,22 @@ def design(config, key, *, published=True):
     saved = source.get(key, {})
     value.update({k: v for k, v in saved.items() if k != "appearance"})
     value["appearance"].update(copy.deepcopy(saved.get("appearance", {})))
+    if key == "journey":
+        old_step = "**2 · Choose your roles**\nAfter approval, pick the roles that fit you."
+        for section in value["appearance"]["sections"]:
+            section["body"] = section.get("body", "").replace(
+                old_step,
+                "**2 · Staff approval**\nThe verification team will review your request.",
+            )
+    for kind in ("header", "footer"):
+        if kind + "_mode" not in saved:
+            value[kind + "_mode"] = (
+                "none"
+                if not value["use_" + kind]
+                else "custom"
+                if value["appearance"][kind]
+                else "ky"
+            )
     if config["use_server_name"] and key in NAMED:
         if value["appearance"]["body"] == PANELS[key][1]:
             value["appearance"]["body"] = NAMED[key]
@@ -194,6 +230,28 @@ def expand(text, values):
 
 
 def validate(config):
+    rules = config.get("rules_list")
+    if rules is not None and (
+        not isinstance(rules, list)
+        or len(rules) > 50
+        or any(not isinstance(rule, str) or not 1 <= len(rule.strip()) <= 1000 for rule in rules)
+        or sum(len(rule) + 10 for rule in rules) > 3000
+    ):
+        raise ValueError("Use up to 50 rules, with fewer than 3,000 characters total.")
+    if config.get("rules_list_style", "bullets") not in {
+        "bullets",
+        "numbered",
+        "arrows",
+        "dashes",
+        "custom",
+        "plain",
+    }:
+        raise ValueError("Choose a supported rules list style.")
+    if (
+        not isinstance(config.get("rules_marker", "→"), str)
+        or len(config.get("rules_marker", "→")) > 30
+    ):
+        raise ValueError("Keep the custom rules marker within 30 characters.")
     if len(config.get("questions", [])) > 5 or any(
         not isinstance(q, str) or not 1 <= len(q) <= 45 for q in config.get("questions", [])
     ):
@@ -207,7 +265,14 @@ def validate(config):
     for key, panel in config["panels"].items():
         if key not in PANELS:
             raise ValueError("Choose a supported verification panel.")
-        validate_embed(embed_defaults() | panel["appearance"], publish=False)
+        for kind in ("header", "footer"):
+            if panel.get(kind + "_mode", "ky") not in {"ky", "custom", "none"}:
+                raise ValueError("Choose KY BOT artwork, an upload, or no image.")
+        if panel.get("footer_content", "emblem") not in {"emblem", "text", "icon", "none"}:
+            raise ValueError("Choose a supported footer style.")
+        if panel.get("footer_icon"):
+            validate_embed(embed_defaults() | dict(header=panel["footer_icon"]), publish=False)
+        panel["appearance"] = validate_embed(embed_defaults() | panel["appearance"], publish=False)
         if not 1 <= len(panel["button_label"]) <= 80:
             raise ValueError("Button labels must contain 1–80 characters.")
         if not 1 <= len(panel.get("roles_button_label", "Choose your roles")) <= 80:
@@ -219,3 +284,20 @@ def validate(config):
         if not 1 <= len(panel.get("ack_label", "")) <= 80:
             raise ValueError("Rules acknowledgment labels must contain 1–80 characters.")
     return config
+
+
+def rules_body(config):
+    rules = config.get("rules_list")
+    if rules is None:
+        return None
+    style = config.get("rules_list_style", "bullets")
+    marker = {
+        "bullets": "•",
+        "arrows": "→",
+        "dashes": "—",
+        "custom": config.get("rules_marker", "→"),
+    }.get(style, "")
+    return "\n".join(
+        f"{index}. {rule}" if style == "numbered" else f"{marker} {rule}".strip()
+        for index, rule in enumerate(rules, 1)
+    )
