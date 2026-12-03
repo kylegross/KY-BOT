@@ -276,6 +276,8 @@ class Service:
                     "This role menu is no longer active. Ask an administrator to refresh it."
                 )
             offer = panel.get("published", panel)
+            if "categories" in offer:
+                raise ValueError("This menu has been updated. Use its emoji choices instead.")
             if not set(values) <= set(offer["roles"]) or offer["single"] and len(values) > 1:
                 raise ValueError("Choose only the roles offered by this menu.")
             roles = await self.checked_roles(guild, offer["actor"], offer["roles"], public=True)
@@ -304,3 +306,90 @@ class Service:
                     "Some roles could not be updated. Review your roles and try again."
                 )
             await self.store.history(guild.id, member.id, "Self-assign roles", dict(roles=values))
+
+    async def role_offer(self, interaction, panel_id):
+        if interaction.guild is None:
+            raise ValueError("Use role menus inside their server.")
+        _, config = await self.store.config(interaction.guild.id)
+        panel = next((p for p in config["panels"] if p["id"] == panel_id), None)
+        if (
+            not panel
+            or not panel["enabled"]
+            or panel["message"] != interaction.message.id
+            or (panel["channel"] != interaction.channel_id)
+        ):
+            raise ValueError(
+                "This role menu is no longer active. Ask an administrator to refresh it."
+            )
+        offer = panel.get("published", panel)
+        if "categories" not in offer:
+            raise ValueError("Use this menu’s original role selector.")
+        return offer
+
+    async def role_choice(self, interaction, panel_id, choice_id, *, desired=None):
+        guild = interaction.guild
+        if guild is None:
+            raise ValueError("Use role menus inside their server.")
+        async with self.lock(guild.id, interaction.user.id):
+            offer = await self.role_offer(interaction, panel_id)
+            group, selected_choice = next(
+                (
+                    (group, item)
+                    for group in offer["categories"]
+                    for item in group["choices"]
+                    if item["id"] == choice_id
+                ),
+                (None, None),
+            )
+            if selected_choice is None:
+                raise ValueError("Choose a role offered by this menu.")
+            roles = await self.checked_roles(guild, offer["actor"], offer["roles"], public=True)
+            member = await guild.fetch_member(interaction.user.id)
+            present = {role.id for role in member.roles}
+            if member.pending:
+                raise ValueError("Complete membership screening before choosing roles.")
+            if member.bot and offer.get("exclude_bots", True):
+                raise ValueError("This menu is for human members.")
+            if set(offer.get("blocked_roles", [])) & present or (
+                offer.get("required_roles") and not set(offer["required_roles"]) & present
+            ):
+                raise ValueError("You do not meet this menu’s role requirements.")
+            target = next(role for role in roles if role.id == selected_choice["role"])
+            assign = target.id not in present if desired is None else desired
+            try:
+                if assign:
+                    await change(member, [target], "assign", "KY BOT | Self-assign choice")
+                    if group["single"]:
+                        others = {item["role"] for item in group["choices"]} - {target.id}
+                        await change(
+                            member,
+                            [role for role in roles if role.id in others],
+                            "remove",
+                            "KY BOT | Single-choice category",
+                        )
+                else:
+                    await change(member, [target], "remove", "KY BOT | Self-assign choice")
+            except discord.HTTPException as error:
+                await self.store.history(
+                    guild.id,
+                    member.id,
+                    "Self-assign failed",
+                    dict(
+                        roles=[target.id], error=f"Discord error {error.status}; retry this choice."
+                    ),
+                )
+                raise ValueError(
+                    "Discord could not finish this role change. Please try again."
+                ) from error
+            await self.store.history(
+                guild.id,
+                member.id,
+                "Self-assign roles",
+                dict(
+                    panel=panel_id,
+                    category=group["id"],
+                    roles=[target.id],
+                    action="assign" if assign else "remove",
+                ),
+            )
+            return assign

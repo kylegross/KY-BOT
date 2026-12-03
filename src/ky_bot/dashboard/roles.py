@@ -151,6 +151,8 @@ class DashboardRoles:
 
         router.add_get(ROOT + "role-management.js", script)
         base = ROOT + r"manage/{guild:[0-9]{1,20}}/roles"
+        router.add_post(base + "/self-assign/preview", self.menu_preview)
+        router.add_post(base + "/self-assign/image", self.menu_image)
         router.add_get(base, self.index)
         router.add_get(base + "/{menu:assign|remove|autoroles|self-assign|history}", self.page)
         router.add_post(base + "/{menu:assign|remove|autoroles|self-assign|history}", self.save)
@@ -219,7 +221,15 @@ class DashboardRoles:
                 content = await self.history(guild, request.query)
             else:
                 revision, config = await self.cog().store.config(guild.id)
-                content = self.config_form(guild, member, menu, revision, config, request.query)
+                content = self.config_form(
+                    guild,
+                    member,
+                    menu,
+                    revision,
+                    config,
+                    request.query,
+                    palettes=await self.palettes(guild.id),
+                )
             return self.layout(guild, member, menu, content, notice=request.query.get("notice", ""))
         except ValueError as error:
             return self.layout(
@@ -391,6 +401,51 @@ class DashboardRoles:
                             else panel_defaults(member.id)
                         )
                     )
+                    if collection == "panels" and form.get("role_menu"):
+                        from .role_editor import parse
+
+                        value = parse(
+                            form, value | dict(id=token), member.id, await self.palettes(guild.id)
+                        )
+                        if value["channel"] and guild.get_channel(value["channel"]) is None:
+                            raise ValueError("Choose a channel in this server.")
+                        if value["roles"]:
+                            await cog.service.checked_roles(
+                                guild, member.id, value["roles"], public=True
+                            )
+                        for key in ("required_roles", "blocked_roles"):
+                            self.validate_roles(guild, value[key])
+                        from ky_bot.admin_functions.autoreact.service import parse_emojis
+
+                        for group in value["categories"]:
+                            for item in group["choices"]:
+                                if len(parse_emojis(item["emoji"], guild)) != 1:
+                                    raise ValueError("Choose one emoji for each choice.")
+                        context = self.context(guild, member, expected, config)
+                        if action == "publish":
+                            await cog.publish(context, value)
+                        else:
+                            await context.save_entry(collection, value)
+                        repository = getattr(
+                            getattr(self.center.bot, "server_settings", None), "repository", None
+                        )
+                        for kind in ("header", "footer"):
+                            name = form.get("menu.palette_name." + kind, "").strip()
+                            palette = value["appearance"].get(kind + "_palette")
+                            if name and palette and repository:
+                                await repository.add_palette(guild.id, name, palette)
+                        raise web.HTTPSeeOther(
+                            self.base(guild)
+                            + "self-assign?"
+                            + urlencode(
+                                dict(
+                                    entry=token,
+                                    notice="Menu published."
+                                    if action == "publish"
+                                    else "Draft saved.",
+                                )
+                            )
+                        )
                     value.update(
                         id=token,
                         actor=member.id,
@@ -441,7 +496,7 @@ class DashboardRoles:
                         )
                     )
                 )
-        except (ValueError, KeyError) as error:
+        except (ValueError, KeyError, TypeError, IndexError) as error:
             return self.layout(
                 guild,
                 member,
@@ -510,7 +565,7 @@ class DashboardRoles:
                 raise ValueError("Review the roles and members before confirming.")
             return menu + "?" + urlencode(dict(draft=token, step=step))
 
-    def config_form(self, guild, member, menu, revision, config, query):
+    def config_form(self, guild, member, menu, revision, config, query, *, palettes=None):
         collection = "autoroles" if menu == "autoroles" else "panels"
         token = query.get("entry", "")
         existing = next((item for item in config[collection] if item["id"] == token), None)
@@ -520,6 +575,25 @@ class DashboardRoles:
             value = existing or (
                 rule_defaults(member.id) if collection == "autoroles" else panel_defaults(member.id)
             )
+            if collection == "panels":
+                from ky_bot.roles.panels import category, upgrade
+                from ky_bot.roles.panels import choice as role_choice
+
+                from .role_editor import editor
+
+                value = upgrade(value)
+                if not existing:
+                    value["categories"] = [
+                        category() | dict(choices=[role_choice(), role_choice() | dict(emoji="🌿")])
+                    ]
+                    value["style"] = (
+                        query.get("style", "buttons")
+                        if query.get("style") in {"buttons", "reactions", "explained"}
+                        else "buttons"
+                    )
+                return editor(
+                    guild, value, revision, self.base(guild) + "self-assign", palettes=palettes
+                )
             fields = hidden("entry", value["id"]) + hidden("revision", revision)
             fields += role_picker(
                 guild,
@@ -573,6 +647,8 @@ class DashboardRoles:
         label = "Create rule" if collection == "autoroles" else "Create menu"
         content = f'<a class="button primary" href="?new=1">{label}</a>'
         if not config[collection]:
+            if collection == "panels":
+                return self.role_style_examples()
             return (
                 content
                 + '<p class="role-empty">No saved '
@@ -597,6 +673,88 @@ class DashboardRoles:
                 "</details></article>"
             )
         return content
+
+    def role_style_examples(self):
+        return (
+            '<div class="role-style-examples">'
+            + "".join(
+                f'<article class="setting"><h2>{label}</h2>'
+                f'<div class="role-style-sample">{example}</div>'
+                f'<a class="button" href="?new=1&amp;style={key}">Use {label.lower()}</a></article>'
+                for key, label, example in (
+                    (
+                        "buttons",
+                        "Emoji buttons",
+                        '<button class="button" disabled>✨ Choice label</button> '
+                        '<button class="button" disabled>🌿 Choice label</button>',
+                    ),
+                    (
+                        "reactions",
+                        "Reaction emojis",
+                        "<p>✨ | Choice label<br>🌿 | Choice label</p><p>✨ 1　🌿 1</p>",
+                    ),
+                    (
+                        "explained",
+                        "Explained choices",
+                        "<p>✨ Choice label<br><small>Optional explanation</small></p>"
+                        '<button class="button" disabled>Select</button>',
+                    ),
+                )
+            )
+            + "</div>"
+        )
+
+    async def palettes(self, guild):
+        repository = getattr(getattr(self.center.bot, "server_settings", None), "repository", None)
+        return await repository.get_palettes(guild) if repository else {}
+
+    async def menu_preview(self, request):
+        if request.headers.get("Origin") != self.center.dashboard.settings.origin:
+            raise web.HTTPForbidden()
+        guild, member = await self.center.administrator(request)
+        from ky_bot.roles.panels import render
+
+        from .role_editor import parse, preview_html
+
+        try:
+            form = await request.post()
+            value = parse(form, panel_defaults(member.id), member.id, await self.palettes(guild.id))
+            for key in ("roles", "required_roles", "blocked_roles"):
+                self.validate_roles(guild, value[key])
+            view, files = await asyncio.to_thread(
+                render, value, int(form.get("page", "0")), preview=True
+            )
+            try:
+                return web.json_response(
+                    dict(html=preview_html(view, files), color="#" + value["appearance"]["color"])
+                )
+            finally:
+                view.stop()
+                for file in files:
+                    file.close()
+        except (ValueError, KeyError, TypeError, IndexError) as error:
+            return web.json_response(dict(error=str(error)), status=400)
+
+    async def menu_image(self, request):
+        if request.headers.get("Origin") != self.center.dashboard.settings.origin:
+            raise web.HTTPForbidden()
+        await self.center.administrator(request)
+        from ky_bot.custom_embeds.model import image_upload
+
+        try:
+            form = await request.post()
+            upload = form.get("image")
+            if not isinstance(upload, web.FileField):
+                raise ValueError("Choose an image to upload.")
+            raw = upload.file.read(8 * 1024 * 1024 + 1)
+            if len(raw) > 8 * 1024 * 1024:
+                raise ValueError("Choose an image under 8 MB.")
+            image = await asyncio.to_thread(image_upload, raw)
+            if len(image) > 2_000_000:
+                raise ValueError("Choose a smaller or less complex image for this menu.")
+            return web.json_response(dict(image=image))
+        except ValueError as error:
+            return web.json_response(dict(error=str(error)), status=400)
 
     async def history(self, guild, query):
         token = query.get("job")

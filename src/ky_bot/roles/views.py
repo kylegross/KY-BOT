@@ -331,6 +331,9 @@ class Menu(discord.ui.LayoutView):
     def finish(self):
         async def back(i):
             await i.response.defer()
+            if self.page == "panel" and getattr(self.session, "role_choice_editor", False):
+                self.session.role_choice_editor = False
+                return await self.session.show(i, "panel")
             if self.page == "home":
                 self.session.parent.section = "general"
                 await self.session.parent.refresh(i)
@@ -457,6 +460,9 @@ class Menu(discord.ui.LayoutView):
                 s.rule = rule_defaults(s.owner)
             else:
                 s.panel = panel_defaults(s.owner)
+                from .panels import upgrade
+
+                s.panel = upgrade(s.panel)
             await s.show(i, page)
 
         self.row(
@@ -601,6 +607,10 @@ class Menu(discord.ui.LayoutView):
 
     def role_panel(self):
         s, panel = self.session, self.session.panel
+        if "categories" in panel:
+            from .category_editor import configure
+
+            return configure(self)
         self.picker("AVAILABLE ROLES", panel, "roles")
         self.picker("PUBLISH CHANNEL", panel, "channel", channels=True)
 

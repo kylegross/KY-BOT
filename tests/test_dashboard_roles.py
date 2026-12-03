@@ -1,3 +1,4 @@
+import json
 import re
 import unittest
 from types import SimpleNamespace
@@ -229,6 +230,78 @@ class DashboardRoleTests(unittest.IsolatedAsyncioTestCase):
         self.cog.publish.assert_awaited_once()
         context, draft = self.cog.publish.call_args.args
         self.assertEqual((context.guild.id, context.owner, draft["channel"]), (1, 50, 100))
+
+    async def test_advanced_editor_uses_shared_options_and_preview_above_settings(self):
+        response = await self.client.get(BASE + "self-assign?new=1")
+        text = await response.text()
+        self.assertEqual(response.status, 200)
+        self.assertIn("Centered Lettering with Side Rules", text)
+        self.assertIn("Strikethrough", text)
+        self.assertIn("Shimmer color", text)
+        self.assertLess(text.index("role-preview-explanation"), text.index("data-role-preview>"))
+        self.assertIn('name="role-settings"', text)
+        self.assertIn("data-role-add-category", text)
+
+    async def test_advanced_preview_renders_real_art_without_saving(self):
+        from test_role_menus import menu
+
+        value = menu()
+        value["categories"] = value["categories"][:1]
+        value["categories"][0]["choices"] = value["categories"][0]["choices"][:1]
+        response = await self.post("self-assign/preview", dict(role_menu=json.dumps(value)))
+        data = await response.json()
+        self.assertEqual(response.status, 200, data)
+        self.assertIn("data:image/png;base64,", data["html"])
+        self.assertEqual(await self.store.config(1), (None, defaults()))
+        response = await self.post(
+            "self-assign/preview", dict(role_menu=json.dumps(value)), origin="https://evil.example"
+        )
+        self.assertEqual(response.status, 403)
+
+    async def test_advanced_draft_and_publish_preserve_categories(self):
+        from test_role_menus import menu
+
+        value = menu()
+        value["categories"] = value["categories"][:1]
+        value["categories"][0]["choices"] = value["categories"][0]["choices"][:1]
+        response = await self.post(
+            "self-assign", dict(action="save", entry=value["id"], role_menu=json.dumps(value))
+        )
+        self.assertEqual(response.status, 303)
+        revision, config = await self.store.config(1)
+        self.assertEqual(config["panels"][0]["categories"][0]["name"], "Any custom category")
+        self.cog.publish.assert_not_awaited()
+        response = await self.post(
+            "self-assign",
+            dict(
+                action="publish", entry=value["id"], revision=revision, role_menu=json.dumps(value)
+            ),
+        )
+        self.assertEqual(response.status, 303)
+        self.assertEqual(
+            self.cog.publish.call_args.args[1]["categories"][0]["choices"][0]["role"], 10
+        )
+
+    async def test_role_image_upload_is_validated_and_admin_only(self):
+        import io
+
+        import aiohttp
+        from PIL import Image
+
+        image = io.BytesIO()
+        Image.new("RGB", (80, 30), "silver").save(image, "PNG")
+        payload = aiohttp.FormData()
+        payload.add_field(
+            "image", image.getvalue(), filename="header.png", content_type="image/png"
+        )
+        response = await self.client.post(
+            BASE + "self-assign/image", data=payload, headers={"Origin": ORIGIN}
+        )
+        self.assertEqual(response.status, 200)
+        self.assertTrue((await response.json())["image"])
+        self.center.administrator.side_effect = web.HTTPForbidden()
+        response = await self.post("self-assign/preview", dict(role_menu="{}"))
+        self.assertEqual(response.status, 403)
 
     async def test_self_assign_rejects_foreign_channels_and_privileged_roles(self):
         token = await self.new_entry("self-assign")
