@@ -382,11 +382,11 @@ for (const field of scope.querySelectorAll("[data-color-field]")) {
     wheel.style.setProperty("--wheel-x", (50 + radius * Math.cos(angle)) + "%");
     wheel.style.setProperty("--wheel-y", (50 + radius * Math.sin(angle)) + "%");
     wheel.style.setProperty("--wheel-shade", 1 - Number(brightness.value) / 100);
-    field.style.setProperty("--selected-color", "#" + hex.value.replace(/^#/, ""));
+    field.style.setProperty("--selected-color", hsvToHex(+hue.value, +saturation.value, +brightness.value));
   };
-  const readHex = () => {
-    if (!/^#?[0-9a-f]{6}$/i.test(hex.value)) return false;
-    const [red, green, blue] = hex.value.replace(/^#/, "").match(/../g).map(byte => parseInt(byte, 16));
+  const readHex = (value = hex.value) => {
+    if (!/^#?[0-9a-f]{6}$/i.test(value)) return false;
+    const [red, green, blue] = value.replace(/^#/, "").match(/../g).map(byte => parseInt(byte, 16));
     const max = Math.max(red, green, blue);
     const delta = max - Math.min(red, green, blue);
     if (delta) {
@@ -438,11 +438,55 @@ for (const field of scope.querySelectorAll("[data-color-field]")) {
     }
   });
   readHex();
+  field.addEventListener("color-preview", event => readHex(event.detail));
   for (const visual of field.querySelectorAll("[data-color-visual]")) visual.hidden = false;
 }
 }
 initializeColorFields();
 document.addEventListener("welcome:panel-loaded", event => initializeColorFields(event.target));
+
+function initializePalettePanels(scope = document) {
+  for (const panel of scope.querySelectorAll("[data-shared-palette]")) {
+    if (panel.dataset.initialized) continue;
+    panel.dataset.initialized = "true";
+    const editors = [...panel.querySelectorAll("[data-palette-editor]")];
+    const swatches = [...panel.querySelectorAll("[data-palette-swatch]")];
+    const choose = key => {
+      for (const editor of editors) editor.hidden = editor.dataset.paletteEditor !== key;
+      for (const swatch of swatches) swatch.setAttribute("aria-pressed", String(swatch.dataset.paletteSwatch === key));
+    };
+    const update = () => {
+      const values = Object.fromEntries(editors.map(editor => [editor.dataset.paletteEditor, editor.querySelector('[data-hex]').value]));
+      const valid = value => /^#?[0-9a-f]{6}$/i.test(value || '');
+      const base = valid(values.base) ? '#' + values.base.replace('#', '') : '#D6E2F3';
+      const rgb = base.slice(1).match(/../g).map(c => parseInt(c, 16));
+      const hex = parts => '#' + parts.map(v => Math.round(v).toString(16).padStart(2, '0')).join('').toUpperCase();
+      const max = Math.max(...rgb), delta = max - Math.min(...rgb);
+      const hue = !delta ? 0 : max === rgb[0] ? (rgb[1]-rgb[2])/delta : max === rgb[1] ? (rgb[2]-rgb[0])/delta+2 : (rgb[0]-rgb[1])/delta+4;
+      const automatic = {base, highlight:hex(rgb.map(v=>v*.18+255*.82)), shadow:hex(rgb.map(v=>v*.16)),
+        accent:hsvToHex((hue*60+46.8+360)%360,Math.max(25,max?75*delta/max:0),Math.max(85,max*100/255))};
+      for (const editor of editors) {
+        const key = editor.dataset.paletteEditor;
+        const color = valid(values[key]) ? '#' + values[key].replace('#','') : automatic[key];
+        const swatch = swatches.find(item => item.dataset.paletteSwatch === key);
+        swatch.querySelector('i').style.backgroundColor = color;
+        swatch.querySelector('span').textContent = values[key] || 'Automatic';
+        const chip = panel.querySelector(`[data-preview-color="${key}"]`);
+        chip.style.backgroundColor = color; chip.title = color;
+        editor.querySelector('[data-color-field]').dispatchEvent(new CustomEvent('color-preview', {detail:color}));
+      }
+    };
+    for (const swatch of swatches) swatch.addEventListener('click', () => choose(swatch.dataset.paletteSwatch));
+    panel.addEventListener('input', update);
+    panel.addEventListener('accent-preview', update);
+    choose('base'); update();
+    panel.classList.add('contest-palette-ready');
+    panel.querySelector('[data-contest-swatches]').hidden = false;
+    panel.querySelector('[data-palette-colors]').hidden = false;
+  }
+}
+initializePalettePanels();
+document.addEventListener('welcome:panel-loaded', event => initializePalettePanels(event.target));
 
 for (const picker of document.querySelectorAll("[data-contest-layouts]")) {
   const form = picker.closest("form");
@@ -504,6 +548,8 @@ for (const picker of document.querySelectorAll("[data-contest-layouts]")) {
     for (const swatch of swatches) {
       const key = swatch.dataset.paletteSwatch;
       swatch.querySelector("i").style.backgroundColor = values[key] || automatic[key];
+      form.elements.namedItem("metallic_" + key).closest("[data-color-field]")
+        .dispatchEvent(new CustomEvent("color-preview", {detail: values[key] || automatic[key]}));
     }
   };
   let revision = 0;

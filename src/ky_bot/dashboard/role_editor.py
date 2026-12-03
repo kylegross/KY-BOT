@@ -273,24 +273,21 @@ def artwork(panel, kind, palettes):
         "Saved metallic palette",
         [("", "Choose a saved palette…")] + [(name, name) for name in palettes],
     )
-    custom = "".join(
-        field(
+    from .palette_controls import palette_controls
+
+    custom = palette_controls(
+        data.get(kind + "_palette") or {},
+        lambda key, label, value: field(
             f"appearance.{kind}_palette.{key}",
             label + " color · #RRGGBB",
-            (data.get(kind + "_palette") or {}).get(key),
-        )
-        for key, label in (
-            ("base", "Main"),
-            ("highlight", "Highlight"),
-            ("shadow", "Shadow"),
-            ("accent", "Shimmer"),
-        )
+            value,
+        ),
     )
     custom += field(f"palette_name.{kind}", "Palette name · optional")
     fields += section(
         "Create custom colors",
         "Main · Highlight · Shadow · Shimmer",
-        '<div class="role-field-grid">' + custom + "</div>",
+        custom,
         name=f"role-{kind}-colors",
     )
     fields += field(
