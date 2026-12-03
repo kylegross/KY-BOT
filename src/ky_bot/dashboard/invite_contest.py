@@ -238,8 +238,9 @@ async def contest_forms(center, guild):
                 ("footer", "Contest footer"),
             )
         )
-        cards.append(
-            '<details class="setting contest-preview"><summary>Preview saved design</summary>'
+        saved_preview = (
+            '<details class="setting contest-preview contest-disclosure">'
+            "<summary><span>Preview saved design</span></summary>"
             f"{images}</details>"
         )
         if time.time() >= contest["ends"]:
@@ -273,17 +274,21 @@ async def contest_forms(center, guild):
         }
         for index, prize in enumerate(
             config["prizes"]
-            + [
-                dict(
-                    place=1,
-                    kind="xp",
-                    amount=500,
-                    role="",
-                    custom="",
-                    primary="#E8C47C",
-                    secondary="#B085EC",
-                )
-            ]
+            + (
+                [
+                    dict(
+                        place=1,
+                        kind="xp",
+                        amount=500,
+                        role="",
+                        custom="",
+                        primary="#E8C47C",
+                        secondary="#B085EC",
+                    )
+                ]
+                if len(config["prizes"]) < 5
+                else []
+            )
         ):
             fields = (
                 f'<input type="hidden" name="index" value="{index}">'
@@ -305,13 +310,20 @@ async def contest_forms(center, guild):
                     '<label class="check"><input type="checkbox" name="remove">'
                     " Remove prize</label>"
                 )
+            prize_title = "Add prize" if index == len(config["prizes"]) else f"Prize {index + 1}"
             cards.append(
-                '<details class="setting"><summary>'
-                f'<span>Prize {index + 1}</span></summary><form method="post">'
+                '<details class="setting contest-disclosure"><summary>'
+                f'<span>{prize_title}</span><small>{len(config["prizes"])} of 5 configured</small>'
+                '</summary><form method="post">'
                 f'<input type="hidden" name="action" value="prize">{fields}'
                 '<div class="setting-actions"><button class="button primary" '
                 'type="submit">Save prize</button></div></form></details>'
             )
+        if len(config["prizes"]) >= 5:
+            cards.append(
+                "<p>Prize limit reached. Edit or remove an existing prize to make room.</p>"
+            )
+        cards.append(saved_preview)
         if time.time() >= contest["ends"] and config["prizes"]:
             cards.append(
                 form(
@@ -322,10 +334,11 @@ async def contest_forms(center, guild):
                 )
             )
         cards.append(
-            '<form method="post" class="setting-actions">'
+            '<form method="post" class="setting-actions publish-actions">'
             '<input type="hidden" name="action" value="publish">'
+            f"{link}"
             '<button class="button primary" type="submit">'
-            f'Publish or refresh leaderboard</button>{link}</form>'
+            "Publish or refresh leaderboard</button></form>"
         )
     return '<div class="contest-settings">' + "".join(cards) + "</div>"
 
@@ -610,8 +623,12 @@ def save_prize(guild, config, fields):
         prizes.pop(index)
         return
     kind = fields.get("kind")
-    if kind not in PRIZE_TYPES or (index == len(prizes) and len(prizes) >= 8):
-        raise ValueError("Choose a prize type. A contest can have up to eight prizes.")
+    if index == len(prizes) and len(prizes) >= 5:
+        raise ValueError(
+            "A contest can have up to five prizes. Remove a prize before adding another."
+        )
+    if kind not in PRIZE_TYPES:
+        raise ValueError("Choose a prize type.")
     prize = dict(
         id=prizes[index]["id"] if index < len(prizes) else new_prize_id(),
         place=place,

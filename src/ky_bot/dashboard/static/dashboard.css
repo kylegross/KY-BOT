@@ -145,8 +145,9 @@ nav details a { padding-left: 1.75rem; color: var(--muted); }
 .contest-swatches button[aria-pressed="true"] { border-color: var(--accent); }
 .contest-swatches i { width: 1rem; height: 1rem; border: 1px solid var(--border); border-radius: 0.2rem; }
 .contest-swatches span { color: var(--muted); font-size: 0.825rem; }
-.contest-artwork details { border: 1px solid var(--border); border-radius: 0.45rem; padding: 0.65rem; }
-.contest-artwork summary span { font-weight: 650; margin-right: auto; }
+.contest-artwork details, .contest-settings > .contest-disclosure { border: 1px solid var(--border); border-radius: 0.45rem; padding: 0.65rem; }
+.contest-artwork summary span, .contest-disclosure > summary span { font-weight: 650; margin-right: auto; }
+.contest-disclosure > form { padding-top: 0.85rem; }
 .contest-artwork summary small { color: var(--muted); text-align: right; }
 .contest-artwork details label { margin-top: 0.55rem; }
 @container (max-width: 40rem) {
@@ -519,8 +520,10 @@ article:target { border-color: var(--accent); }
 .color-field input[type="range"] { width: 100%; padding: 0; accent-color: var(--accent); }
 [data-log-sources] > p { margin-bottom: 0.6rem; }
 [data-source-card] { margin-top: 0.75rem; }
-.setting form > .button { justify-self: start; margin-top: 0.35rem; }
-.setting-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.35rem; }
+.setting form > .button { justify-self: end; margin-top: 0.35rem; }
+.setting-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.6rem; margin-top: 0.35rem; }
+.setting-actions.publish-actions { justify-content: flex-end; }
+.contest-disclosure > summary small { color: var(--muted); font-weight: 400; }
 .logs-group + .logs-group { margin-top: 1.5rem; }
 .logs-group h2 { margin-bottom: 0.6rem; }
 .log-card + .log-card { margin-top: 0.45rem; }
@@ -695,6 +698,8 @@ main > p a { color: var(--accent); }
 .welcome-help { font-size: 0.85rem; color: var(--muted); }
 .welcome-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.7rem; border-top: 1px solid var(--border); margin-top: 1.5rem; padding-top: 1rem; }
 .welcome-footer > p { flex-basis: 100%; }
+.welcome-footer > .setting-actions { flex: 1; }
+.welcome-footer [data-previous] { margin-right: auto; }
 .welcome-question-editor { list-style: none; display: grid; gap: 0.85rem; margin: 0; padding: 0; }
 .welcome-question-editor li { display: grid; grid-template-columns: 1rem minmax(0, 1fr) auto; align-items: end; gap: 0.7rem; }
 .welcome-question-editor img { display: block; width: auto; max-width: 1rem; height: 1.2rem; object-fit: contain; align-self: center; }

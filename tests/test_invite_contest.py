@@ -27,6 +27,7 @@ from ky_bot.dashboard.invite_contest import (
     draft_preview,
     palette_editor,
     save_contest,
+    save_prize,
     selected_palette,
 )
 from ky_bot.design.metallic import parse_palette
@@ -34,6 +35,23 @@ from ky_bot.design.palette_editor import load_palettes
 
 
 class InviteContestTests(unittest.IsolatedAsyncioTestCase):
+    async def test_five_prizes_can_be_added_edited_and_removed(self):
+        config = defaults()
+        guild = SimpleNamespace()
+        for index in range(5):
+            save_prize(guild, config, dict(index=str(index), place="1", kind="xp", amount="100"))
+        self.assertEqual(len(config["prizes"]), 5)
+        self.assertEqual(len({p["id"] for p in config["prizes"]}), 5)
+        with self.assertRaisesRegex(ValueError, "five"):
+            save_prize(guild, config, dict(index="5", place="1", kind="xp", amount="100"))
+        saved_id = config["prizes"][4]["id"]
+        save_prize(guild, config, dict(index="4", place="1", kind="xp", amount="300"))
+        self.assertEqual(config["prizes"][4]["id"], saved_id)
+        self.assertEqual(config["prizes"][4]["amount"], 300)
+        save_prize(guild, config, dict(index="0", place="1", remove="1"))
+        save_prize(guild, config, dict(index="4", place="1", kind="xp", amount="200"))
+        self.assertEqual(len(config["prizes"]), 5)
+
     async def test_dashboard_and_discord_share_palettes_only_within_the_selected_server(self):
         async with open_settings(Path(":memory:")) as repository:
             bot = SimpleNamespace(server_settings=SimpleNamespace(repository=repository))
