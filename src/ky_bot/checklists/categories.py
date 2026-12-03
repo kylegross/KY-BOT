@@ -1,7 +1,5 @@
 """Private category selection/forms opened from persistent checklist controls."""
 
-import logging
-
 import discord
 
 from ky_bot.checklists.inline import InlineView
@@ -201,25 +199,13 @@ class CategoryPrompt(InlineView):
                         raise ValueError(
                             "This task is already filed. Select it from the checklist to move it."
                         )
-                    # Keep the task reachable if the private picker is dismissed or expires.
-                    service.store.move_task(current["id"], None, current["revision"])
-                    current = service.store.task(current["id"])
-                    service.wakeup.set()
+                    # Keep the prompt until Save Task files the draft. Dismissing the
+                    # private picker must neither save the task nor make it unreachable.
                     await interaction.response.send_message(
                         None,
                         view=CategoryPicker(service, current),
                         ephemeral=True,
                     )
-                    try:
-                        await interaction.message.delete()
-                    except discord.NotFound:
-                        service.store.prompt(current["id"], None)
-                    except discord.HTTPException:
-                        logging.warning(
-                            "Checklist category prompt deletion pending; will retry", exc_info=True
-                        )
-                    else:
-                        service.store.prompt(current["id"], None)
             except ValueError as exc:
                 await notice(interaction, str(exc), ephemeral=True)
 

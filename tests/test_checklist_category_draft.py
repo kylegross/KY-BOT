@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 
 import discord
 
-from ky_bot.checklists.categories import NewCategory
+from ky_bot.checklists.categories import CategoryPrompt, NewCategory
 from ky_bot.checklists.store import ChecklistStore
 
 
@@ -20,14 +20,45 @@ class CategoryDraftTests(unittest.IsolatedAsyncioTestCase):
         for index in range(24):
             store.add_category(10, f"Category {index}")
         service = SimpleNamespace(store=store, lock=asyncio.Lock(), wakeup=asyncio.Event())
+        store.prompt(tid, 900)
+        before = store.task(tid)
         interaction = SimpleNamespace(
             guild=SimpleNamespace(id=1),
             channel_id=10,
-            response=SimpleNamespace(defer=AsyncMock(), edit_message=AsyncMock()),
+            response=SimpleNamespace(
+                defer=AsyncMock(),
+                edit_message=AsyncMock(),
+                send_message=AsyncMock(),
+                send_modal=AsyncMock(),
+            ),
+            message=SimpleNamespace(delete=AsyncMock()),
             edit_original_response=AsyncMock(),
             delete_original_response=AsyncMock(),
         )
-        modal = NewCategory(service, 10, tid, before["revision"], priority="high")
+        prompt = CategoryPrompt(service, before)
+        open_editor = next(
+            item for item in prompt.walk_children() if isinstance(item, discord.ui.Button)
+        )
+        await open_editor.callback(interaction)
+        self.assertEqual(store.task(tid), before)
+        interaction.message.delete.assert_not_awaited()
+        picker = interaction.response.send_message.call_args.kwargs["view"]
+        priority = next(
+            item
+            for item in picker.walk_children()
+            if isinstance(item, discord.ui.Select) and item.placeholder == "Choose priority"
+        )
+        priority._values = ["high"]
+        await priority.callback(interaction)
+        picker = interaction.response.edit_message.call_args.kwargs["view"]
+        new = next(
+            item
+            for item in picker.walk_children()
+            if isinstance(item, discord.ui.Button) and item.label == "Create new category"
+        )
+        await new.callback(interaction)
+        modal = interaction.response.send_modal.call_args.args[0]
+        self.assertIsInstance(modal, NewCategory)
         modal.name._value = "New category"
         with patch("ky_bot.checklists.categories.allowed", new=AsyncMock(return_value=True)):
             await modal.on_submit(interaction)
@@ -60,3 +91,5 @@ class CategoryDraftTests(unittest.IsolatedAsyncioTestCase):
         after = store.task(tid)
         self.assertEqual(after["category_id"], category["id"])
         self.assertEqual(after["priority"], "low")
+        self.assertFalse(after["awaiting_category"])
+        self.assertEqual(after["revision"], before["revision"] + 1)
