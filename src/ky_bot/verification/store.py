@@ -9,6 +9,10 @@ from ky_bot.askdm.store import Store as Connection
 from .model import defaults, validate
 
 SCHEMA = (
+    "CREATE TABLE IF NOT EXISTS verification_permission_changes (id TEXT PRIMARY KEY, "
+    "guild BIGINT NOT NULL, channel BIGINT NOT NULL, role BIGINT NOT NULL, actor BIGINT, "
+    "created DOUBLE PRECISION NOT NULL, before_data TEXT NOT NULL, after_data TEXT, "
+    "state TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS verification_dashboard_drafts (guild BIGINT PRIMARY KEY, "
     "revision TEXT NOT NULL, source_revision TEXT, data TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS verification_journey_posts (guild BIGINT PRIMARY KEY, "
@@ -22,6 +26,23 @@ SCHEMA = (
 
 
 class Store(Connection):
+    async def record_permission_change(self, guild, channel, role, actor, before):
+        token = uuid.uuid4().hex
+        async with self.transaction(guild):
+            await self.execute(
+                "INSERT INTO verification_permission_changes "
+                "(id,guild,channel,role,actor,created,before_data,state) VALUES (?,?,?,?,?,?,?,?)",
+                (token, guild, channel, role, actor, time.time(), json.dumps(before), "prepared"),
+            )
+        return token
+
+    async def finish_permission_change(self, token, after, state):
+        async with self.lock:
+            await self.execute(
+                "UPDATE verification_permission_changes SET after_data=?,state=? WHERE id=?",
+                (json.dumps(after), state, token),
+            )
+
     @classmethod
     async def open(cls, path, database_url=None):
         store = await super().open(path, database_url)

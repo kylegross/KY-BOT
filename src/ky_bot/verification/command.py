@@ -100,15 +100,11 @@ class Verification(commands.Cog):
         _, config = await self.store.config(channel.guild.id)
         role = channel.guild.get_role(config["entry_role"])
         if config["enabled"] and role is not None:
-            overwrite = channel.overwrites_for(role)
-            overwrite.update(view_channel=False, connect=False)
             try:
-                await channel.set_permissions(
-                    role,
-                    overwrite=overwrite,
-                    reason="Keep new channels behind welcome verification",
-                )
-            except discord.HTTPException:
+                from .permissions import restrict_channel
+
+                await restrict_channel(self, channel.guild, channel.id, role, False)
+            except (discord.HTTPException, ValueError):
                 log.exception("New channel %s needs newcomer access review", channel.id)
 
     async def deliver_join(self, guild_id, member_id, joined):
