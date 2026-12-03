@@ -361,7 +361,7 @@ def editor(guild, config, revision, source):
         'class="role-live-preview" '
         "data-preview-container><h3>Member-facing message</h3><p "
         'class="role-preview-explanation">Your changes appear here before '
-        'publishing.</p><div class="role-message-preview" '
+        'publishing.</p><div '
         'data-welcome-preview aria-live="polite"></div></section>'
         f'<form data-welcome-form>{step_html}<div class="welcome-footer">'
         '<div class="setting-actions"><button class="button" type="button" '

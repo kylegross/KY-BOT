@@ -114,7 +114,7 @@
       if (request !== serial) return;
       if (!response.ok) throw new Error(result.error || 'The preview could not be updated.');
       const host = root.querySelector('[data-welcome-preview]'); host.innerHTML = result.html;
-      host.style.borderLeftColor = result.color;
+      host.style.setProperty('--accent', result.color);
       message(dirty ? 'Unsaved changes · preview updated.' : 'Preview updated.');
     } catch (error) { if (error.name !== 'AbortError') message(error.message, true); }
   }

@@ -79,7 +79,7 @@ def menu_headings(html):
             label = f"<span>{label}</span>"
         return f'<{tag} class="section-title menu-heading">{label}</{tag}>'
 
-    return re.sub(r"<(h[2-6])>([^<>]+)</\1>", style, html)
+    return re.sub(r"<(h[23])>([^<>]+)</\1>", style, html)
 
 
 def command_guide(sidebar_html, server_picker=""):

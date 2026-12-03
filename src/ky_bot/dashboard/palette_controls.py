@@ -21,7 +21,8 @@ def palette_controls(values, render_field):
         + "".join(swatches)
         + '<p>Choose a swatch to edit it.</p></div><div class="contest-palette-editors">'
         + "".join(editors)
-        + '</div><div class="contest-palette-review"><h4>Palette preview</h4>'
+        + '</div><div class="contest-palette-review">'
+        '<p class="palette-preview-label">Palette preview</p>'
         '<div class="contest-palette-colors" data-palette-colors hidden>'
         + "".join(chips)
         + "</div><p>Your colors appear in the panel preview. "

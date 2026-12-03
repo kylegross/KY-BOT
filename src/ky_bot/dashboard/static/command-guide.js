@@ -334,24 +334,6 @@ if (reactionPicker) {
   });
 }
 
-for (const prizeType of document.querySelectorAll('form input[value="prize"][name="action"] ~ label select[name="kind"]')) {
-  const fields = {
-    xp: ["amount"],
-    role: ["role"],
-    gradient: ["role", "primary", "secondary"],
-    custom: ["custom"],
-  };
-  const update = () => {
-    for (const name of new Set(Object.values(fields).flat())) {
-      const field = prizeType.form.elements.namedItem(name);
-      (field.closest("[data-color-field]") || field.closest("label")).hidden =
-        !fields[prizeType.value].includes(name);
-    }
-  };
-  prizeType.addEventListener("change", update);
-  update();
-}
-
 function hsvToHex(hue, saturation, brightness) {
   const value = brightness / 100;
   const chroma = value * saturation / 100;

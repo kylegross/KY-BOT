@@ -115,7 +115,8 @@ def palette_editor(config, palettes, *, save_label="Save design"):
         + "".join(swatches)
         + '<p>Choose a swatch to edit it.</p></div><div class="contest-palette-editors">'
         + "".join(editors)
-        + '</div><div class="contest-palette-review"><h4>Palette preview</h4>'
+        + '</div><div class="contest-palette-review">'
+        '<p class="palette-preview-label">Palette preview</p>'
         '<div class="contest-palette-colors" data-palette-colors hidden>'
         + "".join(
             f'<span data-preview-color="{key}" role="img" aria-label="{label}"></span>'

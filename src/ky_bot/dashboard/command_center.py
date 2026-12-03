@@ -464,6 +464,16 @@ class DashboardCommandCenter:
         )
 
     def welcome_forms(self, guild, saved):
+        def card(action, title, fields, label, *, upload=False):
+            markup = form(action, title, fields, label, upload=upload)
+            opened = " open" if action in {"channel", "message"} else ""
+            return markup.replace(
+                f'<article class="setting"><h2>{title}</h2>',
+                f'<details class="setting settings-disclosure"{opened}>'
+                f'<summary><h2>{title}</h2></summary><div class="settings-disclosure-body">',
+                1,
+            ).removesuffix("</article>") + "</div></details>"
+
         appearance = (
             field("title", "Title", saved.welcome_title, 'required maxlength="48"')
             + color_field("accent", "Accent color", "#" + saved.welcome_accent)
@@ -475,14 +485,14 @@ class DashboardCommandCenter:
             )
         )
         return (
-            '<div class="settings-grid">'
-            + form(
+            '<div class="settings-grid welcome-experience-grid">'
+            + card(
                 "channel",
                 "Welcome Channel",
                 channel_select(guild, "Send welcomes to", saved.welcome_channel_id),
                 "Save channel",
             )
-            + form(
+            + card(
                 "message",
                 "Welcome Message",
                 "<label>Message ({member} and {server} supported)"
@@ -490,8 +500,8 @@ class DashboardCommandCenter:
                 f"{escape(saved.welcome_message)}</textarea></label>",
                 "Save message",
             )
-            + form("appearance", "Welcome Image Appearance", appearance, "Save appearance")
-            + form(
+            + card("appearance", "Welcome Image Appearance", appearance, "Save appearance")
+            + card(
                 "background",
                 "Welcome Background",
                 "<label>Background image (up to 8 MB)"
@@ -500,9 +510,9 @@ class DashboardCommandCenter:
                 "Upload background",
                 upload=True,
             )
-            + form("reset", "Standard Artwork", "", "Restore silver floral background")
-            + f'<article class="setting"><h2>Preview</h2><a class="button" '
-            f'href="{MANAGE}{guild.id}/welcome/preview">Preview welcome card</a></article></div>'
+            + card("reset", "Standard Artwork", "", "Restore silver floral background")
+            + '</div><div class="setting-actions"><a class="button" '
+            f'href="{MANAGE}{guild.id}/welcome/preview">Preview welcome card</a></div>'
         )
 
     async def log_forms(self, guild, saved, kind, selected_source=""):

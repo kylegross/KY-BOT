@@ -154,11 +154,15 @@ class WelcomeDashboardTests(unittest.IsolatedAsyncioTestCase):
         self.cog.publish.assert_not_awaited()
 
     async def test_preview_uses_real_panels_and_roles_only_after_approval(self):
+        page = await self.client.get(BASE)
+        markup = await page.text()
+        self.assertNotIn('class="role-message-preview" data-welcome-preview', markup)
         for panel in ("journey", "welcome", "onboarding", "approved"):
             response = await self.post(suffix="/preview", panel=panel)
             result = await response.json()
             self.assertEqual(response.status, 200, result)
             self.assertEqual("Choose your roles" in result["html"], panel == "approved")
+            self.assertEqual(result["html"].count('class="role-message-preview"'), 1)
         self.assertEqual(await self.store.config(1), (self.source, self.config))
         self.assertIsNone((await self.store.dashboard_draft(1))[0])
 
