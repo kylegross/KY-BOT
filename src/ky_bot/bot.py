@@ -34,6 +34,7 @@ EXTENSIONS = (
     "ky_bot.custom_embeds.command",
     "ky_bot.stealing.command",
     "ky_bot.tickets.command",
+    "ky_bot.verification.command",
 )
 
 

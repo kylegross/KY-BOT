@@ -1,0 +1,527 @@
+"""Verification lifecycle, isolation, permissions and real Discord component layouts."""
+
+import asyncio
+import copy
+import time
+import unittest
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
+
+import discord
+
+from ky_bot.tickets.command import Tickets
+from ky_bot.tickets.store import Store as TicketsStore
+from ky_bot.verification.command import Verification
+from ky_bot.verification.editor import Designs
+from ky_bot.verification.model import PANELS, defaults, design, panel_defaults, validate
+from ky_bot.verification.panels import Intake, button, render_panel
+from ky_bot.verification.permissions import apply_gate, audit_member, validate_log
+from ky_bot.verification.store import Store
+from ky_bot.verification.views import PAGES, Admin, category_artwork
+
+
+def configuration():
+    return defaults() | dict(
+        enabled=True,
+        entry_role=10,
+        verified_role=11,
+        staff_roles=[7],
+        channel=20,
+        panel_channel=20,
+        panel=100,
+        generation="a" * 32,
+    )
+
+
+class VerificationTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.store = await Store.open(":memory:")
+        self.tickets_store = await TicketsStore.open(":memory:")
+        self.config = configuration()
+        self.revision = await self.store.save(1, None, self.config)
+        self.guild = SimpleNamespace(id=1, name="Example server")
+        self.channel = SimpleNamespace(id=30, guild=self.guild, edit=AsyncMock(), send=AsyncMock())
+        self.tickets = SimpleNamespace(
+            config_lock=asyncio.Lock(),
+            store=self.tickets_store,
+            get_channel=AsyncMock(return_value=self.channel),
+        )
+        self.bot = SimpleNamespace(
+            get_cog=lambda name: self.tickets if name == "Tickets" else None,
+            get_guild=lambda guild: self.guild,
+            fetch_user=AsyncMock(),
+        )
+        self.cog = Verification(self.bot)
+        self.cog.store = self.store
+        self.ticket, _ = await self.tickets_store.reserve_verification(
+            1, 5, self.config, username="Member"
+        )
+        self.ticket = await self.tickets_store.update(
+            self.ticket, state="waiting_user", channel=30, intro_sent=True
+        )
+
+    async def asyncTearDown(self):
+        await self.store.close()
+        await self.tickets_store.close()
+
+    async def meta(self, **changes):
+        meta = copy.deepcopy(self.ticket["verification"]) | changes
+        self.ticket = await self.tickets_store.update(self.ticket, verification=meta)
+        return self.ticket
+
+    async def test_independent_single_ticket_reservation(self):
+        tickets = await asyncio.gather(
+            *[self.tickets_store.reserve_verification(1, 5, self.config) for _ in range(5)]
+        )
+        self.assertEqual({row[0]["id"] for row in tickets}, {self.ticket["id"]})
+        other, created = await self.tickets_store.reserve_verification(2, 5, self.config)
+        self.assertTrue(created)
+        self.assertNotEqual(other["id"], self.ticket["id"])
+        await self.tickets_store.update(self.ticket, thread_archived_at=time.time(), state="closed")
+        again, created = await self.tickets_store.reserve_verification(1, 5, self.config)
+        self.assertTrue(created)
+        self.assertNotEqual(again["id"], self.ticket["id"])
+
+    async def test_configuration_cas_and_isolation(self):
+        await self.store.save(1, self.revision, self.config | dict(reminder_hours=6))
+        with self.assertRaisesRegex(ValueError, "changed"):
+            await self.store.save(1, self.revision, self.config)
+        _, other = await self.store.config(2)
+        self.assertFalse(other["enabled"])
+        _, ordinary = await self.tickets_store.config(1)
+        self.assertEqual(ordinary["defaults"]["support_roles"], [])
+        self.assertFalse(self.ticket["settings"]["user_close"])
+
+    async def test_join_role_retry_is_durable_and_keeps_original_join_time(self):
+        member = SimpleNamespace(
+            id=5, guild=self.guild, joined_at=datetime.fromtimestamp(1000, UTC)
+        )
+        await self.store.enqueue_join(member)
+        rows = await self.store.joins()
+        self.assertEqual(tuple(rows[0]), (1, 5, 1000))
+        await self.store.finish_join(1, 5, error="Missing permission")
+        self.assertEqual(await self.store.joins(), [])
+        with patch("ky_bot.verification.store.time.time", return_value=time.time() + 61):
+            self.assertEqual(len(await self.store.joins()), 1)
+        await self.store.finish_join(1, 5)
+        self.assertEqual(await self.store.joins(), [])
+
+    async def test_transcript_retains_component_panels_and_attachment_links(self):
+        channel = SimpleNamespace(guild=SimpleNamespace(filesize_limit=8_000_000))
+        message = SimpleNamespace(
+            content="Member reply",
+            embeds=[],
+            id=123,
+            created_at=datetime.fromtimestamp(1000, UTC),
+            author=SimpleNamespace(id=5),
+            attachments=[SimpleNamespace(url="https://cdn.example/file.png", filename="file.png")],
+            components=[
+                SimpleNamespace(to_dict=lambda: {"content": "Shared rules & verification"})
+            ],
+        )
+
+        async def history(**kwargs):
+            yield message
+
+        channel.history = history
+        tickets = Tickets(self.bot)
+        tickets.store = self.tickets_store
+        tickets.get_channel = AsyncMock(return_value=channel)
+        tickets.validate_destination = lambda target: None
+        body = await tickets.transcript(self.ticket)
+        self.assertIn("Shared rules &amp; verification", body)
+        self.assertIn("Member reply", body)
+        self.assertIn("https://cdn.example/file.png", body)
+        self.assertIn("1970-01-01", body)
+
+    async def test_no_rules_starts_ready_not_staff_review(self):
+        row, _ = await self.tickets_store.reserve_verification(
+            1, 6, self.config | dict(require_rules=False)
+        )
+        self.assertEqual(row["verification"]["stage"], "ready")
+
+    async def test_only_owner_activity_prevents_expiry(self):
+        for author in (SimpleNamespace(id=7, bot=False), SimpleNamespace(id=5, bot=True)):
+            await self.cog.record_member_activity(SimpleNamespace(author=author), self.ticket)
+        row = await self.tickets_store.get(self.ticket["id"])
+        self.assertEqual(row["verification"]["member_activity"], 0)
+        await self.cog.record_member_activity(
+            SimpleNamespace(author=SimpleNamespace(id=5, bot=False)), row
+        )
+        row = await self.tickets_store.get(self.ticket["id"])
+        self.assertGreater(row["verification"]["member_activity"], 0)
+
+    async def test_unanswered_expires_24_hours_from_creation(self):
+        self.cog.archive = AsyncMock()
+        with patch(
+            "ky_bot.verification.command.time.time", return_value=self.ticket["created"] + 86400
+        ):
+            await self.cog.maintain_ticket(self.ticket)
+        self.cog.archive.assert_awaited_once()
+        await self.meta(member_activity=1, stage="review")
+        self.cog.archive.reset_mock()
+        with patch(
+            "ky_bot.verification.command.time.time", return_value=self.ticket["created"] + 200000
+        ):
+            await self.cog.maintain_ticket(self.ticket)
+        self.cog.archive.assert_not_awaited()
+
+    async def test_completed_archives_at_decision_plus_12_hours(self):
+        await self.meta(
+            outcome="approved", stage="completed", archive_at=90000, decision_message=123
+        )
+        self.cog.archive = AsyncMock()
+        self.cog.decision_message = AsyncMock()
+        with patch("ky_bot.verification.command.time.time", return_value=89999):
+            await self.cog.maintain_ticket(self.ticket)
+        self.cog.archive.assert_not_awaited()
+        with patch("ky_bot.verification.command.time.time", return_value=90000):
+            await self.cog.maintain_ticket(self.ticket)
+        self.cog.archive.assert_awaited_once()
+
+    async def test_reminder_once_and_only_mentions_newcomer(self):
+        with patch(
+            "ky_bot.verification.command.deliver", AsyncMock(return_value=SimpleNamespace(id=99))
+        ) as deliver:
+            with patch(
+                "ky_bot.verification.command.time.time", return_value=self.ticket["created"] + 43201
+            ):
+                await self.cog.maintain_ticket(self.ticket)
+                row = await self.tickets_store.get(self.ticket["id"])
+                await self.cog.maintain_ticket(row)
+            deliver.assert_awaited_once()
+            self.assertTrue(deliver.call_args.kwargs["ping"])
+
+    async def test_approval_grants_before_removal_and_retries_partial_failure(self):
+        entry, verified = SimpleNamespace(id=10), SimpleNamespace(id=11)
+        member = SimpleNamespace(roles=[entry], add_roles=AsyncMock(), remove_roles=AsyncMock())
+        calls = []
+
+        async def add(*args, **kwargs):
+            calls.append("add")
+            member.roles.append(verified)
+
+        async def remove(*args, **kwargs):
+            calls.append("remove")
+            raise ValueError("temporary failure")
+
+        member.add_roles.side_effect, member.remove_roles.side_effect = add, remove
+        self.guild.fetch_member = AsyncMock(return_value=member)
+        self.cog.roles.checked_roles = AsyncMock(return_value=[entry, verified])
+        self.cog.decision_message = AsyncMock()
+        await self.meta(stage="deciding", decision="approved", decision_at=1000)
+        with self.assertRaisesRegex(ValueError, "temporary"):
+            await self.cog.finish_decision(self.ticket, self.guild)
+        self.assertEqual(calls, ["add", "remove"])
+        row = await self.tickets_store.get(self.ticket["id"])
+        self.assertEqual(row["verification"]["stage"], "deciding")
+        member.remove_roles.side_effect = None
+        await self.cog.finish_decision(row, self.guild)
+        row = await self.tickets_store.get(self.ticket["id"])
+        self.assertEqual(row["verification"]["archive_at"], 44200)
+        self.assertEqual(member.add_roles.await_count, 1)
+
+    async def test_failed_grant_never_removes_entry_role(self):
+        member = SimpleNamespace(
+            roles=[SimpleNamespace(id=10)],
+            add_roles=AsyncMock(side_effect=ValueError("grant failed")),
+            remove_roles=AsyncMock(),
+        )
+        self.guild.fetch_member = AsyncMock(return_value=member)
+        self.cog.roles.checked_roles = AsyncMock(
+            return_value=[SimpleNamespace(id=10), SimpleNamespace(id=11)]
+        )
+        await self.meta(stage="deciding", decision="approved", decision_at=1000)
+        with self.assertRaises(ValueError):
+            await self.cog.finish_decision(self.ticket, self.guild)
+        member.remove_roles.assert_not_awaited()
+
+    async def test_old_membership_cannot_receive_approval_after_rejoining(self):
+        member = SimpleNamespace(
+            joined_at=SimpleNamespace(timestamp=lambda: 2000),
+            roles=[],
+            add_roles=AsyncMock(),
+            remove_roles=AsyncMock(),
+        )
+        self.guild.fetch_member = AsyncMock(return_value=member)
+        self.cog.roles.checked_roles = AsyncMock(
+            return_value=[SimpleNamespace(id=10), SimpleNamespace(id=11)]
+        )
+        self.cog.archive = AsyncMock()
+        await self.meta(stage="deciding", decision="approved", decision_at=3000, joined=1000)
+        await self.cog.finish_decision(self.ticket, self.guild)
+        member.add_roles.assert_not_awaited()
+        member.remove_roles.assert_not_awaited()
+        self.cog.archive.assert_awaited_once()
+
+    async def test_screening_must_finish_before_role_approval(self):
+        member = SimpleNamespace(
+            pending=True, roles=[], add_roles=AsyncMock(), remove_roles=AsyncMock()
+        )
+        self.guild.fetch_member = AsyncMock(return_value=member)
+        self.cog.roles.checked_roles = AsyncMock(
+            return_value=[SimpleNamespace(id=10), SimpleNamespace(id=11)]
+        )
+        await self.meta(stage="deciding", decision="approved", decision_at=1000)
+        with self.assertRaisesRegex(ValueError, "screening"):
+            await self.cog.finish_decision(self.ticket, self.guild)
+        member.add_roles.assert_not_awaited()
+
+    async def test_denial_does_not_change_roles(self):
+        self.cog.roles.checked_roles = AsyncMock()
+        self.cog.decision_message = AsyncMock()
+        await self.meta(stage="deciding", decision="denied", decision_at=1000)
+        await self.cog.finish_decision(self.ticket, self.guild)
+        self.cog.roles.checked_roles.assert_not_awaited()
+        self.assertEqual(
+            (await self.tickets_store.get(self.ticket["id"]))["verification"]["outcome"], "denied"
+        )
+
+    async def test_log_failure_preserves_thread(self):
+        meta = copy.deepcopy(self.ticket["verification"])
+        meta["config"].update(log_enabled=True, log_channel=999)
+        self.ticket = await self.tickets_store.update(self.ticket, verification=meta)
+        self.guild.get_channel = lambda key: None
+        with self.assertRaisesRegex(ValueError, "log channel"):
+            await self.cog.archive(self.ticket, self.guild, "Expired")
+        self.channel.edit.assert_not_awaited()
+        row = await self.tickets_store.get(self.ticket["id"])
+        self.assertFalse(row.get("thread_archived_at"))
+
+    async def test_logging_off_archives_without_transcript_and_dms_member_only(self):
+        self.tickets.transcript = AsyncMock()
+        self.cog.expiration_dm = AsyncMock()
+        await self.cog.archive(self.ticket, self.guild, "Expired")
+        self.tickets.transcript.assert_not_awaited()
+        self.channel.send.assert_not_awaited()
+        self.channel.edit.assert_awaited_once_with(locked=True, archived=True, reason="Expired")
+        self.cog.expiration_dm.assert_awaited_once()
+        row = await self.tickets_store.get(self.ticket["id"])
+        self.assertEqual(row["state"], "closed")
+
+    async def test_expiration_delivered_to_owner_with_original_panel_link(self):
+        recipient = SimpleNamespace()
+        self.bot.fetch_user.return_value = recipient
+        with patch("ky_bot.verification.command.deliver", AsyncMock()) as deliver:
+            await self.cog.expiration_dm(self.ticket, self.guild)
+            self.bot.fetch_user.assert_awaited_once_with(5)
+            self.assertIs(deliver.call_args.args[0], recipient)
+            self.assertEqual(deliver.call_args.args[1], "expired")
+            self.assertTrue(deliver.call_args.kwargs["controls"][0].url.endswith("/1/20/100"))
+        self.channel.send.assert_not_awaited()
+
+    async def test_blocked_dm_has_no_public_fallback(self):
+        response = SimpleNamespace(status=403, reason="Forbidden")
+        with patch(
+            "ky_bot.verification.command.deliver",
+            AsyncMock(side_effect=discord.Forbidden(response, "blocked")),
+        ):
+            await self.cog.expiration_dm(self.ticket, self.guild)
+        row = await self.tickets_store.get(self.ticket["id"])
+        self.assertEqual(row["verification"]["dm_status"], "blocked")
+        self.channel.send.assert_not_awaited()
+
+    async def test_access_rechecks_staff_and_rejects_self_approval(self):
+        actor = SimpleNamespace(
+            id=5,
+            roles=[SimpleNamespace(id=7)],
+            guild_permissions=SimpleNamespace(administrator=True),
+        )
+        self.guild.fetch_member = AsyncMock(return_value=actor)
+        i = SimpleNamespace(guild_id=1, guild=self.guild, user=actor)
+        with self.assertRaisesRegex(ValueError, "verification team"):
+            await self.cog.access(i, self.ticket["id"], staff=True)
+        actor.id = 8
+        actor.roles = []
+        actor.guild_permissions.administrator = False
+        with self.assertRaises(ValueError):
+            await self.cog.access(i, self.ticket["id"], staff=True)
+
+    async def test_owner_ack_required_before_staff_review(self):
+        self.tickets.lock = lambda guild: asyncio.Lock()
+        self.guild.fetch_member = AsyncMock(return_value=SimpleNamespace(id=5))
+        self.cog.refresh_intro = AsyncMock()
+        i = SimpleNamespace(guild_id=1, guild=self.guild, user=SimpleNamespace(id=5), channel_id=30)
+        with self.assertRaisesRegex(ValueError, "acknowledge"):
+            await self.cog.member_action(i, self.ticket["id"], "review")
+        with patch("ky_bot.verification.command.send_private", AsyncMock()):
+            await self.cog.member_action(i, self.ticket["id"], "ack")
+            row = await self.tickets_store.get(self.ticket["id"])
+            self.assertTrue(row["verification"]["acknowledged"])
+            self.assertGreater(row["verification"]["member_activity"], 0)
+            await self.cog.member_action(i, self.ticket["id"], "review")
+        row = await self.tickets_store.get(self.ticket["id"])
+        self.assertEqual(row["verification"]["stage"], "review")
+
+    async def test_embed_editor_updates_drafts_only_with_cas(self):
+        editor = Designs(self.cog)
+        row = await editor.get(1, "welcome")
+        revision = await editor.save(
+            1, "welcome", row["revision"], body="Custom welcome", footer=None
+        )
+        _, config = await self.store.config(1)
+        self.assertEqual(
+            design(config, "welcome", published=False)["appearance"]["body"], "Custom welcome"
+        )
+        self.assertFalse(config["panels"]["welcome"]["use_footer"])
+        self.assertNotEqual(design(config, "welcome")["appearance"]["body"], "Custom welcome")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            await editor.save(1, "welcome", row["revision"], body="Lost update")
+        self.assertNotEqual(revision, row["revision"])
+
+    async def test_all_real_panels_and_setup_menus_fit_discord(self):
+        for key in PANELS:
+            self.config["published_panels"][key] = panel_defaults(key) | dict(
+                introduction="A centered description."
+            )
+            view, files = render_panel(
+                key, self.config, self.guild, controls=[button("0" * 32, "start")], preview=True
+            )
+            self.assertLessEqual(view.total_children_count, 40, key)
+            self.assertLessEqual(len(files), 10, key)
+            self.assertIn("verification_description.png", [f.filename for f in files])
+            for file in files:
+                file.close()
+        from ky_bot.design.menu_design import default_profile
+
+        for page in PAGES:
+            view = Admin(
+                self.cog, SimpleNamespace(design=None), None, self.config, page, "welcome", [], None
+            )
+            files = category_artwork(view, default_profile("settings:submenu"))
+            self.assertLessEqual(view.total_children_count, 40, page)
+            self.assertLessEqual(len(files) + 2, 10, page)
+            for file in files:
+                file.close()
+
+    async def test_templates_keep_generic_wording_by_default(self):
+        self.assertIn("community", design(self.config, "approved")["appearance"]["body"])
+        self.config["use_server_name"] = True
+        self.assertIn("{server_name}", design(self.config, "approved")["appearance"]["body"])
+        self.config["panels"]["approved"] = panel_defaults("approved")
+        self.config["panels"]["approved"]["appearance"]["body"] = "My custom wording"
+        self.assertEqual(
+            design(self.config, "approved", published=False)["appearance"]["body"],
+            "My custom wording",
+        )
+
+    async def test_invalid_questions_and_same_role_rejected(self):
+        for changes in (dict(questions=["x"] * 6), dict(questions=[""]), dict(verified_role=10)):
+            with self.assertRaises(ValueError):
+                validate(self.config | changes)
+
+    async def test_ticket_maintenance_delegates_and_skips_generic_timers(self):
+        bot = SimpleNamespace(get_cog=lambda name: self.cog)
+        tickets = Tickets(bot)
+        self.cog.maintain_ticket = AsyncMock()
+        await tickets.maintain_ticket(self.ticket)
+        self.cog.maintain_ticket.assert_awaited_once_with(self.ticket)
+
+    async def test_intake_snapshotted_for_existing_ticket(self):
+        config = self.config | dict(questions=["Why join?"], saved_replies={"Hello": "Welcome!"})
+        row, _ = await self.tickets_store.reserve_verification(1, 6, config)
+        config["questions"][0] = "Changed"
+        self.assertEqual(row["verification"]["config"]["questions"], ["Why join?"])
+        self.assertEqual(row["settings"]["saved_replies"], {"Hello": "Welcome!"})
+        modal = Intake(self.cog, row["id"], ["Why join?"])
+        self.assertEqual(len(modal.children), 1)
+
+    async def test_recovered_archive_keeps_recorded_decision_message(self):
+        await self.meta(stage="completed", outcome="approved", archive_at=1)
+
+        async def decision(ticket, guild):
+            meta = copy.deepcopy(ticket["verification"])
+            meta["decision_message"] = 321
+            await self.tickets_store.update(ticket, verification=meta)
+
+        self.cog.decision_message = decision
+        self.cog.archive = AsyncMock()
+        await self.cog.maintain_ticket(self.ticket)
+        self.assertEqual(
+            self.cog.archive.call_args.args[0]["verification"]["decision_message"], 321
+        )
+
+    async def test_active_verification_queue_pages_past_25_tickets(self):
+        records = [
+            self.ticket | dict(id=f"{index:032x}", owner_username=f"Member {index}")
+            for index in range(51)
+        ]
+        view = Admin(
+            self.cog,
+            SimpleNamespace(design=None),
+            None,
+            self.config,
+            "active",
+            None,
+            records,
+            None,
+            offset=25,
+        )
+        picker = next(item for item in view.walk_children() if isinstance(item, discord.ui.Select))
+        self.assertEqual(len(picker.options), 25)
+        self.assertEqual(picker.options[0].label.split(" · ")[0], "Member 25")
+        self.assertLessEqual(view.total_children_count, 40)
+
+    async def test_autoarchived_active_thread_is_resumed_without_expiring_a_reply(self):
+        await self.meta(member_activity=1, stage="review")
+        self.channel.archived = True
+        await self.cog.maintain_ticket(self.ticket)
+        self.channel.edit.assert_awaited_once_with(
+            archived=False, locked=False, reason="Resume active welcome verification"
+        )
+
+    async def test_verification_staff_tools_hide_unsupported_lifecycle_actions(self):
+        from ky_bot.tickets.views import Manage
+
+        view = Manage(self.tickets, self.ticket, 8, staff=True)
+        headings = [
+            child.children[0].content.split("\n")[0]
+            for child in view.panel.children
+            if isinstance(child, discord.ui.Section)
+        ]
+        self.assertNotIn("**RESOLUTION**", headings)
+        self.assertNotIn("**AUTOMATION**", headings)
+        self.assertNotIn("**CONFIRM RESOLUTION**", headings)
+        self.assertIn("**OWNERSHIP**", headings)
+        self.assertIn("**STAFF NOTES**", headings)
+
+
+class PermissionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_entry_gate_changes_only_entry_role_overwrites(self):
+        entry, verified = SimpleNamespace(id=10), SimpleNamespace(id=11)
+        channels = []
+        for id in (20, 21, 22):
+            channel = Mock(spec=discord.TextChannel)
+            channel.id = id
+            channel.overwrites_for.return_value = discord.PermissionOverwrite()
+            channel.set_permissions = AsyncMock()
+            channels.append(channel)
+        guild = SimpleNamespace(
+            channels=channels,
+            me=SimpleNamespace(guild_permissions=SimpleNamespace(manage_channels=True)),
+            get_channel=lambda key: channels[0],
+        )
+        cog = SimpleNamespace(
+            roles=SimpleNamespace(checked_roles=AsyncMock(return_value=[entry, verified]))
+        )
+        await apply_gate(cog, guild, SimpleNamespace(id=8), configuration())
+        for channel in channels:
+            args = channel.set_permissions.call_args
+            self.assertIs(args.args[0], entry)
+            self.assertEqual(args.kwargs["overwrite"].view_channel, channel.id == 20)
+
+    async def test_conflicting_role_allow_detected(self):
+        channel = SimpleNamespace(
+            id=22, permissions_for=lambda member: SimpleNamespace(view_channel=True)
+        )
+        member = SimpleNamespace(guild=SimpleNamespace(channels=[channel]))
+        with self.assertRaisesRegex(ValueError, "overrides"):
+            audit_member(member, configuration())
+
+    async def test_public_log_channel_rejected(self):
+        channel = Mock(spec=discord.TextChannel)
+        channel.guild = SimpleNamespace(default_role=SimpleNamespace())
+        channel.permissions_for.return_value = SimpleNamespace(view_channel=True)
+        with self.assertRaisesRegex(ValueError, "hidden"):
+            validate_log(channel, [7])

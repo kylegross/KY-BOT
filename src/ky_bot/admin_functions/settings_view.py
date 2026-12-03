@@ -290,6 +290,11 @@ class SettingsView(discord.ui.LayoutView):
             )
         elif section == "welcome":
             row(
+                "**WELCOME & VERIFICATION**\n-# Entry roles, rules checks and private "
+                "newcomer tickets.",
+                self.automation_navigation("Verification"),
+            )
+            row(
                 f"**DESTINATION**\n-# {channel(self.settings.welcome_channel_id)}",
                 self.navigation("Choose channel", section, picker=True),
             )

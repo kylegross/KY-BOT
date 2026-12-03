@@ -1,0 +1,287 @@
+"""Real Discord panels, persistent buttons and private staff decision confirmation."""
+
+import asyncio
+import copy
+import io
+
+import discord
+
+from ky_bot.custom_embeds.artwork import standard_image
+from ky_bot.custom_embeds.model import render as render_embed
+from ky_bot.errors import report_error, send_private
+
+from .model import design, expand
+
+
+def values(config, guild, ticket=None):
+    data = ticket.get("verification", {}) if ticket else {}
+    saved = data.get("config", config)
+    return dict(
+        server_name=guild.name,
+        server=guild.name,
+        member=f"<@{ticket['owner']}>" if ticket else "@New member",
+        entry_role=f"<@&{saved['entry_role']}>",
+        verified_role=f"<@&{saved['verified_role']}>",
+        welcome_channel=f"<#{saved['channel']}>",
+        reason=discord.utils.escape_markdown(
+            ticket.get("reason", "") if ticket else "Reason shown to the member"
+        ),
+        hours_left=max(0, 24 - saved["reminder_hours"]),
+        outcome=data.get("outcome", "Example"),
+        archive_reason=data.get("archive_reason", ""),
+    )
+
+
+def render_panel(key, config, guild, ticket=None, *, controls=(), preview=False):
+    spec = design(config, key)
+    data = copy.deepcopy(spec["appearance"])
+    replacements = values(config, guild, ticket)
+    for name in ("title", "header_title", "body", "footer_text", "footer_image_text"):
+        data[name] = expand(data[name], replacements)
+    data["header_title"] = data["header_title"].upper()
+    for section in data["sections"]:
+        for name in ("heading", "body"):
+            section[name] = expand(section.get(name, ""), replacements)
+    if data["header"] is None and spec["use_header"]:
+        data["header"] = standard_image("header", data["header_finish"])
+    if data["footer"] is None and spec["use_footer"]:
+        data["footer"] = standard_image("footer", data["footer_finish"])
+    view, files = render_embed(data)
+    panel = view.children[0]
+    if spec["introduction"].strip():
+        from ky_bot.design.menu_introductions import introduction_band
+        from ky_bot.design.typography import font_file
+        from ky_bot.views.media import NoAltMediaGalleryItem
+
+        band = introduction_band(
+            "verification",
+            1600,
+            str(font_file("body")),
+            text=expand(spec["introduction"], replacements),
+        )
+        buffer = io.BytesIO()
+        band.save(buffer, format="PNG")
+        files.append(
+            discord.File(io.BytesIO(buffer.getvalue()), filename="verification_description.png")
+        )
+        children = list(panel.children)
+        children.insert(
+            1 if data["header"] else 0,
+            discord.ui.MediaGallery(
+                NoAltMediaGalleryItem("attachment://verification_description.png")
+            ),
+        )
+        panel.clear_items()
+        for child in children:
+            panel.add_item(child)
+    footer = panel.children[-1] if data["footer"] else None
+    if footer:
+        panel.remove_item(footer)
+    if controls:
+        for control in controls:
+            if preview:
+                control.disabled = True
+        panel.add_item(discord.ui.ActionRow(*controls))
+    if footer:
+        panel.add_item(footer)
+    if view.total_children_count > 40 or len(files) > 10 or view.content_length() > 4000:
+        for file in files:
+            file.close()
+        raise ValueError("Shorten this panel so its controls fit within Discord’s limit.")
+    view.timeout = None
+    return view, files
+
+
+async def deliver(
+    target, key, config, guild, ticket=None, *, controls=(), message=None, ping=False
+):
+    view, files = await asyncio.to_thread(
+        render_panel, key, config, guild, ticket, controls=controls
+    )
+    try:
+        kwargs = dict(
+            view=view,
+            allowed_mentions=discord.AllowedMentions(
+                users=[discord.Object(id=ticket["owner"])] if ping and ticket else False,
+                roles=False,
+                everyone=False,
+                replied_user=False,
+            ),
+        )
+        if message:
+            try:
+                return await target.get_partial_message(message).edit(
+                    content=None, embeds=[], attachments=files, **kwargs
+                )
+            except discord.NotFound:
+                return await deliver(
+                    target, key, config, guild, ticket, controls=controls, ping=ping
+                )
+        return await target.send(
+            content=f"<@{ticket['owner']}>" if ping and ticket else None, files=files, **kwargs
+        )
+    finally:
+        for file in files:
+            file.close()
+        view.stop()
+
+
+def button(token, action, spec=None, *, label=None, disabled=False):
+    return VerifyButton(
+        token,
+        action,
+        label=label or (spec or {}).get("button_label"),
+        emoji=(spec or {}).get("button_emoji"),
+        color=(spec or {}).get("button_color", "secondary"),
+        disabled=disabled,
+    )
+
+
+class VerifyButton(
+    discord.ui.DynamicItem[discord.ui.Button],
+    template=r"kyverify:(?P<token>[0-9a-f]{32}):(?P<action>start|return|ack|review|approve|deny)",
+):
+    def __init__(self, token, action, *, label=None, emoji=None, color="secondary", disabled=False):
+        self.token, self.action = token, action
+        super().__init__(
+            discord.ui.Button(
+                label=label or action.title(),
+                emoji=emoji,
+                disabled=disabled,
+                style=getattr(discord.ButtonStyle, color),
+                custom_id=f"kyverify:{token}:{action}",
+            )
+        )
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(match["token"], match["action"])
+
+    async def callback(self, i):
+        try:
+            cog = i.client.get_cog("Verification")
+            if cog is None:
+                raise ValueError("Verification is temporarily unavailable.")
+            if self.action in {"approve", "deny"}:
+                await cog.access(i, self.token, staff=True)
+                if self.action == "deny":
+                    return await i.response.send_modal(Deny(cog, self.token))
+                return await i.response.send_message(
+                    view=Decision(cog, self.token, i.user.id, "approved", ""), ephemeral=True
+                )
+            if self.action == "review":
+                ticket = await cog.access(i, self.token)
+                meta = ticket["verification"]
+                if meta["config"]["require_rules"] and not meta["acknowledged"]:
+                    raise ValueError("Read and acknowledge the rules first.")
+                questions = meta["config"].get("questions", [])
+                if questions:
+                    return await i.response.send_modal(Intake(cog, self.token, questions))
+            await i.response.defer(ephemeral=True, thinking=True)
+            if self.action == "start":
+                await cog.start(i, self.token)
+            elif self.action == "return":
+                await cog.return_to_panel(i, self.token)
+            else:
+                await cog.member_action(i, self.token, self.action)
+        except ValueError as error:
+            await send_private(i, str(error))
+        except Exception as error:
+            await report_error(i, error)
+
+
+class Intake(discord.ui.Modal, title="Welcome verification"):
+    def __init__(self, cog, token, questions):
+        super().__init__()
+        self.cog, self.token = cog, token
+        self.answers = []
+        for question in questions:
+            field = discord.ui.TextInput(
+                label=question, required=True, max_length=1000, style=discord.TextStyle.paragraph
+            )
+            self.answers.append(field)
+            self.add_item(field)
+
+    async def on_submit(self, i):
+        await i.response.defer(ephemeral=True, thinking=True)
+        await self.cog.member_action(
+            i, self.token, "review", answers=[field.value.strip() for field in self.answers]
+        )
+
+    async def on_error(self, i, error):
+        if isinstance(error, ValueError):
+            await send_private(i, str(error))
+        else:
+            await report_error(i, error)
+
+
+class Deny(discord.ui.Modal, title="Deny verification"):
+    reason = discord.ui.TextInput(
+        label="Reason shown to the member",
+        max_length=500,
+        style=discord.TextStyle.paragraph,
+        required=False,
+    )
+
+    def __init__(self, cog, token):
+        super().__init__()
+        self.cog, self.token = cog, token
+
+    async def on_submit(self, i):
+        await self.cog.access(i, self.token, staff=True)
+        await i.response.send_message(
+            view=Decision(self.cog, self.token, i.user.id, "denied", self.reason.value.strip()),
+            ephemeral=True,
+        )
+
+    async def on_error(self, i, error):
+        await report_error(i, error)
+
+
+class Decision(discord.ui.LayoutView):
+    def __init__(self, cog, token, actor, outcome, reason):
+        super().__init__(timeout=180)
+        self.cog, self.token, self.actor, self.outcome, self.reason = (
+            cog,
+            token,
+            actor,
+            outcome,
+            reason,
+        )
+        panel = discord.ui.Container(
+            discord.ui.TextDisplay(
+                "**CONFIRM VERIFICATION DECISION**\n"
+                + (
+                    "Assign the verified role, remove the entry role, and approve membership."
+                    if outcome == "approved"
+                    else "Keep the entry role and deny verification."
+                )
+                + "\n-# This completed ticket archives 12 hours after the decision.\n"
+                + (discord.utils.escape_markdown(reason) if reason else "")
+            )
+        )
+        confirm = discord.ui.Button(
+            label="Confirm approval" if outcome == "approved" else "Confirm denial",
+            style=discord.ButtonStyle.success
+            if outcome == "approved"
+            else discord.ButtonStyle.danger,
+        )
+        cancel = discord.ui.Button(label="Cancel")
+        confirm.callback, cancel.callback = self.confirm, self.cancel
+        panel.add_item(discord.ui.ActionRow(confirm, cancel))
+        self.add_item(panel)
+
+    async def interaction_check(self, i):
+        return i.user.id == self.actor
+
+    async def confirm(self, i):
+        await i.response.defer(ephemeral=True, thinking=True)
+        try:
+            await self.cog.decide(i, self.token, self.outcome, self.reason)
+            self.stop()
+        except ValueError as error:
+            await send_private(i, str(error))
+
+    async def cancel(self, i):
+        self.stop()
+        await i.response.edit_message(view=None, content="Decision cancelled.")

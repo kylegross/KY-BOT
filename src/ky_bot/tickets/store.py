@@ -8,6 +8,8 @@ import uuid
 from ky_bot.askdm.store import Store as Connection
 
 SCHEMA = (
+    "CREATE TABLE IF NOT EXISTS verification_active (guild BIGINT NOT NULL, owner BIGINT "
+    "NOT NULL, ticket TEXT NOT NULL, PRIMARY KEY(guild,owner))",
     (
         "CREATE TABLE IF NOT EXISTS ticket_member_numbers "
         "(guild BIGINT NOT NULL, owner BIGINT NOT NULL, last_number BIGINT NOT NULL, "
@@ -541,6 +543,135 @@ class Store(Connection):
                 (token, guild, owner, 0, "creating", now, json.dumps(data)),
             )
         return await self.get(token)
+
+    async def reserve_verification(self, guild, owner, config, *, username="", now=None):
+        """Reserve one onboarding thread, independently of ordinary support panels."""
+        now = time.time() if now is None else now
+        async with self.transaction(guild):
+            existing = self.decode(
+                await self.execute(
+                    "SELECT t.* FROM tickets t JOIN verification_active a ON t.id=a.ticket "
+                    "WHERE a.guild=? AND a.owner=?",
+                    (guild, owner),
+                )
+            )
+            if (
+                existing
+                and existing["state"] not in {"failed", "deleted"}
+                and not existing.get("thread_archived_at")
+            ):
+                return existing, False
+            if not config["enabled"]:
+                raise ValueError("Verification is not enabled in this server.")
+            await self.execute(
+                "DELETE FROM verification_active WHERE guild=? AND owner=?", (guild, owner)
+            )
+            row = await self.execute(
+                "SELECT last_number FROM ticket_numbers WHERE guild=?", (guild,)
+            )
+            number = (row[0] if row else 0) + 1
+            await self.execute(
+                "INSERT INTO ticket_numbers VALUES (?,?) ON CONFLICT(guild) "
+                "DO UPDATE SET last_number=excluded.last_number",
+                (guild, number),
+            )
+            row = await self.execute(
+                "SELECT last_number FROM ticket_member_numbers WHERE guild=? AND owner=?",
+                (guild, owner),
+            )
+            member_number = (row[0] if row else 0) + 1
+            await self.execute(
+                "INSERT INTO ticket_member_numbers VALUES (?,?,?) ON CONFLICT "
+                "(guild,owner) DO UPDATE SET last_number=excluded.last_number",
+                (guild, owner, member_number),
+            )
+            settings = defaults()["defaults"] | dict(
+                support_roles=config["staff_roles"],
+                manager_roles=config["staff_roles"],
+                approver_roles=config["staff_roles"],
+                thread_parent=config["channel"],
+                user_close=False,
+                feedback=False,
+                dm_transcript=False,
+                log_channels=[],
+                transcript_channels=[],
+                reminder_hours=0,
+                auto_close_hours=0,
+                saved_replies=copy.deepcopy(config.get("saved_replies", {})),
+            )
+            snapshot = {
+                key: copy.deepcopy(config[key])
+                for key in (
+                    "entry_role",
+                    "verified_role",
+                    "staff_roles",
+                    "require_rules",
+                    "channel",
+                    "log_enabled",
+                    "log_channel",
+                    "reminder_hours",
+                    "panel",
+                    "panel_channel",
+                    "landing_channel",
+                )
+            }
+            snapshot["questions"] = copy.deepcopy(config.get("questions", []))
+            token = uuid.uuid4().hex
+            data = dict(
+                number=number,
+                member_number=member_number,
+                owner_username=username,
+                thread_mode=True,
+                panel="verification",
+                type="verification",
+                type_name="Verification",
+                settings=settings,
+                answers=[],
+                claimed=0,
+                priority="Normal",
+                guests=[],
+                intro_sent=False,
+                notes=[],
+                first_response=0,
+                last_activity=now,
+                waiting_since=now,
+                reminded=False,
+                escalated=False,
+                paused=False,
+                closed_at=0,
+                reason="",
+                rating=0,
+                verification=dict(
+                    config=snapshot,
+                    stage="rules" if config["require_rules"] else "ready",
+                    acknowledged=False,
+                    member_activity=0,
+                    outcome="",
+                    archive_at=0,
+                    reminder_message=0,
+                    decision_message=0,
+                    log_message=0,
+                    dm_status="",
+                    retry_at=0,
+                ),
+            )
+            await self.execute(
+                "INSERT INTO tickets VALUES (?,?,?,?,?,?,?)",
+                (token, guild, owner, 0, "creating", now, json.dumps(data)),
+            )
+            await self.execute(
+                "INSERT INTO verification_active VALUES (?,?,?)", (guild, owner, token)
+            )
+            return dict(
+                id=token, guild=guild, owner=owner, channel=0, state="creating", created=now, **data
+            ), True
+
+    async def release_verification(self, ticket):
+        async with self.transaction(ticket["guild"]):
+            await self.execute(
+                "DELETE FROM verification_active WHERE guild=? AND owner=? AND ticket=?",
+                (ticket["guild"], ticket["owner"], ticket["id"]),
+            )
 
     async def update(self, ticket, **changes):
         async with self.transaction(ticket["guild"]):

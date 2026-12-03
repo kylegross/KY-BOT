@@ -15,6 +15,7 @@ INTRODUCTIONS = {
     "settings:welcome_design": "Customize the artwork and text on your welcome cards.",
     "moderation": "Choose a moderation action, then privately review the member and details.",
     "tickets": "Set up support panels and manage how your server handles tickets.",
+    "verification": "Guide new members through rules, private verification, and server access.",
     "logs": "Choose which server activities KY BOT records and where they’re sent.",
     "autodelete": "Set rules for automatically cleaning up messages in selected channels.",
     "autothread": "Automatically create discussion threads for new posts in selected channels.",
@@ -27,9 +28,7 @@ INTRODUCTIONS = {
         "Set up anonymous confessions and manage how submissions are reviewed and shared."
     ),
     "advice": "Configure anonymous advice requests and how your community responds.",
-    "askdm": (
-        "Set up how members request permission to send direct messages or friend requests."
-    ),
+    "askdm": ("Set up how members request permission to send direct messages or friend requests."),
     "media_removal": "Let members request removal of their own images and videos.",
     "invite_contest": "Configure your invite contest, scoring rules, and leaderboard.",
     "checklist_setup": (
@@ -46,13 +45,13 @@ INTRODUCTIONS = {
 
 
 @lru_cache(maxsize=64)
-def introduction_band(key, width, font_path, font_size=None):
+def introduction_band(key, width, font_path, font_size=None, text=None):
     """Use the existing body font with a gentle italic slant and centered ink bounds."""
     font = ImageFont.truetype(font_path, font_size or max(1, round(width * 36 / 1600)))
     max_width = round(width * 0.92)
     lines = []
     line = ""
-    for word in INTRODUCTIONS[key].split():
+    for word in (INTRODUCTIONS[key] if text is None else text).split():
         candidate = (line + " " + word).strip()
         if line and font.getlength(candidate) > max_width:
             lines.append(line)
@@ -108,8 +107,10 @@ def introduce_files(attachments, key, *, filename=None):
         return attachments
     import discord
 
-    index = 0 if filename is None else next(
-        (i for i, item in enumerate(attachments) if item.filename == filename), None
+    index = (
+        0
+        if filename is None
+        else next((i for i, item in enumerate(attachments) if item.filename == filename), None)
     )
     if index is None:
         return attachments

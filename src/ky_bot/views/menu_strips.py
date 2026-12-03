@@ -49,7 +49,7 @@ GROUPS = {
         ("MENU APPEARANCE", ("MENU APPEARANCE",)),
     ),
     "settings:welcome": (
-        ("CHANNEL & DELIVERY", ("DESTINATION", "DELIVERY")),
+        ("CHANNEL & DELIVERY", ("WELCOME & VERIFICATION", "DESTINATION", "DELIVERY")),
         ("MESSAGE", ("WELCOME MESSAGE",)),
         ("APPEARANCE", ("APPEARANCE",)),
     ),

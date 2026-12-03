@@ -123,6 +123,11 @@ CREATE TABLE IF NOT EXISTS media_removal_issues (job TEXT NOT NULL, scope TEXT N
 CREATE TABLE IF NOT EXISTS media_removal_requests (job TEXT NOT NULL, actor BIGINT NOT NULL, requested DOUBLE PRECISION NOT NULL, PRIMARY KEY(job,actor));
 
 -- Command Center role management.
+CREATE TABLE IF NOT EXISTS verification_settings (guild BIGINT PRIMARY KEY, revision TEXT NOT NULL, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS verification_joins (guild BIGINT NOT NULL, member BIGINT NOT NULL, joined DOUBLE PRECISION NOT NULL, retry_at DOUBLE PRECISION NOT NULL, error TEXT NOT NULL DEFAULT '', PRIMARY KEY(guild,member));
+CREATE TABLE IF NOT EXISTS verification_active (guild BIGINT NOT NULL, owner BIGINT NOT NULL, ticket TEXT NOT NULL, PRIMARY KEY(guild,owner));
+CREATE TABLE IF NOT EXISTS ticket_member_numbers (guild BIGINT NOT NULL, owner BIGINT NOT NULL, last_number BIGINT NOT NULL, PRIMARY KEY(guild,owner));
+CREATE TABLE IF NOT EXISTS ticket_numbers (guild BIGINT PRIMARY KEY, last_number BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS role_settings (guild BIGINT PRIMARY KEY, revision TEXT NOT NULL, config TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS role_jobs (id TEXT PRIMARY KEY, guild BIGINT NOT NULL, actor BIGINT NOT NULL, state TEXT NOT NULL, created DOUBLE PRECISION NOT NULL, data TEXT NOT NULL, lease TEXT NOT NULL, lease_until DOUBLE PRECISION NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS role_jobs_active ON role_jobs(guild) WHERE state='running';

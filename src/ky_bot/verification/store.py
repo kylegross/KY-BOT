@@ -1,0 +1,85 @@
+"""Durable configuration and retryable join-role delivery, on SQLite or PostgreSQL."""
+
+import json
+import time
+import uuid
+
+from ky_bot.askdm.store import Store as Connection
+
+from .model import defaults, validate
+
+SCHEMA = (
+    "CREATE TABLE IF NOT EXISTS verification_settings (guild BIGINT PRIMARY KEY, "
+    "revision TEXT NOT NULL, data TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS verification_joins (guild BIGINT NOT NULL, member BIGINT "
+    "NOT NULL, joined DOUBLE PRECISION NOT NULL, retry_at DOUBLE PRECISION NOT NULL, "
+    "error TEXT NOT NULL DEFAULT '', PRIMARY KEY(guild,member))",
+)
+
+
+class Store(Connection):
+    @classmethod
+    async def open(cls, path, database_url=None):
+        store = await super().open(path, database_url)
+        try:
+            async with store.transaction(0):
+                for sql in SCHEMA:
+                    await store.execute(sql)
+        except BaseException:
+            await store.close()
+            raise
+        return store
+
+    async def _config(self, guild):
+        row = await self.execute(
+            "SELECT revision,data FROM verification_settings WHERE guild=?", (guild,)
+        )
+        return (row[0], defaults() | json.loads(row[1])) if row else (None, defaults())
+
+    async def config(self, guild):
+        async with self.lock:
+            return await self._config(guild)
+
+    async def save(self, guild, expected, config):
+        validate(config)
+        async with self.transaction(guild):
+            revision, _ = await self._config(guild)
+            if revision != expected:
+                raise ValueError("Verification settings changed. Refresh before saving again.")
+            revision = uuid.uuid4().hex
+            await self.execute(
+                "INSERT INTO verification_settings VALUES (?,?,?) ON CONFLICT "
+                "(guild) DO UPDATE SET revision=excluded.revision,data=excluded.data",
+                (guild, revision, json.dumps(config)),
+            )
+        return revision
+
+    async def enqueue_join(self, member):
+        joined = member.joined_at.timestamp() if member.joined_at else time.time()
+        async with self.transaction(member.guild.id):
+            await self.execute(
+                "INSERT INTO verification_joins(guild,member,joined,retry_at) "
+                "VALUES (?,?,?,0) ON CONFLICT(guild,member) DO UPDATE SET "
+                "joined=excluded.joined,retry_at=0,error=''",
+                (member.guild.id, member.id, joined),
+            )
+
+    async def joins(self):
+        async with self.lock:
+            return await self.execute(
+                "SELECT guild,member,joined FROM verification_joins WHERE retry_at<=? LIMIT 50",
+                (time.time(),),
+                many=True,
+            )
+
+    async def finish_join(self, guild, member, *, error=None):
+        async with self.transaction(guild):
+            if error is None:
+                await self.execute(
+                    "DELETE FROM verification_joins WHERE guild=? AND member=?", (guild, member)
+                )
+            else:
+                await self.execute(
+                    "UPDATE verification_joins SET retry_at=?,error=? WHERE guild=? AND member=?",
+                    (time.time() + 60, str(error)[:500], guild, member),
+                )

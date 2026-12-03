@@ -2641,6 +2641,27 @@ class Manage(Panel):
                 options=[discord.SelectOption(label=f"{n} / 5", value=str(n)) for n in range(1, 6)],
             )
             self.picker(rating, self.selection("rating", rating))
+        if ticket.get("verification"):
+            for item in list(self.panel.children):
+                if isinstance(item, discord.ui.Section) and item.children[0].content.split("\n", 1)[
+                    0
+                ] in {
+                    "**AUTOMATION**",
+                    "**CONFIRM RESOLUTION**",
+                    "**RESOLUTION**",
+                    "**DELETE TICKET**",
+                }:
+                    self.panel.remove_item(item)
+                elif isinstance(item, discord.ui.ActionRow) and any(
+                    isinstance(control, discord.ui.Select)
+                    and control.placeholder == "Ticket status"
+                    for control in item.children
+                ):
+                    self.panel.remove_item(item)
+            self.text(
+                "-# Verification decisions use the Approve and Deny buttons in the thread. "
+                "Completed tickets archive after 12 hours; untouched tickets after 24 hours."
+            )
         self.finish()
 
     async def interaction_check(self, i):

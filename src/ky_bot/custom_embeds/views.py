@@ -695,6 +695,8 @@ class Editor(Base):
                     "publish",
                 ),
             ):
+                if getattr(s, "appearance_only", False) and destination in {"delivery", "publish"}:
+                    continue
                 if getattr(s, "return_to", None) is not None and destination == "delivery":
                     continue
                 if destination == "publish":
@@ -1226,7 +1228,10 @@ class Editor(Base):
 
         if page == "main":
             self.row(
-                "**MEDIA REMOVAL SETUP**\nReturn to the feature settings."
+                (
+                    f"**{getattr(s, 'return_label', 'MEDIA REMOVAL SETUP')}**\n"
+                    "Return to the feature settings."
+                )
                 if getattr(s, "return_to", None) is not None
                 else "**SAVED EMBEDS**\n-# Your drafts are saved automatically.",
                 button(

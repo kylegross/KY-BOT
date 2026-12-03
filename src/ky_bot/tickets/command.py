@@ -584,6 +584,8 @@ class Tickets(commands.Cog):
         )
 
     async def send_intro(self, ticket, channel):
+        if ticket.get("verification"):
+            return await self.bot.get_cog("Verification").refresh_intro(ticket, channel)
         if ticket["settings"].get("opening_panel"):
             return await self.send_opening_panel(ticket, channel)
         settings = ticket["settings"]
@@ -651,6 +653,8 @@ class Tickets(commands.Cog):
         await self.store.update(ticket, intro_sent=True, intro_message=message.id)
 
     async def refresh_intro(self, ticket, channel):
+        if ticket.get("verification"):
+            return await self.bot.get_cog("Verification").refresh_intro(ticket, channel)
         if not ticket.get("intro_message"):
             return
         from .opening import OpenedPanel
@@ -671,7 +675,8 @@ class Tickets(commands.Cog):
             raise ValueError("This ticket is unavailable here.")
         if ticket["state"] in {"deleted", "failed", "creating"}:
             raise ValueError("This ticket is no longer available.")
-        is_staff = staff(i.user, ticket["settings"])
+        actor = await i.guild.fetch_member(i.user.id) if ticket.get("verification") else i.user
+        is_staff = staff(actor, ticket["settings"])
         if not is_staff and (staff_only or i.user.id not in [ticket["owner"]] + ticket["guests"]):
             raise ValueError("You do not have permission to manage this ticket.")
         return ticket, is_staff
@@ -689,6 +694,14 @@ class Tickets(commands.Cog):
                 await self.create_ticket(i, token, kind, [], i.message.id)
             return
         ticket, is_staff = await self.access(i, token)
+        if ticket.get("verification") and action not in {
+            "manage",
+            "transcript",
+            "claim",
+            "notes",
+            "edit",
+        }:
+            raise ValueError("Use the verification panel’s review controls for this ticket.")
         if action == "approve":
             await i.response.defer(ephemeral=True, thinking=True)
             async with self.lock(i.guild_id):
@@ -911,7 +924,7 @@ class Tickets(commands.Cog):
         _, config = await self.store.config(i.guild_id)
         kinds = [(key, kind) for key, kind in config["types"].items() if kind["enabled"]]
         # Native selects have 25 options; page through all configured types.
-        if kinds:
+        if kinds and not ticket.get("verification"):
             transfer = discord.ui.Select(
                 placeholder="Transfer ticket type",
                 options=[
@@ -950,6 +963,16 @@ class Tickets(commands.Cog):
             await i.response.defer(ephemeral=True, thinking=True)
         async with self.lock(i.guild_id):
             ticket, _ = await self.access(i, token, staff_only=action != "rating")
+            if ticket.get("verification") and action in {
+                "state",
+                "transfer",
+                "pause",
+                "request_close",
+                "rating",
+            }:
+                raise ValueError(
+                    "Verification status and membership are managed by its review controls."
+                )
             if ticket["state"] == "pending_approval" and action in {
                 "state",
                 "reply",
@@ -1135,6 +1158,10 @@ class Tickets(commands.Cog):
             embeds = "\n".join(
                 json.dumps(embed.to_dict(), ensure_ascii=False) for embed in message.embeds
             )
+            components = "\n".join(
+                json.dumps(component.to_dict(), ensure_ascii=False)
+                for component in getattr(message, "components", [])
+            )
             links = "".join(
                 f'<li><a href="{html.escape(a.url, quote=True)}">{html.escape(a.filename)}</a></li>'
                 for a in message.attachments
@@ -1143,6 +1170,7 @@ class Tickets(commands.Cog):
                 f"<article><header>{html.escape(str(message.author))} ({message.author.id}) · "
                 f"{message.created_at.isoformat()} · message {message.id}</header>"
                 f"<pre>{content}</pre><pre>{html.escape(embeds)}</pre>"
+                f"<pre>{html.escape(components)}</pre>"
                 f"<ul>{links}</ul></article>"
             )
             size += len(row.encode())
@@ -1185,6 +1213,10 @@ class Tickets(commands.Cog):
     async def resolve(self, i, token, action, reason):
         async with self.lock(i.guild_id):
             ticket, is_staff = await self.access(i, token)
+            if ticket.get("verification"):
+                raise ValueError(
+                    "Verification tickets archive automatically after their review or expiry."
+                )
             if action == "delete" and not is_staff:
                 raise ValueError("Only staff can delete a ticket.")
             if not is_staff and (
@@ -1361,6 +1393,11 @@ class Tickets(commands.Cog):
             return
         async with self.lock(message.guild.id):
             ticket = await self.store.by_channel(message.guild.id, message.channel.id)
+            if ticket and ticket.get("verification"):
+                cog = self.bot.get_cog("Verification")
+                if cog is not None and not ticket.get("thread_archived_at"):
+                    await cog.record_member_activity(message, ticket)
+                return
             if (
                 ticket is None
                 or ticket["state"] not in ACTIVE
@@ -1424,6 +1461,11 @@ class Tickets(commands.Cog):
         await self.bot.wait_until_ready()
 
     async def maintain_ticket(self, ticket):
+        if ticket.get("verification"):
+            cog = self.bot.get_cog("Verification")
+            if cog is not None:
+                await cog.maintain_ticket(ticket)
+            return
         guild = self.bot.get_guild(ticket["guild"])
         if guild is None:
             return
