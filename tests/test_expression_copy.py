@@ -93,6 +93,34 @@ class ExpressionCopyTests(unittest.IsolatedAsyncioTestCase):
         self.guild.fetch_member.assert_not_awaited()
         self.assertIn("destination server", interaction.followup.send.call_args.args[0])
 
+    async def test_personal_set_works_outside_destination_without_bot_in_source(self):
+        for origin in (SOURCE, None):
+            with self.subTest(origin=origin):
+                await self.repository.set_steal_destination(50, SOURCE)
+                self.bot.get_guild.reset_mock()
+                interaction = self.interaction(guild=origin)
+                await Steal.set_destination.callback(self.cog, interaction, str(GUILD))
+                self.assertEqual(await self.repository.get_steal_destination(50), GUILD)
+                self.bot.get_guild.assert_called_once_with(GUILD)
+                interaction.followup.send.assert_not_awaited()
+                interaction.response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
+                choices = await self.cog.server_choices(interaction, "Dest")
+                self.assertEqual(
+                    [(c.name, c.value) for c in choices], [("Destination", str(GUILD))]
+                )
+
+    async def test_personal_message_picker_in_dm_uses_saved_server_privately(self):
+        interaction = self.interaction(guild=None)
+        interaction.context.value = 2
+        message = SimpleNamespace(content=f"<:first:{E1}>", stickers=[], embeds=[], components=[])
+        await self.cog.message_menu(interaction, message)
+        interaction.response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
+        view = interaction.edit_original_response.await_args.kwargs["view"]
+        self.assertEqual(view.destination, GUILD)
+        self.assertIsNone(view.origin_guild)
+        self.guild.create_custom_emoji.assert_not_awaited()
+        view.stop()
+
     async def asyncSetUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.path = Path(self.temp.name) / "settings.sqlite3"
@@ -493,6 +521,9 @@ class ExpressionCopyTests(unittest.IsolatedAsyncioTestCase):
     async def test_install_contexts_and_updated_help_are_complete(self):
         self.assertTrue(Steal.steal.allowed_installs.user)
         self.assertTrue(Steal.steal.allowed_installs.guild)
+        self.assertTrue(Steal.steal.allowed_contexts.guild)
+        self.assertTrue(Steal.steal.allowed_contexts.dm_channel)
+        self.assertTrue(Steal.steal.allowed_contexts.private_channel)
         self.assertTrue(self.cog.menu.allowed_installs.user)
         self.assertTrue(Core.help_command.allowed_installs.user)
         self.assertTrue(Core.help_command.allowed_contexts.private_channel)

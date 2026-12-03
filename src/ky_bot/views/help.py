@@ -290,7 +290,9 @@ GUIDES = {
             (
                 "SET YOUR DESTINATION",
                 "Run `/steal set` in the destination server to save it for your account. "
-                "Optionally choose another server from autocomplete or enter its ID. "
+                "Or use `/steal set server:` from another server or DM with your personal "
+                "KY BOT installation, choosing the destination from autocomplete or by ID. "
+                "KY BOT does not need to be installed in the server where you run the command. "
                 "You and KY BOT need Create "
                 "Expressions or Manage Expressions there. KY BOT must be installed in that "
                 "server.",
