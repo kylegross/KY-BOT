@@ -31,6 +31,11 @@ STYLES = {
 }
 REGIONS = ("header", "standings", "winner", "footer")
 SCHEMA = (
+    "CREATE TABLE IF NOT EXISTS invite_prize_claims (token TEXT PRIMARY KEY, "
+    "guild_id TEXT NOT NULL, "
+    "contest TEXT NOT NULL, prize TEXT NOT NULL, member TEXT NOT NULL, kind TEXT NOT NULL, "
+    "state TEXT NOT NULL DEFAULT 'ready', role_id TEXT NOT NULL DEFAULT '', "
+    "notified INTEGER NOT NULL DEFAULT 0, UNIQUE(contest,prize,member))",
     "CREATE TABLE IF NOT EXISTS invite_contests (guild_id TEXT PRIMARY KEY, token TEXT NOT NULL, "
     "starts BIGINT NOT NULL, ends BIGINT NOT NULL, config TEXT NOT NULL, "
     "post_channel TEXT, message_id TEXT, signature TEXT)",
@@ -466,7 +471,11 @@ def prize_label(prize):
         if kind == "xp"
         else discord.utils.escape_markdown(prize["custom"])
         if kind == "custom"
-        else f"<@&{prize['role']}>"
+        else "Emoji beside name · winner chooses a role icon"
+        if kind == "emoji"
+        else "Personal gradient role · winner chooses name, emoji and colors"
+        if kind == "gradient"
+        else "Personal role · winner chooses name, emoji and color"
     )
     return f"-# **{place}** · {label}"
 

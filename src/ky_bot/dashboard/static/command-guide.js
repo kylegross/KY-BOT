@@ -9,6 +9,19 @@ function openLinkedCommandGroup() {
 openLinkedCommandGroup();
 window.addEventListener("hashchange", openLinkedCommandGroup);
 
+for (const marker of document.querySelectorAll('input[name="action"][value="prize"]')) {
+  const form = marker.form;
+  const kind = form.elements.namedItem("kind");
+  const update = () => {
+    for (const group of form.querySelectorAll("[data-prize-for]")) {
+      group.hidden = !group.dataset.prizeFor.split(" ").includes(kind.value);
+      for (const field of group.querySelectorAll("input,select,textarea")) field.disabled = group.hidden;
+    }
+  };
+  kind.addEventListener("change", update);
+  update();
+}
+
 for (const picker of document.querySelectorAll("[data-channel-picker]")) {
   const categories = picker.querySelector("[data-channel-categories]");
   const channels = picker.querySelector("[data-category-channels]");

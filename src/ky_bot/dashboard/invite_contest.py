@@ -10,7 +10,6 @@ import time
 from datetime import UTC, datetime
 from html import escape
 
-import discord
 from aiohttp import web
 from PIL import Image
 
@@ -34,8 +33,9 @@ from .command_center import MANAGE, channel_select, color_field, field, form, op
 
 PRIZE_TYPES = {
     "xp": "Add XP",
-    "role": "Special Role",
-    "gradient": "Special Role Gradient",
+    "role": "Custom Role · winner chooses",
+    "gradient": "Custom Gradient · winner chooses",
+    "emoji": "Custom Emoji Beside Name · winner chooses",
     "custom": "Add custom prize",
 }
 PALETTES = {COLOURS[key]: label for key, label in FINISHES.items()}
@@ -269,9 +269,6 @@ async def contest_forms(center, guild):
             if contest["message"]
             else ""
         )
-        roles = {"": "Choose a reward role"} | {
-            role.id: role.name for role in guild.roles if reward_role(guild, role)
-        }
         for index, prize in enumerate(
             config["prizes"]
             + (
@@ -299,11 +296,16 @@ async def contest_forms(center, guild):
                     prize["place"],
                 )
                 + choice("kind", "Prize type", PRIZE_TYPES, prize["kind"])
+                + '<div data-prize-for="xp">'
                 + field("amount", "XP amount", prize["amount"], 'type="number" min="1"')
-                + choice("role", "Reward role", roles, prize["role"])
-                + color_field("primary", "Gradient start", prize["primary"])
-                + color_field("secondary", "Gradient end", prize["secondary"])
+                + '</div><div data-prize-for="custom">'
                 + field("custom", "Custom prize description", prize["custom"], 'maxlength="100"')
+                + '</div><p data-prize-for="role gradient">The winner chooses their own role name, '
+                "optional emoji and colors through a private prize claim. Each winner gets a "
+                "separate personal role. They can use /claim-prize if their DMs are closed.</p>"
+                '<p data-prize-for="emoji">The winner chooses a role icon beside their name '
+                "in messages. Requires Discord role-icon support in the server. "
+                "They can use /claim-prize if their DMs are closed.</p>"
             )
             if index < len(config["prizes"]):
                 fields += (
@@ -313,7 +315,7 @@ async def contest_forms(center, guild):
             prize_title = "Add prize" if index == len(config["prizes"]) else f"Prize {index + 1}"
             cards.append(
                 '<details class="setting contest-disclosure"><summary>'
-                f'<span>{prize_title}</span><small>{len(config["prizes"])} of 5 configured</small>'
+                f"<span>{prize_title}</span><small>{len(config['prizes'])} of 5 configured</small>"
                 '</summary><form method="post">'
                 f'<input type="hidden" name="action" value="prize">{fields}'
                 '<div class="setting-actions"><button class="button primary" '
@@ -651,12 +653,7 @@ def save_prize(guild, config, fields):
         if not 1 <= len(prize["custom"]) <= 100:
             raise ValueError("Enter a prize description with 1–100 characters.")
     else:
-        prize["role"] = snowflake(fields.get("role"))
-        if not reward_role(guild, guild.get_role(prize["role"])):
-            raise ValueError("Choose a reward role KY BOT can assign.")
-        if kind == "gradient":
-            prize["primary"] = hex_color(str(fields.get("primary", "")))
-            prize["secondary"] = hex_color(str(fields.get("secondary", "")))
+        prize.update(role="", primary="", secondary="", winner_customizes=True)
     prizes[index : index + 1] = [prize]
 
 
@@ -676,15 +673,13 @@ async def award(bot, guild, service, contest):
             continue
         place = prize["place"]
         recipients = standings[place - 1 : place] if place else standings
-        role = guild.get_role(prize["role"]) if kind != "xp" else None
-        if kind != "xp" and not reward_role(guild, role):
-            raise ValueError("A configured reward role can no longer be assigned.")
-        if recipients and kind == "gradient":
-            role = await role.edit(
-                colour=int(prize["primary"][1:], 16),
-                secondary_colour=int(prize["secondary"][1:], 16),
-                reason="KY BOT Server Invite Contest prize",
-            )
+        if kind in {"role", "gradient", "emoji"}:
+            prizes = bot.get_cog("InvitePrizes")
+            if prizes is None:
+                raise ValueError("Private prize claims are temporarily unavailable.")
+            for member_id, *_ in recipients:
+                await prizes.offer(guild, contest, prize, member_id)
+            continue
         for member_id, *_ in recipients:
             if kind == "xp":
                 leveling = bot.get_cog("Leveling")
@@ -701,9 +696,3 @@ async def award(bot, guild, service, contest):
                     actor=bot.user.id,
                     operation=operation,
                 )
-            else:
-                try:
-                    member = await guild.fetch_member(member_id)
-                except discord.NotFound:
-                    continue
-                await member.add_roles(role, reason="KY BOT Server Invite Contest prize")
