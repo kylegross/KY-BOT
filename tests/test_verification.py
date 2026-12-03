@@ -651,35 +651,25 @@ class VerificationTests(unittest.IsolatedAsyncioTestCase):
 
 
 class PermissionTests(unittest.IsolatedAsyncioTestCase):
-    async def test_entry_gate_changes_only_entry_role_overwrites(self):
-        entry, verified = SimpleNamespace(id=10), SimpleNamespace(id=11)
-        channels = []
-        for id in (20, 21, 22):
-            channel = Mock(spec=discord.TextChannel)
-            channel.id = id
-            channel.overwrites_for.return_value = discord.PermissionOverwrite()
-            channel.set_permissions = AsyncMock()
-            channels.append(channel)
-        guild = SimpleNamespace(
-            channels=channels,
-            me=SimpleNamespace(guild_permissions=SimpleNamespace(manage_channels=True)),
-            get_channel=lambda key: next((c for c in channels if c.id == key), None),
-        )
+    async def test_access_setup_rejects_same_entry_and_verified_role_without_writing(self):
+        channels = [
+            SimpleNamespace(set_permissions=AsyncMock(), edit=AsyncMock()) for _ in range(3)
+        ]
+        guild = SimpleNamespace(channels=channels)
         cog = SimpleNamespace(
-            roles=SimpleNamespace(checked_roles=AsyncMock(return_value=[entry, verified]))
+            roles=SimpleNamespace(
+                checked_roles=AsyncMock(
+                    return_value=[SimpleNamespace(id=10), SimpleNamespace(id=10)]
+                )
+            )
         )
-        for config, permitted in (
-            (configuration(), {20}),
-            (configuration() | dict(initial_channel=21, role_channel=22), {20, 21}),
-        ):
-            with self.subTest(permitted=permitted):
-                await apply_gate(cog, guild, SimpleNamespace(id=8), config)
-                for channel in channels:
-                    args = channel.set_permissions.call_args
-                    self.assertIs(args.args[0], entry)
-                    overwrite = args.kwargs["overwrite"]
-                    self.assertEqual(overwrite.view_channel, channel.id in permitted)
-                    self.assertFalse(overwrite.send_messages)
+        with self.assertRaisesRegex(ValueError, "different entry and verified"):
+            await apply_gate(
+                cog, guild, SimpleNamespace(id=8), configuration() | {"verified_role": 10}
+            )
+        for channel in channels:
+            channel.set_permissions.assert_not_awaited()
+            channel.edit.assert_not_awaited()
 
     async def test_conflicting_role_allow_detected(self):
         channel = SimpleNamespace(

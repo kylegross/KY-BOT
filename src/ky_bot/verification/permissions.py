@@ -102,7 +102,9 @@ async def validate_setup(cog, guild, actor, config):
             raise ValueError("Reselect the verification staff roles.")
         validate_parent(parent, role)
     entry = guild.get_role(config["entry_role"])
-    for channel in guild.channels:
+    for channel in await guild.fetch_channels():
+        if isinstance(channel, discord.CategoryChannel):
+            continue
         permitted = channel.id in allowed_channels(config)
         if channel.overwrites_for(entry).view_channel is not permitted:
             raise ValueError("Apply Roles & Access permissions before enabling verification.")
@@ -115,28 +117,71 @@ async def validate_setup(cog, guild, actor, config):
 
 
 async def apply_gate(cog, guild, actor, config):
+    """Change only the selected entry-role overwrite; never edit categories."""
     validate_destinations(guild, config)
-    roles = await cog.roles.checked_roles(
+    entry, _ = await cog.roles.checked_roles(
         guild, actor.id, [config["entry_role"], config["verified_role"]], public=True
     )
-    entry = roles[0]
-    if not guild.me.guild_permissions.manage_channels:
-        raise ValueError("KY BOT needs Manage Channels to set up newcomer access.")
+    if entry.id == config["verified_role"]:
+        raise ValueError("Choose different entry and verified roles.")
+    if {entry.id, config["verified_role"]} & set(config["staff_roles"]):
+        raise ValueError("Member roles cannot also be verification staff roles.")
     if not isinstance(guild.get_channel(config["channel"]), discord.TextChannel):
         raise ValueError("Choose the welcome verification channel first.")
-    for channel in guild.channels:
-        allowed = channel.id in allowed_channels(config)
-        overwrite = channel.overwrites_for(entry)
-        overwrite.view_channel = allowed
+    allowed = allowed_channels(config)
+    for channel in await guild.fetch_channels():
+        if isinstance(channel, discord.CategoryChannel):
+            continue
+        await restrict_channel(cog, guild, channel.id, entry, channel.id in allowed, actor.id)
+
+
+def permission_snapshot(channel):
+    # The public mapping omits uncached members; retain every REST target.
+    return {
+        ("role:" if overwrite.is_role() else "member:") + str(overwrite.id): [
+            overwrite.allow,
+            overwrite.deny,
+        ]
+        for overwrite in channel._overwrites
+    }
+
+
+async def restrict_channel(cog, guild, channel_id, entry, allowed, actor_id=None):
+    """Persist a fresh snapshot, PUT one role, then verify all other targets."""
+    channel = await guild.fetch_channel(channel_id)
+    if isinstance(channel, discord.CategoryChannel):
+        return
+    before = permission_snapshot(channel)
+    overwrite = channel.overwrites_for(entry)
+    overwrite.view_channel = allowed
+    if allowed:
+        overwrite.read_message_history = True
         overwrite.send_messages = False
-        overwrite.create_public_threads = False
-        overwrite.create_private_threads = False
-        overwrite.send_messages_in_threads = allowed
-        overwrite.read_message_history = allowed
-        if isinstance(channel, (discord.VoiceChannel, discord.StageChannel)):
-            overwrite.connect = False
-        await channel.set_permissions(
-            entry, overwrite=overwrite, reason="Welcome verification newcomer access"
+        overwrite.send_messages_in_threads = True
+    if isinstance(channel, (discord.VoiceChannel, discord.StageChannel)):
+        overwrite.connect = False
+    if overwrite.pair() == channel.overwrites_for(entry).pair():
+        return
+    token = await cog.store.record_permission_change(
+        guild.id, channel.id, entry.id, actor_id, before
+    )
+    # This uses PUT /channels/{channel}/permissions/{entry-role}; no full
+    # channel overwrite map, category edit, or permission-sync request is sent.
+    await channel.set_permissions(
+        entry, overwrite=overwrite, reason="Welcome verification: Unverified role only"
+    )
+    after = permission_snapshot(await guild.fetch_channel(channel.id))
+    key = "role:" + str(entry.id)
+    unchanged = {k: v for k, v in before.items() if k != key} == {
+        k: v for k, v in after.items() if k != key
+    }
+    expected = [permission.value for permission in overwrite.pair()]
+    success = unchanged and after.get(key) == expected
+    await cog.store.finish_permission_change(token, after, "verified" if success else "conflict")
+    if not success:
+        raise ValueError(
+            f"Permission verification failed for channel {channel.id}. Stopped further changes. "
+            "The before/after records were saved; no automatic rollback was attempted."
         )
 
 
