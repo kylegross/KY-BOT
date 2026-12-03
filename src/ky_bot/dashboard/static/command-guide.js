@@ -590,6 +590,7 @@ for (const picker of document.querySelectorAll("[data-contest-layouts]")) {
   }
   select("base");
   updatePalette();
+  custom.classList.add("contest-palette-ready");
   custom.querySelector("[data-contest-swatches]").hidden = false;
   form.querySelector("[data-palette-colors]").hidden = false;
   preview.hidden = false;
