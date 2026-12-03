@@ -535,7 +535,7 @@ class InviteContests:
                 if now >= contest["ends"]
                 else ("Upcoming contest" if now < contest["starts"] else "Live standings")
             )
-            signature = json.dumps([rows, phase])
+            signature = json.dumps(["prize-popup-v1", rows, phase])
             if not force and signature == contest["signature"]:
                 return
             channel = guild.get_channel(config["channel"])
@@ -634,14 +634,110 @@ async def leaderboard(guild, contest, rows, phase):
     view.add_item(panel)
     for kind in ("header", "standings"):
         panel.add_item(discord.ui.MediaGallery(NoAltMediaGalleryItem(f"attachment://{kind}.png")))
-    description = f"**{phase}** · <t:{contest['starts']}:f> → <t:{contest['ends']}:f>\n" + (
-        "-# Retained joins only" if config["stay"] else "-# All attributed joins"
+    description = (
+        f"**{phase}**\n-# Starts <t:{contest['starts']}:f>\n-# Ends <t:{contest['ends']}:f>"
     )
-    if config["prizes"]:
-        description += "\n" + "\n".join(prize_label(prize) for prize in config["prizes"])
     panel.add_item(discord.ui.TextDisplay(description))
+    if config["prizes"]:
+        panel.add_item(discord.ui.ActionRow(ViewPrizes(contest["token"])))
     panel.add_item(discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://footer.png")))
     return [discord.File(io.BytesIO(raw), filename=f"{key}.png") for key, raw in data.items()], view
+
+
+PRIZE_PLACES = {1: "FIRST PLACE", 2: "SECOND PLACE", 3: "THIRD PLACE", 0: "ALL QUALIFYING INVITERS"}
+
+
+def prize_groups(config):
+    return {
+        place: [prize for prize in config["prizes"] if prize["place"] == place]
+        for place in PRIZE_PLACES
+        if any(prize["place"] == place for prize in config["prizes"])
+    }
+
+
+def prize_artwork(config):
+    from ky_bot.design.footers import text_ink
+    from ky_bot.design.typography import section_heading_mask
+
+    rendered = render(config | {"title": "CONTEST PRIZES"}, [])
+    images = {key: rendered[key] for key in ("header", "footer")}
+    palette = region_palette(config, "header")
+    accent = (palette or {}).get("base", config["accent"])
+    for place in prize_groups(config):
+        mask = section_heading_mask(PRIZE_PLACES[place])
+        strip = Image.new("RGBA", (1600, 75))
+        with using_palette(palette):
+            ink = text_ink(mask, artwork_finish(config, "header"), accent)
+        strip.alpha_composite(ink, (30, (75 - mask.height) // 2))
+        ImageDraw.Draw(strip).line((mask.width + 65, 38, 1570, 38), fill=accent, width=1)
+        images[f"place-{place}"] = png(strip)
+    return images
+
+
+def prize_popup(config, images):
+    view = discord.ui.LayoutView(timeout=300)
+    panel = discord.ui.Container(accent_colour=int(config["accent"][1:], 16))
+    view.add_item(panel)
+    panel.add_item(discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://header.png")))
+    labels = {"role": "Custom role", "gradient": "Custom gradient", "emoji": "Custom role icon"}
+    for place, prizes in prize_groups(config).items():
+        panel.add_item(
+            discord.ui.MediaGallery(NoAltMediaGalleryItem(f"attachment://place-{place}.png"))
+        )
+        rewards = []
+        for prize in prizes:
+            value = (
+                f"{prize['amount']:,} XP"
+                if prize["kind"] == "xp"
+                else discord.utils.escape_markdown(discord.utils.escape_mentions(prize["custom"]))
+                if prize["kind"] == "custom"
+                else labels[prize["kind"]]
+            )
+            rewards.append("• " + value)
+        panel.add_item(discord.ui.TextDisplay("\n".join(rewards)))
+    panel.add_item(discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://footer.png")))
+    return [
+        discord.File(io.BytesIO(raw), filename=key + ".png") for key, raw in images.items()
+    ], view
+
+
+class ViewPrizes(
+    discord.ui.DynamicItem[discord.ui.Button], template=r"contestprizes:(?P<token>[a-f0-9]{32})"
+):
+    def __init__(self, token):
+        self.token = token
+        super().__init__(discord.ui.Button(label="View prizes", custom_id="contestprizes:" + token))
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(match["token"])
+
+    async def callback(self, interaction):
+        from ky_bot.errors import send_private
+
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        activity = interaction.client.get_cog("Activity")
+        contest = (
+            await activity.contests.get(interaction.guild_id)
+            if activity and interaction.guild_id
+            else None
+        )
+        if not contest or contest["token"] != self.token:
+            return await send_private(
+                interaction, "This contest's prize list is no longer available."
+            )
+        images = await asyncio.to_thread(prize_artwork, contest["config"])
+        files, view = prize_popup(contest["config"], images)
+        try:
+            await interaction.followup.send(
+                view=view,
+                files=files,
+                ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        finally:
+            for file in files:
+                file.close()
 
 
 def prize_label(prize):
@@ -665,7 +761,10 @@ def region_palette(config, region):
     palette = config.get("artwork_palettes", {}).get(region)
     if palette is not None or region in config.get("finishes", {}):
         return palette
-    return config.get("metallic_palette")
+    palette = config.get("metallic_palette")
+    if palette is None and config["accent"] not in COLOURS.values():
+        palette = {"base": config["accent"]}
+    return palette
 
 
 def render(config, people):
@@ -790,7 +889,13 @@ def render_artwork(config, people):
             podium_card(person, index, 35 + index * 513, 25, 493, 190)
         y, start = 240, min(3, len(people))
     if not people:
-        lettering("No credited joins yet", (45, 50), 48)
+        draw.text(
+            (board.width // 2, board.height // 2),
+            "No credited joins yet",
+            font=body_font(48),
+            fill=accent,
+            anchor="mm",
+        )
     for index, person in enumerate(people[start:], start + 1):
         draw.line((x, y + 63, 1550, y + 63), fill="#8697ae", width=1)
         lettering(f"{index:02}", (x, y + 9), 35)

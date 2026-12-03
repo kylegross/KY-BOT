@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 import discord
 from discord.ext import commands, tasks
 
-from ky_bot.admin_functions.invite_contest import InviteContests
+from ky_bot.admin_functions.invite_contest import InviteContests, ViewPrizes
 from ky_bot.log_style import send_log
 from ky_bot.services.log_exclusions import excluded
 
@@ -55,9 +55,11 @@ class Activity(commands.Cog):
 
     async def cog_load(self):
         self.contests = InviteContests(self.bot)
+        self.bot.add_dynamic_items(ViewPrizes)
         self.refresh_contests.start()
 
     def cog_unload(self):
+        self.bot.remove_dynamic_items(ViewPrizes)
         self.refresh_contests.cancel()
 
     @tasks.loop(minutes=1)

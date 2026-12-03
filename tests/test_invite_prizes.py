@@ -10,7 +10,9 @@ import discord
 from ky_bot.admin_functions.invite_contest import (
     ContestPrizes,
     InviteContests,
+    ViewPrizes,
     defaults,
+    leaderboard,
     prize_label,
 )
 from ky_bot.admin_functions.invite_prizes import Customize, InvitePrizes
@@ -227,6 +229,55 @@ class InvitePrizeTests(unittest.IsolatedAsyncioTestCase):
         interaction.response.send_message.assert_not_awaited()
         prizes = (await self.service.get(1))["config"]["prizes"]
         self.assertEqual([(p["place"], p["kind"]) for p in prizes], [(1, "role"), (1, "emoji")])
+
+    async def test_public_leaderboard_has_prize_button_instead_of_reward_list(self):
+        self.contest["starts"] = time.time() - 100
+        self.contest["config"]["prizes"] = [
+            dict(self.prize, kind="custom", custom="Special reward")
+        ]
+        files, view = await leaderboard(self.guild, self.contest, [], "Live standings")
+        self.addCleanup(view.stop)
+        for file in files:
+            self.addCleanup(file.close)
+        texts = [
+            item.content
+            for item in view.walk_children()
+            if isinstance(item, discord.ui.TextDisplay)
+        ]
+        self.assertNotIn("Special reward", "\n".join(texts))
+        self.assertTrue(any(isinstance(item, ViewPrizes) for item in view.walk_children()))
+        self.assertTrue(any("Starts" in text and "Ends" in text for text in texts))
+
+    async def test_prize_popup_is_private_and_groups_rewards_by_placement(self):
+        self.contest["config"]["prizes"] = [
+            dict(self.prize, place=2, kind="emoji"),
+            dict(self.prize, place=1, kind="custom", custom="Discord bundle"),
+            dict(self.prize, place=2, kind="gradient"),
+            dict(self.prize, place=3, kind="role"),
+        ]
+        activity = SimpleNamespace(
+            contests=SimpleNamespace(get=AsyncMock(return_value=self.contest))
+        )
+        interaction = SimpleNamespace(
+            guild_id=1,
+            client=SimpleNamespace(get_cog=lambda _: activity),
+            response=SimpleNamespace(defer=AsyncMock()),
+            followup=SimpleNamespace(send=AsyncMock()),
+        )
+        await ViewPrizes(self.contest["token"]).callback(interaction)
+        result = interaction.followup.send.call_args.kwargs
+        self.assertTrue(result["ephemeral"])
+        view = result["view"]
+        self.addCleanup(view.stop)
+        texts = [
+            item.content
+            for item in view.walk_children()
+            if isinstance(item, discord.ui.TextDisplay)
+        ]
+        self.assertEqual(
+            texts, ["• Discord bundle", "• Custom role icon\n• Custom gradient", "• Custom role"]
+        )
+        self.assertEqual(len(result["files"]), 5)
 
     async def test_emoji_claim_stays_available_when_server_has_no_role_icon_support(self):
         self.guild.features = []
