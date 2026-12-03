@@ -8,6 +8,47 @@ from ky_bot.views.sections import section_dividers
 
 
 class NavigationLayoutTests(unittest.IsolatedAsyncioTestCase):
+    async def test_category_and_preview_boundaries_do_not_get_extra_rules(self):
+        panel = discord.ui.Container()
+        control = discord.ui.Section(
+            "**SETUP**\nEdit settings.", accessory=discord.ui.Button(label="Edit")
+        )
+        category = discord.ui.MediaGallery(
+            discord.MediaGalleryItem("attachment://ky_strip_review_enable.png")
+        )
+        preview = discord.ui.ActionRow(discord.ui.Button(label="Preview member welcome"))
+        for item in (control, discord.ui.Separator(), category, discord.ui.Separator(), preview):
+            panel.add_item(item)
+        section_dividers(panel)
+        section_dividers(panel)
+        self.assertEqual(list(panel.children), [control, category, preview])
+
+    async def test_back_button_moves_beside_its_description_with_rule_only_above(self):
+        panel = discord.ui.Container(discord.ui.TextDisplay("Settings"))
+        callback = AsyncMock()
+        back = discord.ui.Button(label="Back")
+        back.callback = callback
+        panel.add_item(discord.ui.TextDisplay("**EDITOR**\nReturn to the editor."))
+        panel.add_item(discord.ui.ActionRow(back))
+        panel.add_item(discord.ui.Separator())
+        footer = discord.ui.MediaGallery(
+            discord.MediaGalleryItem("attachment://ky_footer_test.png")
+        )
+        panel.add_item(footer)
+        section_dividers(panel)
+        section_dividers(panel)
+        children = list(panel.children)
+        navigation = children[-2]
+        self.assertIsInstance(navigation, discord.ui.Section)
+        self.assertIs(navigation.accessory, back)
+        self.assertIn("Return to the editor.", navigation.children[0].content)
+        self.assertIsInstance(children[-3], discord.ui.Separator)
+        self.assertTrue(children[-3].visible)
+        self.assertIs(children[-1], footer)
+        self.assertEqual(sum(isinstance(item, discord.ui.Separator) for item in children), 1)
+        await back.callback("interaction")
+        callback.assert_awaited_once_with("interaction")
+
     async def test_shared_main_menu_second_page_uses_previous_page_without_home(self):
         from types import SimpleNamespace
         from unittest.mock import Mock

@@ -58,6 +58,9 @@ def style_admin_menu(view, attachments):
     """
     if not isinstance(view, discord.ui.LayoutView):
         return
+    from ky_bot.design.submenu_headers import apply_submenu_header
+
+    apply_submenu_header(view, attachments)
     containers = [child for child in view.children if isinstance(child, discord.ui.Container)]
     if not containers:
         return

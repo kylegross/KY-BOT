@@ -318,7 +318,7 @@ async def contest_forms(center, guild):
                     "Award configured rewards",
                 )
             )
-    return '<div class="settings-grid">' + "".join(cards) + "</div>"
+    return '<div class="contest-settings">' + "".join(cards) + "</div>"
 
 
 async def contest_preview(center, guild, region, *, accent=None, framed=None, fresh=False):

@@ -943,6 +943,85 @@ class Admin(discord.ui.LayoutView):
             panel.add_item(swatch_row())
         panel.add_item(controls)
         view.footer(menu_config)
+        if page in {"header_artwork", "footer_artwork"}:
+            # Keep the return button beside its text without exceeding Discord's
+            # component limit. Preview and Refresh share their existing actions.
+            children = list(panel.children)
+            preview = next(
+                (
+                    child
+                    for child in children
+                    if isinstance(child, discord.ui.Section) and child.accessory.label == "Preview"
+                ),
+                None,
+            )
+            refresh = next(
+                (button for button in controls.children if button.label == "Refresh"), None
+            )
+            if preview is not None and refresh is not None:
+                controls.remove_item(refresh)
+                message = next(
+                    (
+                        child
+                        for child in children
+                        if isinstance(child, discord.ui.TextDisplay)
+                        and notice
+                        and child.content == notice
+                    ),
+                    None,
+                )
+                description = "\n".join(text.content for text in preview.children)
+                if message is not None:
+                    description = message.content + "\n" + description
+                replacement = [
+                    discord.ui.TextDisplay(description),
+                    discord.ui.ActionRow(preview.accessory, refresh),
+                ]
+                for child in list(panel.children):
+                    panel.remove_item(child)
+                for child in children:
+                    if child is preview:
+                        for item in replacement:
+                            panel.add_item(item)
+                    elif child is not message:
+                        panel.add_item(child)
+        if page in {"section", "row"}:
+            preview_row = next(
+                (
+                    child
+                    for child in panel.children
+                    if isinstance(child, discord.ui.ActionRow)
+                    and any(getattr(button, "label", "") == "Preview" for button in child.children)
+                ),
+                None,
+            )
+            refresh = next(
+                (button for button in controls.children if button.label == "Refresh"), None
+            )
+            if preview_row is not None and refresh is not None:
+                controls.remove_item(refresh)
+                preview_row.add_item(refresh)
+            message = next(
+                (
+                    child
+                    for child in panel.children
+                    if isinstance(child, discord.ui.TextDisplay)
+                    and notice
+                    and child.content == notice
+                ),
+                None,
+            )
+            text = next(
+                (
+                    child
+                    for child in panel.children
+                    if isinstance(child, discord.ui.TextDisplay) and child is not message
+                ),
+                None,
+            )
+            if message is not None and text is not None:
+                text.content += "\n\n" + message.content
+                panel.remove_item(message)
         arrange(panel, page)
         section_dividers(panel)
         # Transfer the rendered container to this owner-checked settings view.

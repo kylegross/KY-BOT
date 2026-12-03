@@ -22,6 +22,7 @@ from ky_bot.admin_functions.invite_contest import (
 from ky_bot.admin_functions.settings_repository import open_settings
 from ky_bot.dashboard.invite_contest import (
     artwork_editor,
+    contest_forms,
     contest_preview,
     draft_preview,
     palette_editor,
@@ -39,7 +40,11 @@ class InviteContestTests(unittest.IsolatedAsyncioTestCase):
             service = InviteContests(bot)
             bot.get_cog = lambda _: SimpleNamespace(contests=service)
             center = SimpleNamespace(bot=bot)
-            guild = SimpleNamespace(id=1)
+            guild = SimpleNamespace(id=1, roles=[])
+            with patch("ky_bot.dashboard.invite_contest.channel_select", return_value=""):
+                before = await contest_forms(center, guild)
+            self.assertTrue(before.startswith('<div class="contest-settings">'))
+            self.assertNotIn("Preview saved design", before)
             existing = parse_palette({"base": "#882233"})
             await repository.add_palette(1, "Discord Rose", existing)
             await repository.add_palette(1, "Ocean Blue", parse_palette({"base": "#1277AA"}))
@@ -69,6 +74,10 @@ class InviteContestTests(unittest.IsolatedAsyncioTestCase):
                 }
                 await save_contest(center, guild, selected, "settings")
             saved = await service.get(1)
+            with patch("ky_bot.dashboard.invite_contest.channel_select", return_value=""):
+                after = await contest_forms(center, guild)
+            self.assertTrue(after.startswith('<div class="contest-settings">'))
+            self.assertIn("Preview saved design", after)
             self.assertEqual(saved["config"]["metallic_palette"], existing)
             self.assertEqual(
                 saved["config"]["artwork_palette_names"],

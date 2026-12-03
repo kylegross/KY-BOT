@@ -58,6 +58,8 @@ nav details a { padding-left: 1.75rem; color: var(--muted); }
 .nav-heading { padding: 0.35rem 0.75rem; }
 .nav-heading img { display: block; width: auto; height: auto; max-height: 0.75rem; max-width: 100%; }
 .sidebar-title { width: auto; height: auto; max-height: 0.75rem; max-width: 82%; vertical-align: middle; }
+.contest-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.85rem; }
+.contest-preview { background: var(--surface); border: 1px solid var(--border); border-radius: 0.6rem; }
 .contest-preview img { display: block; width: 100%; height: auto; margin-top: 0.5rem; }
 .contest-layout-picker > p { margin: 0 0 0.55rem; }
 .contest-layout-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 0.65rem; }

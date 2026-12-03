@@ -88,7 +88,9 @@ def divided_title_mask(text, divider, *, size, min_size, max_width, font_path=No
             for part in (left, right)
         ]
         height = max(part.height for part in parts)
-        ornament = divider.convert("L").transpose(Image.Transpose.ROTATE_180)
+        # The shared source is the approved orientation, flipped 180 degrees
+        # from the previously inverted submenu ornament. Text stays upright.
+        ornament = divider.convert("L")
         ornament = ornament.resize(
             (max(1, round(ornament.width * height / ornament.height)), height),
             Image.Resampling.LANCZOS,

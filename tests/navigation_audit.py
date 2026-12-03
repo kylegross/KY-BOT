@@ -40,6 +40,15 @@ def nav(item):
             return False
     elif isinstance(item, discord.ui.ActionRow):
         buttons = item.children
+        if any(
+            (getattr(button, "label", "") or "").casefold().startswith("preview")
+            for button in buttons
+        ) and all(
+            (getattr(button, "label", "") or "").casefold().startswith("preview")
+            or (getattr(button, "label", "") or "").casefold() == "refresh"
+            for button in buttons
+        ):
+            return False
     else:
         return False
     return any(
@@ -54,8 +63,31 @@ def assert_footer_dividers(test, view):
             continue
         children = list(container.children)
         for index, child in enumerate(children):
+            if isinstance(child, discord.ui.MediaGallery) and any(
+                "ky_strip_" in item.media.url for item in child.items
+            ):
+                test.assertFalse(
+                    index > 0 and isinstance(children[index - 1], discord.ui.Separator),
+                    "A category heading already supplies its own rule.",
+                )
+            if isinstance(child, discord.ui.ActionRow):
+                test.assertFalse(
+                    any(
+                        isinstance(button, discord.ui.Button)
+                        and (
+                            (button.label or "").casefold() == "home"
+                            or (button.label or "").casefold().startswith("back")
+                        )
+                        for button in child.children
+                    ),
+                    "Back and Home need destination text with a right-side button.",
+                )
             if not nav(child):
                 continue
+            test.assertFalse(
+                index + 1 < len(children) and isinstance(children[index + 1], discord.ui.Separator),
+                "Navigation uses a divider above, never below.",
+            )
             before = children[:index]
             if before and nav(before[-1]):
                 continue

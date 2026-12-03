@@ -575,3 +575,53 @@ for (const picker of document.querySelectorAll("[data-contest-layouts]")) {
   form.querySelector("[data-palette-colors]").hidden = false;
   preview.hidden = false;
 }
+
+// A settings POST reloads the page. Restore the editor instead of returning to the masthead.
+const colorPage = document.querySelector("main#configuration:has([data-color-field])");
+if (colorPage) {
+  const colorForms = [...colorPage.querySelectorAll("form:has([data-color-field])")];
+  const key = "ky-color-editor:" + location.pathname;
+  const editorFor = form => form.querySelector("[data-contest-palette]") || form;
+  const detailsByLabel = () => {
+    const counts = new Map();
+    return [...colorPage.querySelectorAll("details")].map(details => {
+      const label = details.querySelector(":scope > summary")?.textContent.trim();
+      const index = counts.get(label) || 0;
+      counts.set(label, index + 1);
+      return [JSON.stringify([label, index]), details];
+    });
+  };
+  colorPage.addEventListener("submit", event => {
+    if (event.defaultPrevented || !colorForms.includes(event.target)) return;
+    const form = event.target;
+    const editor = editorFor(form);
+    try {
+      sessionStorage.setItem(key, JSON.stringify({
+        form: colorForms.indexOf(form),
+        top: Math.max(16, editor.getBoundingClientRect().top),
+        details: detailsByLabel().map(([label, details]) => [label, details.open]),
+      }));
+    } catch {
+      // The normal form submission still works when session storage is unavailable.
+    }
+  });
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key));
+    sessionStorage.removeItem(key);
+    const form = saved && colorForms[saved.form];
+    const notice = colorPage.querySelector(".settings-notice");
+    if (form && notice) {
+      const openStates = new Map(saved.details);
+      for (const [label, details] of detailsByLabel()) {
+        if (openStates.has(label)) details.open = openStates.get(label);
+      }
+      const editor = editorFor(form);
+      if (editor !== form) form.querySelector("[data-design-status]").textContent = notice.textContent;
+      requestAnimationFrame(() => {
+        window.scrollBy(0, editor.getBoundingClientRect().top - saved.top);
+      });
+    }
+  } catch {
+    // The server-rendered settings and save notice remain available.
+  }
+}

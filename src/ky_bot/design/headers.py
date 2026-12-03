@@ -89,7 +89,7 @@ def render_header(
         try:
             renderer = text_mask
             options = {"role": "display"}
-            if rotated_divider:
+            if rotated_divider or " 𖥸 " in title:
                 renderer = divided_title_mask
                 options = {"divider": asset("ky_divider_bamum.png").getchannel("A")}
             mask = renderer(
@@ -97,7 +97,7 @@ def render_header(
                 **options,
                 font_path=font_path,
                 size=min(108, round(height * 108 / 520)),
-                min_size=40,
+                min_size=24 if " 𖥸 " in title else 40,
                 max_width=1280,
             )
         except TypographyError as exc:
