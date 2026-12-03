@@ -73,5 +73,7 @@ class SubmenuHeaderTests(unittest.TestCase):
             result = divided_title_mask(
                 "PARENT 𖥸 CHILD", divider, size=10, min_size=10, max_width=100
             )
-        expected = divider.resize((5, 10), Image.Resampling.LANCZOS)
+        expected = divider.transpose(Image.Transpose.ROTATE_180).resize(
+            (5, 10), Image.Resampling.LANCZOS
+        )
         self.assertEqual(result.crop((8, 0, 13, 10)).tobytes(), expected.tobytes())
