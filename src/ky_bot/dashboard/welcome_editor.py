@@ -359,9 +359,7 @@ def editor(guild, config, revision, source):
         "data-step-hint>Choose where members arrive and verify.</p></div>"
         '<article class="setting role-menu-editor"><section '
         'class="role-live-preview" '
-        "data-preview-container><h3>Member-facing message</h3><p "
-        'class="role-preview-explanation">Your changes appear here before '
-        'publishing.</p><div '
+        'data-preview-container aria-label="Member-facing message preview"><div '
         'data-welcome-preview aria-live="polite"></div></section>'
         f'<form data-welcome-form>{step_html}<div class="welcome-footer">'
         '<div class="setting-actions"><button class="button" type="button" '

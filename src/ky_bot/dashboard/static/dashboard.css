@@ -553,7 +553,9 @@ article:target { border-color: var(--accent); }
 [data-log-sources] > p { margin-bottom: 0.6rem; }
 [data-source-card] { margin-top: 0.75rem; }
 .setting form > .button { justify-self: end; margin-top: 0.35rem; }
-.setting-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.6rem; margin-top: 0.35rem; }
+.setting-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.6rem; margin-top: 0.35rem; border-top: 0; }
+.welcome-footer { border-top: 0; }
+main hr:has(+ .setting-actions), main hr:has(+ .welcome-footer) { display: none; }
 .setting-actions.publish-actions { justify-content: flex-end; }
 .contest-disclosure > summary small { color: var(--muted); font-weight: 400; }
 .logs-group + .logs-group { margin-top: 1.5rem; }
@@ -672,6 +674,7 @@ main > p a { color: var(--accent); }
 .role-layout:has(.role-style-examples) > .role-rail { display: flex; flex-direction: row; flex-wrap: wrap; gap: 0.6rem; border: 0; padding: 0; }
 .role-menu-editor { min-width: 0; }
 .role-menu-editor .role-live-preview { margin: 1.25rem 0 1.75rem; }
+.welcome-setup .role-live-preview { margin: 0 0 1rem; }
 .role-menu-editor .role-live-preview > h3 { padding: 0; margin: 0; }
 .role-preview-explanation { color: var(--muted); font-size: 0.85rem; margin: 0.15rem 0 0.9rem; }
 .role-menu-editor form > details,
@@ -728,7 +731,7 @@ main > p a { color: var(--accent); }
 .welcome-setup input:not([type="checkbox"]), .welcome-setup select, .welcome-setup textarea { max-width: 100%; }
 .welcome-setup .check input { width: auto; }
 .welcome-help { font-size: 0.85rem; color: var(--muted); }
-.welcome-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.7rem; border-top: 1px solid var(--border); margin-top: 1.5rem; padding-top: 1rem; }
+.welcome-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.7rem; margin-top: 1.5rem; padding-top: 1rem; }
 .welcome-footer > p { flex-basis: 100%; }
 .welcome-footer > .setting-actions { flex: 1; }
 .welcome-footer [data-previous] { margin-right: auto; }
