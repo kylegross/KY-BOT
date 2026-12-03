@@ -46,13 +46,24 @@ class NewCategory(discord.ui.Modal, title="Create a checklist category"):
                 validate(self.service, interaction, self.channel, self.tid, self.revision)
                 category = self.service.store.add_category(self.channel, str(self.name))
                 if self.tid is not None:
-                    self.service.store.move_task(
-                        self.tid, category, self.revision, priority=self.priority
-                    )
+                    task = self.service.store.task(self.tid)
                 self.service.wakeup.set()
+            if self.tid is not None:
+                categories = self.service.store.categories(self.channel)
+                page = next(i for i, item in enumerate(categories) if item["id"] == category) // 24
+                await interaction.edit_original_response(
+                    content=None,
+                    view=CategoryPicker(
+                        self.service,
+                        task,
+                        page,
+                        {"category": category, "priority": self.priority or task["priority"]},
+                    ),
+                )
+                return
             await notice(
                 interaction,
-                "Category saved and task filed! ♡" if self.tid is not None else "Category added! ♡",
+                "Category added! ♡",
                 ephemeral=True,
             )
         except ValueError as exc:

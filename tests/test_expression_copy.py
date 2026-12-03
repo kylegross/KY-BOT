@@ -77,6 +77,22 @@ def moving_lottie():
 
 
 class ExpressionCopyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_set_destination_defaults_to_current_server(self):
+        interaction = self.interaction(guild=GUILD)
+        await Steal.set_destination.callback(self.cog, interaction)
+        self.assertEqual(await self.repository.get_steal_destination(50), GUILD)
+        self.guild.fetch_member.assert_any_await(50)
+        self.assertIn(
+            "as your destination", interaction.edit_original_response.call_args.kwargs["content"]
+        )
+
+    async def test_set_destination_without_server_in_dm_keeps_saved_destination(self):
+        interaction = self.interaction(guild=None)
+        await Steal.set_destination.callback(self.cog, interaction)
+        self.assertEqual(await self.repository.get_steal_destination(50), GUILD)
+        self.guild.fetch_member.assert_not_awaited()
+        self.assertIn("destination server", interaction.followup.send.call_args.args[0])
+
     async def asyncSetUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.path = Path(self.temp.name) / "settings.sqlite3"

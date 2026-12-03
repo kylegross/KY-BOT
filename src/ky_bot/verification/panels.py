@@ -10,7 +10,7 @@ from ky_bot.custom_embeds.artwork import standard_image
 from ky_bot.custom_embeds.model import render as render_embed
 from ky_bot.errors import report_error, send_private
 
-from .model import design, expand
+from .model import design, expand, live_routes
 
 
 def values(config, guild, ticket=None):
@@ -23,6 +23,8 @@ def values(config, guild, ticket=None):
         entry_role=f"<@&{saved['entry_role']}>",
         verified_role=f"<@&{saved['verified_role']}>",
         welcome_channel=f"<#{saved['channel']}>",
+        initial_channel=f"<#{saved.get('initial_channel', 0)}>",
+        roles_channel=f"<#{saved.get('role_channel', 0)}>",
         reason=discord.utils.escape_markdown(
             ticket.get("reason", "") if ticket else "Reason shown to the member"
         ),
@@ -30,6 +32,34 @@ def values(config, guild, ticket=None):
         outcome=data.get("outcome", "Example"),
         archive_reason=data.get("archive_reason", ""),
     )
+
+
+def navigation_controls(key, config, guild, *, preview=False):
+    """Shared live and preview links; never grant destination access."""
+    spec = design(config, key)
+    config = config if preview else live_routes(config)
+    if key == "journey" and config["channel"]:
+        suffix = (
+            f"/{config['panel']}"
+            if config["panel_channel"] == config["channel"] and config["panel"]
+            else ""
+        )
+        return [
+            discord.ui.Button(
+                label=spec["button_label"],
+                emoji=spec["button_emoji"],
+                url=f"https://discord.com/channels/{guild.id}/{config['channel']}{suffix}",
+            )
+        ]
+    if key in {"welcome", "onboarding", "approved"} and config.get("role_channel"):
+        return [
+            discord.ui.Button(
+                label=spec["roles_button_label"],
+                emoji=spec["roles_button_emoji"],
+                url=f"https://discord.com/channels/{guild.id}/{config['role_channel']}",
+            )
+        ]
+    return []
 
 
 def render_panel(key, config, guild, ticket=None, *, controls=(), preview=False):
@@ -77,6 +107,7 @@ def render_panel(key, config, guild, ticket=None, *, controls=(), preview=False)
     footer = panel.children[-1] if data["footer"] else None
     if footer:
         panel.remove_item(footer)
+    controls = [*controls, *navigation_controls(key, config, guild, preview=preview)]
     if controls:
         for control in controls:
             if preview:

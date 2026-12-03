@@ -289,8 +289,9 @@ GUIDES = {
         (
             (
                 "SET YOUR DESTINATION",
-                "`/steal set server` saves your destination for your account. Choose a "
-                "server from autocomplete or enter its ID. You and KY BOT need Create "
+                "Run `/steal set` in the destination server to save it for your account. "
+                "Optionally choose another server from autocomplete or enter its ID. "
+                "You and KY BOT need Create "
                 "Expressions or Manage Expressions there. KY BOT must be installed in that "
                 "server.",
             ),

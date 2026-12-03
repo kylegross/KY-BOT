@@ -7,6 +7,7 @@ from ky_bot.custom_embeds.model import defaults as embed_defaults
 from ky_bot.custom_embeds.model import validate as validate_embed
 
 PANELS = {
+    "journey": ("WELCOME", "", "Read rules & verify"),
     "welcome": (
         "WELCOME",
         "Welcome to the server! Let’s get you settled in. You have "
@@ -92,6 +93,8 @@ TOKENS = {
     "entry_role",
     "verified_role",
     "welcome_channel",
+    "initial_channel",
+    "roles_channel",
     "reason",
     "hours_left",
     "outcome",
@@ -115,15 +118,27 @@ def panel_defaults(key):
     )
     if key == "rules":
         appearance["title"] = "OUR COMMUNITY GUIDELINES"
+    if key == "journey":
+        appearance["sections"] = [
+            dict(
+                heading="GET STARTED",
+                body="**1 · Read the rules & verify**\n"
+                "Open your private verification ticket and meet the team.\n\n"
+                "**2 · Choose your roles**\nAfter approval, pick the roles that fit you.\n\n"
+                "**3 · Make yourself at home**\nExplore the channels and join the conversation.",
+            )
+        ]
     return dict(
         appearance=appearance,
         use_header=True,
         use_footer=True,
-        introduction="",
+        introduction="A few simple steps, then make yourself at home." if key == "journey" else "",
         ack_label="I have read and agree to the rules",
         button_label=button,
         button_emoji=None,
         button_color="secondary",
+        roles_button_label="Choose your roles",
+        roles_button_emoji=None,
     )
 
 
@@ -131,6 +146,9 @@ def defaults():
     return dict(
         enabled=False,
         channel=0,
+        initial_channel=0,
+        role_channel=0,
+        journey_routes={},
         entry_role=0,
         verified_role=0,
         staff_roles=[],
@@ -166,6 +184,11 @@ def design(config, key, *, published=True):
     return value
 
 
+def live_routes(config):
+    """Destination drafts take effect together when the administrator publishes."""
+    return config | {"initial_channel": 0, "role_channel": 0} | config.get("journey_routes", {})
+
+
 def expand(text, values):
     return re.sub(r"\{([a-z_]+)\}", lambda m: str(values.get(m[1], m[0])), str(text))
 
@@ -187,6 +210,8 @@ def validate(config):
         validate_embed(embed_defaults() | panel["appearance"], publish=False)
         if not 1 <= len(panel["button_label"]) <= 80:
             raise ValueError("Button labels must contain 1–80 characters.")
+        if not 1 <= len(panel.get("roles_button_label", "Choose your roles")) <= 80:
+            raise ValueError("Role navigation button labels must contain 1–80 characters.")
         if panel["button_color"] not in {"primary", "secondary", "success", "danger"}:
             raise ValueError("Choose a supported button color.")
         if len(panel.get("introduction", "")) > 250:

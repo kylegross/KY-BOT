@@ -110,12 +110,15 @@ class Steal(commands.Cog):
         name="set", description="Save your destination server for copied emojis and stickers."
     )
     @app_commands.describe(
-        server="Destination server with KY BOT installed; select it or paste its ID"
+        server="Defaults to this server; optionally select another destination or paste its ID"
     )
-    async def set_destination(self, interaction: discord.Interaction, server: str):
+    async def set_destination(self, interaction: discord.Interaction, server: str | None = None):
         await interaction.response.defer(ephemeral=ephemeral(interaction), thinking=True)
         try:
-            guild = await self.authorize(interaction.user.id, await self.resolve_server(server))
+            target = await self.resolve_server(server) if server else interaction.guild_id
+            if target is None:
+                raise ValueError("Run /steal set in the destination server, or choose a server.")
+            guild = await self.authorize(interaction.user.id, target)
             await self.repository.set_steal_destination(interaction.user.id, guild.id)
             await interaction.edit_original_response(
                 content=f"Saved **{discord.utils.escape_mentions(guild.name)}** "

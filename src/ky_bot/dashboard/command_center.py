@@ -331,7 +331,7 @@ class DashboardCommandCenter:
             '<div class="nav-group"><p class="nav-heading">'
             f'<img src="{ROOT}art/command-center.png" alt="Command Center"></p>'
             + page_link("overview", SECTIONS["overview"])
-            + page_link("welcome", SECTIONS["welcome"])
+            + group("Welcome", [("welcome", SECTIONS["welcome"])])
             + "".join(groups)
             + "</div>"
         )

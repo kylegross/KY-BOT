@@ -15,7 +15,7 @@ from ky_bot.log_style import send_log
 from ky_bot.roles.service import Service
 from ky_bot.tickets.threads import sync_access, validate_parent
 
-from .model import design
+from .model import design, live_routes
 from .panels import VerifyButton, button, deliver
 from .store import Store
 
@@ -26,6 +26,7 @@ class Verification(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.roles = Service(bot, None)
+        self.join_locks = {}
 
     @property
     def tickets(self):
@@ -111,23 +112,69 @@ class Verification(commands.Cog):
                 log.exception("New channel %s needs newcomer access review", channel.id)
 
     async def deliver_join(self, guild_id, member_id, joined):
+        async with self.join_locks.setdefault(guild_id, asyncio.Lock()):
+            if await self.store.pending_join(guild_id, member_id, joined):
+                await self._deliver_join(guild_id, member_id, joined)
+
+    async def _deliver_join(self, guild_id, member_id, joined):
         try:
             guild = self.bot.get_guild(guild_id)
             if guild is None:
                 return
             _, config = await self.store.config(guild_id)
-            member = await guild.fetch_member(member_id)
+            config = live_routes(config)
+            try:
+                member = await guild.fetch_member(member_id)
+            except discord.NotFound:
+                await self.store.finish_join(guild_id, member_id)
+                return
             if config["enabled"] and (
                 joined is None
                 or member.joined_at is None
                 or abs(member.joined_at.timestamp() - joined) < 1
             ):
                 await self.entry_role(member, config)
-            await self.store.finish_join(guild_id, member_id)
-        except discord.NotFound:
+                if config.get("initial_channel"):
+                    await self.post_journey(guild, config, member=member, repost=True)
             await self.store.finish_join(guild_id, member_id)
         except (discord.HTTPException, ValueError) as error:
             await self.store.finish_join(guild_id, member_id, error=error)
+
+    async def post_journey(self, guild, config, *, member=None, repost=False):
+        old_channel, old_message = await self.store.journey_post(guild.id)
+        if not config.get("initial_channel"):
+            previous = guild.get_channel(old_channel) if old_message else None
+            if previous:
+                try:
+                    await previous.get_partial_message(old_message).delete()
+                except discord.NotFound:
+                    pass
+            if old_message:
+                await self.store.save_journey_post(guild.id, 0, 0)
+            return
+        channel = guild.get_channel(config["initial_channel"])
+        if channel is None:
+            raise ValueError(
+                "Restore the initial welcome channel before welcome delivery can continue."
+            )
+        message = await deliver(
+            channel,
+            "journey",
+            config,
+            guild,
+            {"owner": member.id} if member else None,
+            message=old_message if old_channel == channel.id and not repost else None,
+        )
+        await self.store.save_journey_post(guild.id, channel.id, message.id)
+        if old_message and (old_channel, old_message) != (channel.id, message.id):
+            previous = guild.get_channel(old_channel)
+            if previous:
+                try:
+                    await previous.get_partial_message(old_message).delete()
+                except discord.NotFound:
+                    pass
+                except discord.HTTPException:
+                    log.warning("Could not remove previous welcome journey panel %s", old_message)
 
     @tasks.loop(seconds=60)
     async def join_delivery(self):
@@ -405,7 +452,11 @@ class Verification(commands.Cog):
             return
         _, config = await self.store.config(guild.id)
         channel = await self.tickets.get_channel(ticket)
-        destination = meta["config"].get("landing_channel") if meta["outcome"] == "approved" else 0
+        destination = (
+            meta["config"].get("landing_channel")
+            if meta["outcome"] == "approved" and not live_routes(config).get("role_channel")
+            else 0
+        )
         controls = []
         if destination:
             spec = design(config, meta["outcome"])
@@ -586,6 +637,10 @@ class Verification(commands.Cog):
         config = copy.deepcopy(config)
         config["published_panels"] = copy.deepcopy(config["panels"])
         config["generation"] = config["generation"] or uuid.uuid4().hex
+        config["journey_routes"] = {
+            key: config[key]
+            for key in ("initial_channel", "role_channel", "channel", "panel", "panel_channel")
+        }
         # Validate every expanded design before changing any published messages.
         from .model import PANELS
         from .panels import render_panel
@@ -615,6 +670,10 @@ class Verification(commands.Cog):
             message=config["panel"] if config["panel_channel"] == channel.id else None,
         )
         config.update(panel=message.id, panel_channel=channel.id, enabled=True)
+        config["journey_routes"] = {
+            key: config[key]
+            for key in ("initial_channel", "role_channel", "channel", "panel", "panel_channel")
+        }
         if config["public_rules"]:
             rules = guild.get_channel(config["rules_channel"])
             message = await deliver(
@@ -629,6 +688,8 @@ class Verification(commands.Cog):
             )
             config.update(rules_message=message.id, rules_message_channel=rules.id)
         await self.store.save(guild.id, revision, config)
+        async with self.join_locks.setdefault(guild.id, asyncio.Lock()):
+            await self.post_journey(guild, config)
         # Update existing verification routing and tools without touching support tickets.
         for ticket in await self.tickets.store.listed(guild.id):
             if not ticket.get("verification") or ticket.get("thread_archived_at"):

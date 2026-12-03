@@ -14,9 +14,16 @@ from ky_bot.tickets.command import Tickets
 from ky_bot.tickets.store import Store as TicketsStore
 from ky_bot.verification.command import Verification
 from ky_bot.verification.editor import Designs
-from ky_bot.verification.model import PANELS, defaults, design, panel_defaults, validate
-from ky_bot.verification.panels import Intake, button, render_panel
-from ky_bot.verification.permissions import apply_gate, audit_member, validate_log
+from ky_bot.verification.model import (
+    PANELS,
+    defaults,
+    design,
+    live_routes,
+    panel_defaults,
+    validate,
+)
+from ky_bot.verification.panels import Intake, button, navigation_controls, render_panel
+from ky_bot.verification.permissions import allowed_channels, apply_gate, audit_member, validate_log
 from ky_bot.verification.store import Store
 from ky_bot.verification.views import PAGES, Admin, category_artwork
 
@@ -106,6 +113,162 @@ class VerificationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(await self.store.joins()), 1)
         await self.store.finish_join(1, 5)
         self.assertEqual(await self.store.joins(), [])
+
+    async def test_journey_editor_uses_shared_customization_without_changing_live_panel(self):
+        editor = Designs(self.cog)
+        row = await editor.get(1, "journey")
+        self.assertEqual(row["draft"]["sections"][0]["heading"], "GET STARTED")
+        await editor.save(
+            1,
+            "journey",
+            row["revision"],
+            header_title="START HERE",
+            sections=[
+                {"heading": "MY STEPS", "body": "A custom journey", "line_layout": "centered"}
+            ],
+            color="E989BA",
+            footer_image_text="Custom footer",
+        )
+        _, config = await self.store.config(1)
+        draft = design(config, "journey", published=False)
+        self.assertEqual(draft["appearance"]["header_title"], "START HERE")
+        self.assertEqual(draft["appearance"]["sections"][0]["body"], "A custom journey")
+        self.assertEqual(draft["appearance"]["footer_image_text"], "Custom footer")
+        self.assertEqual(design(config, "journey")["appearance"]["header_title"], "WELCOME")
+
+    async def test_navigation_uses_published_destinations_and_custom_button_labels(self):
+        config = self.config | dict(
+            initial_channel=21,
+            role_channel=22,
+            journey_routes={"initial_channel": 31, "role_channel": 32},
+        )
+        config["published_panels"]["journey"] = panel_defaults("journey") | dict(
+            button_label="Start here", button_emoji="✨"
+        )
+        config["published_panels"]["welcome"] = panel_defaults("welcome") | dict(
+            roles_button_label="Pick your roles", roles_button_emoji="🌿"
+        )
+        entry = navigation_controls("journey", config, self.guild)[0]
+        self.assertEqual(entry.url, "https://discord.com/channels/1/20/100")
+        self.assertEqual(entry.label, "Start here")
+        role = navigation_controls("welcome", config, self.guild)[0]
+        self.assertTrue(role.url.endswith("/32"))
+        self.assertEqual(role.label, "Pick your roles")
+        self.assertTrue(
+            navigation_controls("onboarding", config, self.guild)[0].url.endswith("/32")
+        )
+        self.assertTrue(navigation_controls("approved", config, self.guild)[0].url.endswith("/32"))
+        self.assertTrue(
+            navigation_controls("welcome", config, self.guild, preview=True)[0].url.endswith("/22")
+        )
+        self.assertEqual(live_routes(config)["initial_channel"], 31)
+        self.assertEqual(allowed_channels(config), {20, 21})
+        self.assertNotIn(22, allowed_channels(config))
+
+    async def test_join_reposts_journey_once_after_role_assignment_and_removes_previous(self):
+        config = self.config | dict(
+            initial_channel=21,
+            role_channel=22,
+            journey_routes={"initial_channel": 21, "role_channel": 22},
+        )
+        await self.store.save(1, self.revision, config)
+        member = SimpleNamespace(
+            id=6, guild=self.guild, joined_at=datetime.fromtimestamp(1000, UTC)
+        )
+        self.guild.fetch_member = AsyncMock(return_value=member)
+        previous = SimpleNamespace(delete=AsyncMock())
+        entry = SimpleNamespace(id=21, get_partial_message=Mock(return_value=previous))
+        self.guild.get_channel = Mock(return_value=entry)
+        self.cog.entry_role = AsyncMock()
+        await self.store.save_journey_post(1, 21, 101)
+        await self.store.enqueue_join(member)
+
+        async def send(*args, **kwargs):
+            self.cog.entry_role.assert_awaited_once()
+            previous.delete.assert_not_awaited()
+            return SimpleNamespace(id=102)
+
+        with patch("ky_bot.verification.command.deliver", AsyncMock(side_effect=send)) as deliver:
+            await asyncio.gather(
+                self.cog.deliver_join(1, 6, 1000), self.cog.deliver_join(1, 6, 1000)
+            )
+        deliver.assert_awaited_once()
+        self.assertEqual(deliver.call_args.args[1], "journey")
+        self.assertEqual(deliver.call_args.args[4], {"owner": 6})
+        previous.delete.assert_awaited_once()
+        self.assertEqual(await self.store.journey_post(1), (21, 102))
+        self.assertEqual(await self.store.joins(), [])
+
+    async def test_failed_journey_delivery_is_retried_without_deleting_previous_panel(self):
+        config = self.config | dict(initial_channel=21, journey_routes={"initial_channel": 21})
+        await self.store.save(1, self.revision, config)
+        member = SimpleNamespace(
+            id=6, guild=self.guild, joined_at=datetime.fromtimestamp(1000, UTC)
+        )
+        self.guild.fetch_member = AsyncMock(return_value=member)
+        previous = SimpleNamespace(delete=AsyncMock())
+        self.guild.get_channel = Mock(
+            return_value=SimpleNamespace(id=21, get_partial_message=Mock(return_value=previous))
+        )
+        self.cog.entry_role = AsyncMock()
+        await self.store.save_journey_post(1, 21, 101)
+        await self.store.enqueue_join(member)
+        with patch(
+            "ky_bot.verification.command.deliver", AsyncMock(side_effect=ValueError("Unavailable"))
+        ):
+            await self.cog.deliver_join(1, 6, 1000)
+        previous.delete.assert_not_awaited()
+        self.assertEqual(await self.store.journey_post(1), (21, 101))
+        self.assertTrue(await self.store.pending_join(1, 6, 1000))
+        self.assertFalse(await self.store.pending_join(1, 6, 2000))
+
+    async def test_new_destination_drafts_do_not_enable_join_reposts(self):
+        await self.store.save(1, self.revision, self.config | dict(initial_channel=21))
+        member = SimpleNamespace(
+            id=6, guild=self.guild, joined_at=datetime.fromtimestamp(1000, UTC)
+        )
+        self.guild.fetch_member = AsyncMock(return_value=member)
+        self.cog.entry_role = AsyncMock()
+        self.cog.post_journey = AsyncMock()
+        await self.store.enqueue_join(member)
+        await self.cog.deliver_join(1, 6, 1000)
+        self.cog.entry_role.assert_awaited_once()
+        self.cog.post_journey.assert_not_awaited()
+
+    async def test_publish_sends_both_panels_and_freezes_new_destination_links(self):
+        config = self.config | dict(initial_channel=21, role_channel=22)
+        self.guild.get_channel = lambda key: SimpleNamespace(id=key)
+        calls = []
+
+        async def send(channel, key, published, guild, *args, **kwargs):
+            calls.append(key)
+            if key == "welcome":
+                self.assertTrue(navigation_controls(key, published, guild)[0].url.endswith("/22"))
+                return SimpleNamespace(id=200)
+            self.assertTrue(navigation_controls(key, published, guild)[0].url.endswith("/20/200"))
+            return SimpleNamespace(id=201)
+
+        with (
+            patch("ky_bot.verification.permissions.validate_setup", AsyncMock()),
+            patch("ky_bot.verification.command.deliver", AsyncMock(side_effect=send)),
+            patch.object(self.tickets_store, "listed", AsyncMock(return_value=[])),
+        ):
+            await self.cog.publish(self.guild, SimpleNamespace(id=8), self.revision, config)
+        self.assertEqual(calls, ["welcome", "journey"])
+        _, saved = await self.store.config(1)
+        self.assertEqual(saved["journey_routes"]["role_channel"], 22)
+        self.assertEqual(saved["journey_routes"]["panel"], 200)
+        self.assertEqual(await self.store.journey_post(1), (21, 201))
+
+    async def test_clearing_initial_channel_removes_tracked_entry_panel(self):
+        previous = SimpleNamespace(delete=AsyncMock())
+        self.guild.get_channel = Mock(
+            return_value=SimpleNamespace(get_partial_message=Mock(return_value=previous))
+        )
+        await self.store.save_journey_post(1, 21, 201)
+        await self.cog.post_journey(self.guild, self.config)
+        previous.delete.assert_awaited_once()
+        self.assertEqual(await self.store.journey_post(1), (0, 0))
 
     async def test_transcript_retains_component_panels_and_attachment_links(self):
         channel = SimpleNamespace(guild=SimpleNamespace(filesize_limit=8_000_000))
@@ -500,16 +663,23 @@ class PermissionTests(unittest.IsolatedAsyncioTestCase):
         guild = SimpleNamespace(
             channels=channels,
             me=SimpleNamespace(guild_permissions=SimpleNamespace(manage_channels=True)),
-            get_channel=lambda key: channels[0],
+            get_channel=lambda key: next((c for c in channels if c.id == key), None),
         )
         cog = SimpleNamespace(
             roles=SimpleNamespace(checked_roles=AsyncMock(return_value=[entry, verified]))
         )
-        await apply_gate(cog, guild, SimpleNamespace(id=8), configuration())
-        for channel in channels:
-            args = channel.set_permissions.call_args
-            self.assertIs(args.args[0], entry)
-            self.assertEqual(args.kwargs["overwrite"].view_channel, channel.id == 20)
+        for config, permitted in (
+            (configuration(), {20}),
+            (configuration() | dict(initial_channel=21, role_channel=22), {20, 21}),
+        ):
+            with self.subTest(permitted=permitted):
+                await apply_gate(cog, guild, SimpleNamespace(id=8), config)
+                for channel in channels:
+                    args = channel.set_permissions.call_args
+                    self.assertIs(args.args[0], entry)
+                    overwrite = args.kwargs["overwrite"]
+                    self.assertEqual(overwrite.view_channel, channel.id in permitted)
+                    self.assertFalse(overwrite.send_messages)
 
     async def test_conflicting_role_allow_detected(self):
         channel = SimpleNamespace(

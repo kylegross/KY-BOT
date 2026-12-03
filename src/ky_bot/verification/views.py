@@ -15,6 +15,7 @@ from .model import PANELS, design
 
 PAGES = dict(
     home="WELCOME & VERIFICATION",
+    journey="WELCOME JOURNEY",
     roles="ROLES & ACCESS",
     rules="RULES SETUP",
     tickets="VERIFICATION TICKETS",
@@ -94,6 +95,11 @@ class Admin(Panel):
         if page == "home":
             for key, description in (
                 (
+                    "journey",
+                    "Set the initial welcome channel, verification destination "
+                    "and role-selection destination.",
+                ),
+                (
                     "roles",
                     "Choose entry and verified roles, staff access and newcomer channel "
                     "permissions.",
@@ -118,6 +124,32 @@ class Admin(Panel):
                 self.row(
                     PAGES[key], description, "Manage" if key != "review" else "Review", self.go(key)
                 )
+        elif page == "journey":
+            self.channel(
+                "initial_channel", "Initial welcome channel · repost on every join", optional=True
+            )
+            self.channel("channel", "Read rules & verify destination")
+            self.channel(
+                "role_channel", "Role-selection destination · after approval", optional=True
+            )
+            self.row(
+                "GUIDED JOURNEY PANEL",
+                "Customize all three steps, the header, footer, artwork and description.",
+                "Customize",
+                self.go("design", "journey"),
+            )
+            self.row(
+                "VERIFICATION PANEL",
+                "Customize the verification message and its role-selection link.",
+                "Customize",
+                self.go("design", "welcome"),
+            )
+            self.text(
+                "**DELIVERY**\n-# Publish & Enable applies your panel designs. "
+                "Each new member moves the welcome journey panel to the bottom "
+                "of the initial channel. "
+                "The previous copy is removed after the new one is sent."
+            )
         elif page == "roles":
             self.role("entry_role", "Entry role given when a member joins", multiple=False)
             self.role("verified_role", "Verified role given after approval", multiple=False)
@@ -131,7 +163,8 @@ class Admin(Panel):
             )
             self.row(
                 "NEWCOMER ACCESS",
-                "Restrict only the selected entry role to the welcome and optional rules channels. "
+                "Restrict only the selected entry role to the initial welcome, "
+                "verification and optional rules channels. "
                 "Existing members and other role permissions are preserved. Review other "
                 "autoroles for conflicting grants.",
                 "Apply access",
@@ -276,6 +309,13 @@ class Admin(Panel):
                 "Edit",
                 self.edit_controls,
             )
+            if selected in {"welcome", "onboarding", "approved"}:
+                self.row(
+                    "ROLE NAVIGATION",
+                    "Customize the role-selection button label and emoji.",
+                    "Edit",
+                    self.edit_role_navigation,
+                )
             styles = discord.ui.Select(
                 placeholder="Button style",
                 options=[
@@ -436,15 +476,16 @@ class Admin(Panel):
 
         self.picker(control, choose)
 
-    def channel(self, key, placeholder):
+    def channel(self, key, placeholder, *, optional=False):
         control = discord.ui.ChannelSelect(
             placeholder=placeholder,
             channel_types=[discord.ChannelType.text],
+            min_values=0 if optional else 1,
             default_values=[discord.Object(id=self.config[key])] if self.config[key] else [],
         )
 
         async def choose(i):
-            await self.commit(i, **{key: control.values[0].id})
+            await self.commit(i, **{key: control.values[0].id if control.values else 0})
 
         self.picker(control, choose)
 
@@ -595,6 +636,41 @@ class Admin(Panel):
             )
         )
 
+    async def edit_role_navigation(self, i):
+        spec = design(self.config, self.selected, published=False)
+
+        async def save(event, values):
+            from ky_bot.admin_functions.autoreact.service import parse_emojis
+
+            emoji = values["roles_button_emoji"].strip()
+            emojis = parse_emojis(emoji, event.guild) if emoji else []
+            if len(emojis) > 1:
+                raise ValueError("Choose one role navigation emoji.")
+            spec.update(values, roles_button_emoji=emojis[0] if emojis else None)
+            await self.save_panel(event, spec)
+
+        await i.response.send_modal(
+            Edit(
+                self,
+                "Role navigation button",
+                [
+                    (
+                        "roles_button_label",
+                        "Role-selection button label",
+                        spec["roles_button_label"],
+                        80,
+                    ),
+                    (
+                        "roles_button_emoji",
+                        "Role-selection emoji · optional",
+                        spec["roles_button_emoji"] or "",
+                        100,
+                    ),
+                ],
+                save,
+            )
+        )
+
     async def preview(self, i):
         from .panels import button as member_button
         from .panels import render_panel
@@ -607,7 +683,9 @@ class Admin(Panel):
             self.selected,
             config,
             i.guild,
-            controls=[member_button("0" * 32, "start", design(config, self.selected))],
+            controls=[]
+            if self.selected == "journey"
+            else [member_button("0" * 32, "start", design(config, self.selected))],
             preview=True,
         )
         back = button("Back", self.go("design", self.selected))

@@ -9,6 +9,8 @@ from ky_bot.askdm.store import Store as Connection
 from .model import defaults, validate
 
 SCHEMA = (
+    "CREATE TABLE IF NOT EXISTS verification_journey_posts (guild BIGINT PRIMARY KEY, "
+    "channel BIGINT NOT NULL, message BIGINT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS verification_settings (guild BIGINT PRIMARY KEY, "
     "revision TEXT NOT NULL, data TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS verification_joins (guild BIGINT NOT NULL, member BIGINT "
@@ -62,6 +64,28 @@ class Store(Connection):
                 "VALUES (?,?,?,0) ON CONFLICT(guild,member) DO UPDATE SET "
                 "joined=excluded.joined,retry_at=0,error=''",
                 (member.guild.id, member.id, joined),
+            )
+
+    async def pending_join(self, guild, member, joined):
+        async with self.lock:
+            row = await self.execute(
+                "SELECT joined FROM verification_joins WHERE guild=? AND member=?", (guild, member)
+            )
+            return row is not None and (joined is None or abs(row[0] - joined) < 1)
+
+    async def journey_post(self, guild):
+        async with self.lock:
+            row = await self.execute(
+                "SELECT channel,message FROM verification_journey_posts WHERE guild=?", (guild,)
+            )
+            return tuple(row) if row else (0, 0)
+
+    async def save_journey_post(self, guild, channel, message):
+        async with self.transaction(guild):
+            await self.execute(
+                "INSERT INTO verification_journey_posts VALUES (?,?,?) ON CONFLICT(guild) "
+                "DO UPDATE SET channel=excluded.channel,message=excluded.message",
+                (guild, channel, message),
             )
 
     async def joins(self):

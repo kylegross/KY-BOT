@@ -6,7 +6,40 @@ from ky_bot.tickets.threads import validate_parent
 
 
 def allowed_channels(config):
-    return {config["channel"]} | ({config["rules_channel"]} if config["public_rules"] else set())
+    return ({config["channel"], config.get("initial_channel", 0)} - {0}) | (
+        {config["rules_channel"]} if config["public_rules"] else set()
+    )
+
+
+def validate_destinations(guild, config):
+    for key in ("initial_channel", "role_channel", "landing_channel"):
+        if not config.get(key):
+            continue
+        channel = guild.get_channel(config[key])
+        if not isinstance(channel, discord.TextChannel):
+            raise ValueError("Choose a text channel in this server for each welcome destination.")
+        if key == "initial_channel":
+            if channel.id == config["channel"]:
+                raise ValueError("Choose separate initial welcome and verification channels.")
+            permissions = channel.permissions_for(guild.me)
+            if not all(
+                getattr(permissions, p)
+                for p in (
+                    "view_channel",
+                    "send_messages",
+                    "attach_files",
+                    "embed_links",
+                    "read_message_history",
+                )
+            ):
+                raise ValueError(
+                    "KY BOT needs viewing, sending, history, embeds and files "
+                    "in the initial welcome channel."
+                )
+        if key == "role_channel" and channel.id in allowed_channels(config):
+            raise ValueError(
+                "Choose a role-selection channel separate from newcomer welcome and rules channels."
+            )
 
 
 def validate_log(channel, roles):
@@ -40,6 +73,7 @@ def validate_log(channel, roles):
 
 
 async def validate_setup(cog, guild, actor, config):
+    validate_destinations(guild, config)
     await cog.roles.checked_roles(
         guild, actor.id, [config["entry_role"], config["verified_role"]], public=True
     )
@@ -70,6 +104,7 @@ async def validate_setup(cog, guild, actor, config):
 
 
 async def apply_gate(cog, guild, actor, config):
+    validate_destinations(guild, config)
     roles = await cog.roles.checked_roles(
         guild, actor.id, [config["entry_role"], config["verified_role"]], public=True
     )
