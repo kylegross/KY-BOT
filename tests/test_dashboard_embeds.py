@@ -82,6 +82,7 @@ class DashboardEmbedTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_editor_get_and_preview_do_not_create_drafts(self):
+        self.assertEqual(new_data()["title_style"], "decorative")
         response = await self.client.get(BASE)
         self.assertEqual(response.status, 200)
         html = await response.text()
@@ -90,7 +91,9 @@ class DashboardEmbedTests(unittest.IsolatedAsyncioTestCase):
         self.assertLess(html.index("data-embed-preview"), html.index('<form method="post"'))
         preview = await self.post(self.fields(), path=BASE + "/preview")
         self.assertEqual(preview.status, 200, await preview.text())
-        self.assertIn("Hello", (await preview.json())["html"])
+        html = (await preview.json())["html"]
+        self.assertIn("data:image/png;base64,", html)
+        self.assertIn("Welcome", html)
         self.assertEqual(await self.store.listing(1), [])
         self.cog.post.assert_not_awaited()
 

@@ -49,6 +49,8 @@ def resolved_palette(value):
         else tuple(round(c * 0.16) for c in base),
         accent=ImageColor.getrgb(raw["accent"])
         if raw["accent"]
+        else base
+        if saturation < 0.18
         else rgb(hue + 0.13, max(0.25, saturation * 0.75), max(0.85, brightness)),
     )
 

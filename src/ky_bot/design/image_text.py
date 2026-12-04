@@ -7,12 +7,19 @@ from PIL import Image, ImageDraw
 
 def metallic_ink(mask, style, color=None):
     from .footers import metal
-    from .metallic import using_palette
+    from .metallic import active_palette, using_palette
     from .text_colour import text_colour
 
     color = text_colour(color)
     if color:
-        with using_palette({"base": color}):
+        from PIL import ImageColor
+
+        palette = active_palette()
+        if palette and palette["base"] == ImageColor.getrgb(color):
+            return metal(mask, "dark_silver")
+        # A chosen text color must not introduce an unrelated shimmer hue.
+        # Keep the explicitly selected palette above, or use the text color itself.
+        with using_palette({"base": color, "accent": color}):
             return metal(mask, "dark_silver")
     return metal(mask, style)
 
@@ -36,8 +43,11 @@ def add_image_text(raw, text, kind, style="silver_neon", color=None):
     if kind == "header":
         pen = ImageDraw.Draw(image)
         gap = max(3, min(14, height // 24))
+        bounds = mask.getbbox()
+        rule_left = left + (bounds[0] if bounds else 0)
+        rule_right = left + (bounds[2] - 1 if bounds else mask.width - 1)
         for y in (top - gap, top + mask.height + gap):
-            pen.line((left, y, left + mask.width, y), fill=color or COLOURS[style], width=1)
+            pen.line((rule_left, y, rule_right, y), fill=color or COLOURS[style], width=1)
     output = io.BytesIO()
     image.save(output, "PNG")
     return output.getvalue()

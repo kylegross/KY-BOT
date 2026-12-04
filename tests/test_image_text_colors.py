@@ -2,7 +2,7 @@ import base64
 import io
 import unittest
 
-from PIL import Image
+from PIL import Image, ImageColor
 
 from ky_bot.confessions.appearance import configured_artwork
 from ky_bot.confessions.store import defaults as confession_defaults
@@ -29,6 +29,47 @@ def attachments(files):
 
 
 class ImageTextColorTests(unittest.TestCase):
+    def test_silver_text_does_not_gain_a_purple_shimmer(self):
+        from ky_bot.design.metallic import using_palette
+
+        mask = Image.new("L", (180, 60), 255)
+        ink = metallic_ink(mask, "silver_neon", "#D6E2F3")
+        self.assertTrue(
+            all(green >= red for red, green, blue, alpha in ink.get_flattened_data() if alpha)
+        )
+        self.assertGreater(len(set(ink.get_flattened_data())), 30)
+        with using_palette({"base": "#D6E2F3"}):
+            custom = metallic_ink(mask, "silver_neon", "#D6E2F3")
+        self.assertTrue(
+            all(green >= red for red, green, blue, alpha in custom.get_flattened_data() if alpha)
+        )
+
+    def test_lettering_keeps_explicit_palette_highlight_and_shimmer(self):
+        from ky_bot.design.metallic import using_palette
+
+        mask = Image.new("L", (180, 60), 255)
+        with using_palette({"base": "#D6E2F3", "highlight": "#FFFFFF", "accent": "#D6E2F3"}):
+            neutral = metallic_ink(mask, "silver_neon", "#D6E2F3")
+        with using_palette({"base": "#D6E2F3", "highlight": "#FF88CC", "accent": "#9F44FF"}):
+            customized = metallic_ink(mask, "silver_neon", "#D6E2F3")
+        self.assertNotEqual(neutral.tobytes(), customized.tobytes())
+
+    def test_header_rules_follow_the_actual_ky_bot_lettering_width(self):
+        from ky_bot.design.typography import text_mask
+
+        text, color = "YOUR HEADER", "#D6E2F3"
+        mask = text_mask(text, role="display", size=56, min_size=12, max_width=1152)
+        left, top = (1200 - mask.width) // 2, (280 - mask.height) // 2
+        bounds = mask.getbbox()
+        image = Image.open(io.BytesIO(add_image_text(png(), text, "header", color=color)))
+        for y in (top - 11, top + mask.height + 11):
+            pixels = [
+                x
+                for x in range(image.width)
+                if image.getpixel((x, y)) == ImageColor.getrgb(color) + (255,)
+            ]
+            self.assertEqual((pixels[0], pixels[-1]), (left + bounds[0], left + bounds[2] - 1))
+
     def test_custom_text_color_retains_metallic_shading_and_alpha(self):
         mask = Image.new("L", (180, 60), 210)
         ink = metallic_ink(mask, "silver_neon", "#7B2CBF")

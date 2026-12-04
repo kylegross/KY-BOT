@@ -49,6 +49,7 @@ def new_data():
         footer_finish="silver_neon",
         text_finish="silver_neon",
         color="D6E2F3",
+        title_style="decorative",
     )
 
 
@@ -318,7 +319,14 @@ class DashboardEmbeds:
             fields = await request.clone(client_max_size=32 * 1024 * 1024).post()
             row = await self.record(guild, fields.get("entry", ""))
             data = await asyncio.to_thread(parse, fields, row["draft"] if row else new_data())
-            view, files = await asyncio.to_thread(render, data)
+            example = copy.deepcopy(data)
+            if not example["title"]:
+                example.update(title="YOUR EMBED TITLE", title_style="decorative")
+            if example["header_mode"] != "none" and not example["header_title"]:
+                example["header_title"] = "YOUR HEADER"
+            if not example["body"]:
+                example["body"] = "Your message appears here as you make changes below."
+            view, files = await asyncio.to_thread(render, example)
             try:
                 return web.json_response(
                     dict(html=preview_html(view, files), color=str(view.children[0].accent_colour))
