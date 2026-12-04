@@ -152,7 +152,14 @@ class EditorAdapter:
 
         async def change_format(i):
             await i.response.defer()
-            await save(i, rules_list_style=formats.values[0])
+            changes = {"rules_list_style": formats.values[0]}
+            if session.row["rules"] is None:
+                changes["rules_list"] = [
+                    line.strip()
+                    for line in session.row["draft"]["body"].splitlines()
+                    if line.strip()
+                ]
+            await save(i, **changes)
 
         formats.callback = change_format
         view.panel.add_item(discord.ui.ActionRow(formats))

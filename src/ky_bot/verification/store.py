@@ -11,7 +11,8 @@ from .model import defaults, validate
 SCHEMA = (
     "CREATE TABLE IF NOT EXISTS verification_rule_acceptances (guild BIGINT NOT NULL, "
     "member BIGINT NOT NULL, generation TEXT NOT NULL, joined DOUBLE PRECISION NOT NULL, "
-    "accepted DOUBLE PRECISION NOT NULL, state TEXT NOT NULL, PRIMARY KEY(guild,member,generation,joined))",
+    "accepted DOUBLE PRECISION NOT NULL, state TEXT NOT NULL, "
+    "PRIMARY KEY(guild,member,generation,joined))",
     "CREATE TABLE IF NOT EXISTS verification_permission_changes (id TEXT PRIMARY KEY, "
     "guild BIGINT NOT NULL, channel BIGINT NOT NULL, role BIGINT NOT NULL, actor BIGINT, "
     "created DOUBLE PRECISION NOT NULL, before_data TEXT NOT NULL, after_data TEXT, "
@@ -34,7 +35,8 @@ class Store(Connection):
             if state:
                 await self.execute(
                     "INSERT INTO verification_rule_acceptances VALUES(?,?,?,?,?,?) "
-                    "ON CONFLICT(guild,member,generation,joined) DO UPDATE SET state=excluded.state",
+                    "ON CONFLICT(guild,member,generation,joined) "
+                    "DO UPDATE SET state=excluded.state",
                     (guild, member, generation, joined, time.time(), state),
                 )
             return await self.execute(

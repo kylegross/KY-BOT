@@ -184,6 +184,27 @@ class WelcomeDashboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 400)
         self.assertIsNone((await self.store.dashboard_draft(1))[0])
 
+    async def test_permanent_rules_preview_has_no_acceptance_button(self):
+        data = editable(self.config)
+        data["rules_list"] = ["Be kind", "Respect privacy"]
+        response = await self.post(data=data, suffix="/preview", panel="rules")
+        result = await response.json()
+        self.assertEqual(response.status, 200, result)
+        self.assertIn("1. Be kind", result["html"])
+        self.assertNotIn("I have read and agree", result["html"])
+
+    async def test_rules_only_draft_and_preview_do_not_require_a_ticket(self):
+        data = editable(self.config)
+        data.update(require_staff=False, require_rules=True, staff_roles=[])
+        response = await self.post(data=data, suffix="/preview", panel="welcome")
+        result = await response.json()
+        self.assertEqual(response.status, 200, result)
+        self.assertIn("Read rules &amp; enter", result["html"])
+        response = await self.post(data=data)
+        self.assertEqual(response.status, 200, await response.json())
+        self.assertFalse((await self.store.dashboard_draft(1))[2]["require_staff"])
+        self.assertEqual(await self.store.config(1), (self.source, self.config))
+
     async def test_foreign_ids_and_editable_log_design_are_rejected(self):
         for change in ({"channel": "999"}, {"staff_roles": ["999"]}, {"panels": {"log": {}}}):
             data = editable(self.config)

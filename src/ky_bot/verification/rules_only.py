@@ -32,7 +32,9 @@ async def enter(cog, i, generation, *, accepted=False):
             return await send_private(i, "You already have access to the server.")
         if not record:
             await cog.entry_role(member, config)
-            audit_member(await i.guild.fetch_member(member.id), config)
+            member = await i.guild.fetch_member(member.id)
+            ids = {role.id for role in member.roles}
+            audit_member(member, config)
         if not accepted:
             spec = design(config, "rules")
             view, files = render_panel(

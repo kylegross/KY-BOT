@@ -509,6 +509,7 @@ class Verification(commands.Cog):
     async def publish_rules(self, guild, actor, expected, draft=None):
         """Publish permanent rules without enabling verification or changing channel access."""
         from ky_bot.confessions.command import destination
+
         from .model import rules_body, validate
 
         current, live = await self.store.config(guild.id)

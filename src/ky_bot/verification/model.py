@@ -104,7 +104,7 @@ PANEL_INTRODUCTIONS = {
     "journey": "A few simple steps, then make yourself at home.",
     "welcome": "Read the rules, meet the team, and get ready to join in.",
     "onboarding": "A private space to complete your welcome and verification.",
-    "rules": "Read these guidelines before requesting staff review.",
+    "rules": "Please read and follow these server rules.",
     "ticket": "Your verification team will continue the conversation here.",
     "reminder": "Your next step is waiting whenever you are ready.",
     "approved": "You are ready to choose your roles and make yourself at home.",
@@ -199,7 +199,13 @@ def design(config, key, *, published=True):
     saved = source.get(key, {})
     value.update({k: v for k, v in saved.items() if k != "appearance"})
     value["appearance"].update(copy.deepcopy(saved.get("appearance", {})))
+    if key == "rules" and value["introduction"] == (
+        "Read these guidelines before requesting staff review."
+    ):
+        value["introduction"] = PANEL_INTRODUCTIONS["rules"]
     if not config.get("require_staff", True):
+        if key == "welcome" and value["introduction"] == PANEL_INTRODUCTIONS["welcome"]:
+            value["introduction"] = "Read the rules and get ready to join in."
         if key in {"welcome", "journey"} and value["button_label"] == PANELS[key][2]:
             value["button_label"] = "Read rules & enter"
         if key == "welcome" and value["appearance"]["body"] in {PANELS[key][1], NAMED.get(key)}:

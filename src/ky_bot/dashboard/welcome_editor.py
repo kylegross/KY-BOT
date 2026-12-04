@@ -98,7 +98,14 @@ def panel_editor(guild, spec, panel_key, palettes=None):
     content += field(
         "panel.appearance.title", "Message title · optional", appearance["title"], maximum=200
     )
-    content += area("panel.appearance.body", "Message", appearance["body"])
+    if panel_key == "rules":
+        content += (
+            '<p class="welcome-help">This is the same rules list used in onboarding and '
+            "the optional permanent rules post. Numbering is added automatically.</p>"
+            "<div data-panel-rules-host></div>"
+        )
+    else:
+        content += area("panel.appearance.body", "Message", appearance["body"])
     content += (
         '<p class="welcome-help">Placeholders: {member}, {server_name}, '
         "{entry_role}, {verified_role}, {welcome_channel}, "
@@ -163,6 +170,14 @@ def panel_editor(guild, spec, panel_key, palettes=None):
             spec["roles_button_label"],
             maximum=80,
         )
+    if panel_key == "rules":
+        button = field(
+            "panel.ack_label",
+            "Onboarding only · rules acceptance button",
+            spec["ack_label"],
+            maximum=80,
+        )
+        button += '<p class="welcome-help">The permanent rules post has no acceptance button.</p>'
     result += fold("Buttons", "Labels · Emoji selection · Style", button)
     return result
 
@@ -175,18 +190,21 @@ def editor(guild, config, revision, source, palettes=None):
     )
     channels += channel(guild, "channel", "Read rules & verify destination", config["channel"])
     channels += channel(
-        guild, "role_channel", "Role-selection destination · after approval", config["role_channel"]
+        guild,
+        "role_channel",
+        "Role-selection destination · after verification",
+        config["role_channel"],
     )
     channels += (
         '<p class="welcome-help">The welcome journey panel reposts on each'
         " join. Its previous copy is removed after the new copy sends "
         "successfully. Members see the role-selection button only after "
-        "approval.</p>"
+        "verification.</p>"
     )
     settings.append(
         fold(
             "Channels & destinations",
-            "Initial welcome → Verification → After approval",
+            "Initial welcome → Verification → Role selection",
             channels,
             opened=True,
         )
@@ -201,7 +219,13 @@ def editor(guild, config, revision, source, palettes=None):
         )
         + access
     )
-    access += roles(guild, "verified_role", "Verified role after approval", config["verified_role"])
+    access += (
+        '<p class="welcome-help">With staff verification off, members accept the rules and '
+        "receive the verified role immediately. No ticket or intake questions are required.</p>"
+    )
+    access += roles(
+        guild, "verified_role", "Verified role after verification", config["verified_role"]
+    )
     access += roles(guild, "staff_roles", "Verification staff role(s)", config["staff_roles"])
     access += (
         '<div class="setting-actions"><button class="button" type="button"'
@@ -217,6 +241,7 @@ def editor(guild, config, revision, source, palettes=None):
         "Require rules agreement before entry or staff review",
         config["require_rules"],
     )
+    rules += "<div data-rules-list-home><div data-rules-list-controls>"
     rules += select(
         "config.rules_list_style",
         "List format",
@@ -243,6 +268,8 @@ def editor(guild, config, revision, source, palettes=None):
         maximum=3000,
         rows=6,
     )
+    rules += '</div><p class="welcome-help" data-rules-list-moved hidden>'
+    rules += "The same rules list is available in Panel Design → Server Rules.</p></div>"
     rules += toggle(
         "config.public_rules", "Publish an optional permanent rules panel", config["public_rules"]
     )
@@ -281,14 +308,23 @@ def editor(guild, config, revision, source, palettes=None):
         maximum=15000,
     )
     ticket += (
+        '<p class="welcome-help" data-ticket-mode-note>'
+        "These settings apply only when staff verification is on. They stay saved if you "
+        "choose rules-only entry.</p>"
         '<p class="welcome-help">Completed tickets archive after 12 hours.'
         " Untouched tickets archive after 24 hours. Expiration notices go "
         "to the member by DM. Staff tools remain available in the private "
         "thread.</p>"
     )
     settings.append(
-        fold("Intake questions", "Numbered · Up to five", questions, opened=True)
+        '<p class="welcome-help" data-rules-only-note hidden>Rules-only entry is selected. '
+        "Members read and accept the rules, then receive the verified role immediately. "
+        "No questions, staff review, or verification thread are needed. "
+        "Continue to Panel Design to customize their messages.</p>"
+        "<div data-staff-ticket-settings>"
+        + fold("Intake questions", "Numbered · Up to five", questions, opened=True)
         + fold("Staff tools & timing", "Saved replies · Reminder · Archive behavior", ticket)
+        + "</div>"
     )
 
     options = [
@@ -305,12 +341,13 @@ def editor(guild, config, revision, source, palettes=None):
     settings.append(panel_picker)
     logs = toggle(
         "config.log_enabled",
-        "Save verification conversations and staff logs",
+        "Save verification records and ticket transcripts",
         config["log_enabled"],
     )
     logs += channel(guild, "log_channel", "Private verification log channel", config["log_channel"])
     logs += (
-        '<p class="welcome-help">Optional. The log uses KY BOT’s fixed '
+        '<p class="welcome-help">Optional. Rules-only entry records acceptance; '
+        "staff verification also saves ticket conversations. The log uses KY BOT’s fixed "
         "staff-log styling. Failed transcript delivery keeps the thread "
         'open for retry.</p><div class="setting-actions"><button class="button" type="button" '
         'data-welcome-action="check-log">Check log privacy</button></div>'
@@ -354,7 +391,8 @@ def editor(guild, config, revision, source, palettes=None):
         '<button class="button primary" type="button" data-continue>'
         'Continue to Roles &amp; Rules →</button><button class="button primary" '
         'name="action" value="publish" data-publish hidden>Publish welcome setup</button>'
-        '<p class="welcome-help">Nothing is published until the final step.</p></div></form>'
+        '<p class="welcome-help">Save Draft keeps changes private. Publish welcome setup '
+        "enables onboarding. Publish permanent rules posts only the rules.</p></div></form>"
         '<button class="button" type="button" data-welcome-action="reset" '
         "data-reset-draft hidden>Discard draft and reload latest settings</button>"
         '<p data-welcome-status role="status"></p></article>'

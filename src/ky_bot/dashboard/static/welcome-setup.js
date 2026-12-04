@@ -12,6 +12,27 @@
     ['Panel Design', 'Customize your panels', 'Choose a panel and edit it below its live preview.'],
     ['Logs & Publish', 'Logging & publishing', 'Choose optional private logging, then publish your setup.'],
   ];
+  function syncMode() {
+    const staff = form.querySelector('[name="config.require_staff"]').checked;
+    const agreement = form.querySelector('[name="config.require_rules"]');
+    if (!staff) agreement.checked = true;
+    agreement.disabled = !staff;
+    root.querySelector('[data-staff-ticket-settings]').hidden = !staff;
+    root.querySelector('[data-rules-only-note]').hidden = staff;
+    steps[2] = staff
+      ? ['Questions & Tickets', 'Questions & ticket behavior', 'Add up to five questions and configure reminders.']
+      : ['Entry Flow', 'Rules-only entry', 'Members accept the rules and receive access directly.'];
+    root.querySelector('[data-step="2"] span').textContent = steps[2][0];
+    const picker = root.querySelector('[name="panel_key"]');
+    const ticketPanels = ['onboarding', 'ticket', 'reminder', 'denied', 'expired'];
+    for (const option of picker.options) {
+      option.hidden = option.disabled = !staff && ticketPanels.includes(option.value);
+    }
+    if (!staff && ticketPanels.includes(selectedPanel)) {
+      picker.value = 'welcome'; loadPanel('welcome');
+    }
+    return staff;
+  }
   const get = (obj, path) => path.split('.').reduce((value, part) => value?.[part], obj);
   function set(obj, path, value) {
     const parts = path.split('.'); let cursor = obj;
@@ -77,6 +98,8 @@
     });
   }
   function loadPanel(key) {
+    const rulesControls = root.querySelector('[data-rules-list-controls]');
+    root.querySelector('[data-rules-list-home]').prepend(rulesControls);
     selectedPanel = key;
     const template = root.querySelector(`[data-panel-template="${key}"]`);
     root.querySelector('[data-panel-editor]').replaceChildren(template.content.cloneNode(true));
@@ -88,11 +111,7 @@
       if (input.type === 'checkbox') input.checked = Boolean(value);
       else if (input.type !== 'file' && input.type !== 'hidden') input.value = value ?? '';
     }
-    if (key === 'rules') {
-      const body = root.querySelector('[name="panel.appearance.body"]');
-      body.value = config.rules_list.join('\n');
-      body.closest('label').firstChild.textContent = 'Rules · one rule per line';
-    }
+    positionRules();
     const saved = root.querySelector('[data-saved-colors]');
     for (const [name, color] of Object.entries(config.panels[key].appearance.saved_colors)) {
       saved?.add(new Option(name, color));
@@ -100,6 +119,12 @@
     customSections();
     // Let the shared dashboard color controls initialize newly inserted fields.
     root.dispatchEvent(new CustomEvent('welcome:panel-loaded', {bubbles: true}));
+  }
+  function positionRules() {
+    const inPanel = step === 3 && selectedPanel === 'rules';
+    const host = root.querySelector(inPanel ? '[data-panel-rules-host]' : '[data-rules-list-home]');
+    host.prepend(root.querySelector('[data-rules-list-controls]'));
+    root.querySelector('[data-rules-list-moved]').hidden = !inPanel;
   }
   function body(action) {
     const data = new FormData(); data.set('welcome_config', JSON.stringify(flush()));
@@ -110,11 +135,12 @@
     if (step === 4) return;
     const request = ++serial; previewController?.abort(); previewController = new AbortController();
     try {
-      const panel = ['journey', 'rules', 'onboarding', selectedPanel][step];
+      const staff = syncMode();
+      const panel = ['journey', 'rules', staff ? 'onboarding' : 'welcome', selectedPanel][step];
       const data = body('preview'); data.set('panel', panel);
       const response = await fetch(root.dataset.base + '/preview', {method: 'POST', body: data, signal: previewController.signal});
       const result = await response.json();
-      if (request !== serial) return;
+      if (request !== serial || step === 4) return;
       if (!response.ok) throw new Error(result.error || 'The preview could not be updated.');
       const host = root.querySelector('[data-welcome-preview]'); host.innerHTML = result.html;
       host.style.setProperty('--accent', result.color);
@@ -125,6 +151,8 @@
   function go(index) {
     try { flush(); } catch (error) { message(error.message, true); return; }
     step = index;
+    syncMode();
+    positionRules();
     root.querySelectorAll('[data-step]').forEach(button => {
       if (Number(button.dataset.step) === step) button.setAttribute('aria-current', 'step');
       else button.removeAttribute('aria-current');
@@ -141,6 +169,7 @@
     preview();
   }
   async function save(action) {
+    clearTimeout(timer); ++serial; previewController?.abort();
     let data;
     try { data = body(action); } catch (error) { message(error.message, true); return; }
     const controls = [...root.querySelectorAll('button')]; controls.forEach(button => button.disabled = true);
@@ -157,16 +186,15 @@
     finally { controls.forEach(button => button.disabled = false); root.querySelector('[data-add-question]').disabled = root.querySelector('[data-questions]').children.length >= 5; }
   }
   root.addEventListener('input', event => {
-    if (event.target.name === 'rules_text' && selectedPanel === 'rules') {
-      root.querySelector('[name="panel.appearance.body"]').value = event.target.value;
-    } else if (event.target.name === 'panel.appearance.body' && selectedPanel === 'rules') {
-      form.querySelector('[name="rules_text"]').value = event.target.value;
-    }
     if (event.target.matches('input,textarea,select')) update();
   });
   root.addEventListener('accent-preview', update);
   root.addEventListener('change', event => {
     const input = event.target;
+    if (input.name === 'config.require_staff' && !input.checked) {
+      form.querySelector('[name="config.require_rules"]').checked = true;
+    }
+    if (input.name === 'config.require_staff') syncMode();
     if (input.name === 'panel_key') { flush(); loadPanel(input.value); preview(); return; }
     if (input.dataset.welcomeUpload !== undefined) {
       const file = input.files[0]; if (!file) return;

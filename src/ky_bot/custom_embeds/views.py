@@ -735,8 +735,6 @@ class Editor(Base):
                 ("body", "MESSAGE", "body_style"),
                 ("footer_text", "FOOTER TEXT", "footer_style"),
             ):
-                if key == "body" and getattr(s.cog, "structured_rules", False):
-                    continue
                 self.text(f"**{label} STYLE**\nApplies to this entire field.")
                 style_select = discord.ui.Select(
                     placeholder=f"Choose {label.lower()} style",
@@ -757,6 +755,8 @@ class Editor(Base):
 
                 style_select.callback = field_style
                 self.panel.add_item(discord.ui.ActionRow(style_select))
+                if key == "body" and getattr(s.cog, "structured_rules", False):
+                    continue
                 value = safe(data[key][:160]) if data[key] else "No text yet"
                 self.row(f"**{label}**\n{value}", button("Edit " + label.lower(), modal(key)))
             self.text("-# You can also enter Discord Markdown directly. Mentions never ping.")

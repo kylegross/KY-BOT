@@ -189,7 +189,7 @@ class DashboardWelcome:
                 raise ValueError("Choose a member-facing panel to preview.")
             config["published_panels"] = copy.deepcopy(config["panels"])
             controls = []
-            if key in {"welcome", "onboarding", "rules", "ticket"}:
+            if key in {"welcome", "onboarding", "ticket"}:
                 action = {
                     "welcome": "start",
                     "onboarding": "review",

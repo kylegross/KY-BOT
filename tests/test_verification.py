@@ -110,6 +110,49 @@ class VerificationTests(unittest.IsolatedAsyncioTestCase):
         _, saved = await self.store.config(1)
         self.assertEqual(saved["rules_list"], ["Be kind", "Respect privacy"])
         self.assertEqual((await adapter.get(1, "rules"))["draft"]["body"], row["draft"]["body"])
+
+    async def test_structured_rules_editor_fits_and_has_no_second_message_editor(self):
+        from ky_bot.custom_embeds.views import Editor, Session
+        from ky_bot.verification.editor import EditorAdapter
+
+        adapter = EditorAdapter(self.cog, None, 5, "rules")
+        session = Session(adapter, 5, 1, "rules", return_to=AsyncMock())
+        session.appearance_only = True
+        session.row = await adapter.store.get(1, "rules")
+        session.palettes = {}
+        for page in ("main", "content"):
+            session.page = page
+            view = Editor(session)
+            payload = str(view.to_components())
+            self.assertIn("Edit rules list", payload)
+            self.assertIn("Numbered: 1. 2. 3.", payload)
+            self.assertNotIn("Edit message", payload)
+            view.stop()
+
+    async def test_publish_permanent_rules_does_not_enable_or_reconfigure_onboarding(self):
+        live = self.config | {"enabled": False}
+        revision = await self.store.save(1, self.revision, live)
+        draft = copy.deepcopy(live) | {
+            "rules_channel": 50,
+            "rules_list": ["Be kind", "Respect privacy"],
+            "require_staff": False,
+            "entry_role": 99,
+        }
+        with (
+            patch("ky_bot.confessions.command.destination", return_value=SimpleNamespace(id=50)),
+            patch(
+                "ky_bot.verification.command.deliver",
+                new=AsyncMock(return_value=SimpleNamespace(id=200)),
+            ) as deliver,
+        ):
+            await self.cog.publish_rules(self.guild, SimpleNamespace(id=8), revision, draft)
+        _, saved = await self.store.config(1)
+        self.assertFalse(saved["enabled"])
+        self.assertTrue(saved["require_staff"])
+        self.assertEqual(saved["entry_role"], 10)
+        self.assertEqual(saved["rules_list"], ["Be kind", "Respect privacy"])
+        self.assertEqual(saved["rules_message"], 200)
+        self.assertEqual(deliver.call_args.kwargs["controls"], [])
         self.assertFalse(self.ticket["settings"]["user_close"])
 
     async def test_full_newcomer_journey_rules_intake_approval_and_archive(self):

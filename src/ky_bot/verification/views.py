@@ -121,6 +121,8 @@ class Admin(Panel):
                 ("active", "Review active newcomer tickets using KY BOT’s existing ticket tools."),
                 ("review", "Review permissions and publish or update the welcome panel."),
             ):
+                if key in {"tickets", "active"} and not config.get("require_staff", True):
+                    continue
                 self.row(
                     PAGES[key], description, "Manage" if key != "review" else "Review", self.go(key)
                 )
@@ -130,7 +132,7 @@ class Admin(Panel):
             )
             self.channel("channel", "Read rules & verify destination")
             self.channel(
-                "role_channel", "Role-selection destination · after approval", optional=True
+                "role_channel", "Role-selection destination · after verification", optional=True
             )
             self.row(
                 "GUIDED JOURNEY PANEL",
@@ -140,7 +142,8 @@ class Admin(Panel):
             )
             self.row(
                 "VERIFICATION PANEL",
-                "Customize the verification message and its role-selection link.",
+                "Customize the message members use to begin verification. "
+                "Role selection is shown only after verification.",
                 "Customize",
                 self.go("design", "welcome"),
             )
@@ -158,8 +161,9 @@ class Admin(Panel):
                 "Off: accept the rules and receive access directly.",
             )
             self.role("entry_role", "Entry role given when a member joins", multiple=False)
-            self.role("verified_role", "Verified role given after approval", multiple=False)
-            self.role("staff_roles", "Verification staff roles", multiple=True)
+            self.role("verified_role", "Verified role given after verification", multiple=False)
+            if config.get("require_staff", True) or config["log_enabled"]:
+                self.role("staff_roles", "Verification staff roles", multiple=True)
             self.channel("channel", "Welcome verification channel")
             self.row(
                 "CREATE WELCOME CHANNEL",
@@ -204,11 +208,17 @@ class Admin(Panel):
                 await self.commit(i, rules_list_style=formats.values[0])
 
             self.picker(formats, rule_format)
-            self.toggle(
-                "require_rules",
-                "RULES ACKNOWLEDGMENT",
-                "Require agreement before entering or requesting staff review.",
-            )
+            if config.get("require_staff", True):
+                self.toggle(
+                    "require_rules",
+                    "RULES ACKNOWLEDGMENT",
+                    "Require agreement before entering or requesting staff review.",
+                )
+            else:
+                self.text(
+                    "**RULES AGREEMENT REQUIRED**\n-# Members accept the rules to enter. "
+                    "Turn on staff verification in Roles & Access to use tickets instead."
+                )
             self.toggle(
                 "public_rules",
                 "PERMANENT RULES CHANNEL",
@@ -295,8 +305,8 @@ class Admin(Panel):
             self.toggle(
                 "log_enabled",
                 "VERIFICATION LOGGING",
-                "Save the full conversation before archiving. Failed delivery keeps the "
-                "thread open for retry.",
+                "Rules-only entry records acceptance. Staff verification saves the conversation "
+                "before archiving; failed delivery keeps the thread open for retry.",
             )
             self.channel("log_channel", "Private verification log channel")
             self.row(
@@ -318,6 +328,10 @@ class Admin(Panel):
                 discord.SelectOption(label=title.title(), value=key)
                 for key, (title, _, _) in PANELS.items()
                 if key not in {"archived", "log"}
+                and (
+                    config.get("require_staff", True)
+                    or key not in {"onboarding", "ticket", "reminder", "denied", "expired"}
+                )
             ]
             picker = discord.ui.Select(
                 placeholder="Choose the verification panel to customize", options=options
@@ -440,8 +454,13 @@ class Admin(Panel):
             self.text(
                 "**REVIEW & ENABLE**\n-# "
                 + ("Enabled" if config["enabled"] else "Not enabled")
-                + " · One private welcome ticket per newcomer. Entry role on join; "
-                "verified role after staff approval."
+                + (
+                    " · Staff review: one private ticket per newcomer. "
+                    "Verified role after approval."
+                    if config.get("require_staff", True)
+                    else " · Rules-only entry: members accept the rules and receive the "
+                    "verified role. No staff ticket is created."
+                )
             )
             self.row(
                 "CHECK ACCESS",
@@ -466,7 +485,15 @@ class Admin(Panel):
             "BACK",
             "Return to the previous menu.",
             "Back",
-            self.go("panels" if page == "design" else "home") if page != "home" else self.back,
+            self.go(
+                "rules"
+                if page == "design" and selected == "rules"
+                else "panels"
+                if page == "design"
+                else "home"
+            )
+            if page != "home"
+            else self.back,
         )
         if page != "home":
             self.row("COMMAND CENTER", "Return to the main Command Center.", "Home", self.home)
