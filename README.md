@@ -286,6 +286,11 @@ In the Discord Developer Portal, register the origin followed by
 `8080` when the variable is absent. The guide requests only the Discord
 `identify` scope. Its sessions expire after one hour or on restart.
 
+The website root redirects to `/dashboard/`. The Main Menu, Command Guide, and
+Help Center are public. Before login, the header shows **Log in to manage your server**
+in the server-picker position. After login, administrators can choose their servers
+from the dropdown. Server configuration and developer tools still require authorization.
+
 ## KY BOT typography
 
 VONCA is the standard for all designed visual text. Use Bold for display titles, Medium for

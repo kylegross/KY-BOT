@@ -443,24 +443,24 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         async with TestClient(TestServer(create_app(CONFIG, None))) as client:
             response = await client.get(ROOT)
             sign_in = await response.text()
-            self.assertIn("Sign in with Discord", sign_in)
-            self.assertLess(
-                sign_in.index("Sign in with Discord"), sign_in.index("+ Add KY BOT to Server")
-            )
+            self.assertIn("Log in to manage your server", sign_in)
+            masthead = sign_in.split('<header class="intro">', 1)[1].split("</header>", 1)[0]
+            self.assertIn('href="/dashboard/auth/login"', masthead)
+            self.assertNotIn('class="server-select"', sign_in)
+            self.assertNotIn('class="sign-out"', sign_in)
             self.assertIn(
                 f'href="https://discord.com/oauth2/authorize?client_id={CONFIG.client_id}" '
                 'target="_blank" rel="noopener noreferrer"',
                 sign_in,
             )
-            self.assertIn('src="art/ky-bot-banner.png"', sign_in)
-            self.assertIn('src="art/dashboard-title.png" alt="KY BOT Dashboard"', sign_in)
-            self.assertIn("manage KY BOT settings", sign_in)
+            self.assertIn('src="/dashboard/art/main-menu.png"', sign_in)
             self.assertEqual(response.headers["Cache-Control"], "no-store")
             response = await client.get(ROOT + "art/dashboard-title.png")
             self.assertEqual(response.content_type, "image/png")
             self.assertEqual(response.status, 200)
-            self.assertIn('value="' + CONFIG.origin + ROOT + '"', sign_in)
-            self.assertNotIn("Member Commands", sign_in)
+            self.assertIn("Member Commands", sign_in)
+            self.assertIn("Admin Commands", sign_in)
+            self.assertIn('alt="Help Center"', sign_in)
             response = await client.get(ROOT + "sign-in.js")
             self.assertEqual(response.status, 200)
 
@@ -541,4 +541,31 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.cookies[SESSION_COOKIE]["max-age"], "0")
             response = await client.get(ROOT, cookies=cookies)
             self.assertEqual(response.headers["Referrer-Policy"], "same-origin")
-            self.assertIn("Sign in with Discord", await response.text())
+            self.assertIn("Log in to manage your server", await response.text())
+
+    async def test_public_home_and_help_keep_server_management_private(self):
+        bot = SimpleNamespace(guilds=[], get_cog=lambda name: None)
+        async with TestClient(TestServer(create_app(CONFIG, None, bot))) as client:
+            root = await client.get("/", allow_redirects=False)
+            self.assertEqual(root.status, 303)
+            self.assertEqual(root.headers["Location"], ROOT)
+            for path in (ROOT, ROOT + "help?guide=member", ROOT + "help?guide=admin"):
+                response = await client.get(path, allow_redirects=False)
+                self.assertEqual(response.status, 200)
+                page = await response.text()
+                self.assertIn("Log in to manage your server", page)
+                self.assertNotIn('class="sign-out"', page)
+                self.assertNotIn('class="server-select"', page)
+                self.assertNotIn("Publish to Discord", page)
+                self.assertNotIn('href="/dashboard/developer', page)
+            for path in ("overview", "welcome", "custom-embeds", "tickets"):
+                response = await client.get(ROOT + "manage/456/" + path, allow_redirects=False)
+                self.assertEqual(response.status, 303)
+                self.assertEqual(response.headers["Location"], ROOT)
+            response = await client.get(ROOT + "?signin=failed")
+            page = await response.text()
+            self.assertIn('role="alert"', page)
+            self.assertIn("Member Commands", page)
+            self.assertIn("Please log in again", page)
+            response = await client.get(ROOT, cookies={SESSION_COOKIE: "invalid-session"})
+            self.assertIn("Log in to manage your server", await response.text())

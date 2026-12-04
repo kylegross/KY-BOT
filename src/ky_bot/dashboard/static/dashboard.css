@@ -428,7 +428,7 @@ article:target { border-color: var(--accent); }
   border: 0;
   background: none;
 }
-:is(.intro, .settings-heading) .server-picker:has(.server-select) {
+:is(.intro, .settings-heading) .server-picker:is(:has(.server-select), .guest-login) {
   --switcher-inset: 13px;
   display: flex;
   flex-wrap: wrap;

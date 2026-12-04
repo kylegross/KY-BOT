@@ -32,6 +32,7 @@ def sidebar(
     home_current=True,
     help_url=ROOT + "help",
     help_current="",
+    signed_in=True,
 ):
     help_nav = "".join(
         f'<a href="{help_url}?guide={key}"'
@@ -47,6 +48,15 @@ def sidebar(
         .replace("<!-- help navigation -->", help_nav)
         .replace("<!-- add bot -->", invite_button)
         .replace("<!-- server navigation -->", server_navigation)
+        .replace(
+            "<!-- authentication action -->",
+            (
+                f'<form class="sign-out" method="post" action="{ROOT}auth/logout">'
+                '<button class="button" type="submit">Sign out</button></form>'
+                if signed_in
+                else ""
+            ),
+        )
     )
 
 
@@ -82,13 +92,20 @@ def menu_headings(html):
     return re.sub(r"<(h[23])>([^<>]+)</\1>", style, html)
 
 
-def command_guide(sidebar_html, server_picker=""):
+def login_button():
+    return (
+        '<div class="server-picker server-picker-selected guest-login">'
+        f'<a class="button" href="{ROOT}auth/login">Log in to manage your server</a></div>'
+    )
+
+
+def command_guide(sidebar_html, server_picker="", *, notice=""):
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     return web.Response(
         text=menu_headings(
-            html.replace("<!-- dashboard sidebar -->", sidebar_html).replace(
-                "<!-- server selection -->", server_picker
-            )
+            html.replace("<!-- dashboard sidebar -->", sidebar_html)
+            .replace("<!-- server selection -->", server_picker)
+            .replace("<!-- dashboard notice -->", notice)
         ),
         content_type="text/html",
     )
@@ -116,9 +133,7 @@ async def response_headers(request, handler):
     if request.path.startswith(ROOT + "manage/") and request.path.endswith("/tickets"):
         response.headers["Content-Security-Policy"] = response.headers[
             "Content-Security-Policy"
-        ].replace(
-            "https://cdn.discordapp.com/icons/ https://cdn.discordapp.com/emojis/", "https:"
-        )
+        ].replace("https://cdn.discordapp.com/icons/ https://cdn.discordapp.com/emojis/", "https:")
     if isinstance(response, web.HTTPException):
         raise response
     return response
@@ -169,19 +184,16 @@ class Dashboard:
                 ),
                 picker,
             )
-        html = (STATIC / "signin.html").read_text(encoding="utf-8")
         notice = (
-            '<p role="alert">Discord sign-in could not be completed. Try again.</p>'
+            '<p class="settings-notice" role="alert">'
+            "Discord sign-in could not be completed. Please log in again.</p>"
             if request.query.get("signin") == "failed"
             else ""
         )
-        return web.Response(
-            text=(
-                html.replace("<!-- sign-in notice -->", notice)
-                .replace("<!-- add bot -->", self.install_button())
-                .replace("{{dashboard_url}}", self.settings.origin + ROOT)
-            ),
-            content_type="text/html",
+        return command_guide(
+            sidebar(invite_button=self.install_button(), signed_in=False),
+            login_button(),
+            notice=notice,
         )
 
     async def login(self, request):
@@ -278,6 +290,7 @@ def create_app(settings: DashboardSettings, http: ClientSession, bot=None) -> we
     async def guide_script(request):
         return web.FileResponse(STATIC / "command-guide.js")
 
+    app.router.add_get("/", dashboard_redirect)
     app.router.add_get("/dashboard", dashboard_redirect)
     app.router.add_get(ROOT, dashboard.index)
 
@@ -285,17 +298,19 @@ def create_app(settings: DashboardSettings, http: ClientSession, bot=None) -> we
         from .help_center import guide_key, help_center
 
         user = dashboard.session_user(request)
-        if user is None:
-            raise web.HTTPSeeOther(ROOT)
         key = guide_key(request)
         picker = (
-            dashboard.command_center.selector(user, help_guide=key)
+            login_button()
+            if user is None
+            else dashboard.command_center.selector(user, help_guide=key)
             if dashboard.command_center and dashboard.command_center.has_admin_servers(user)
             else ""
         )
         developer = (
             dashboard.developer_portal.navigation
-            if dashboard.developer_portal and await dashboard.developer_portal.available(user)
+            if user is not None
+            and dashboard.developer_portal
+            and await dashboard.developer_portal.available(user)
             else ""
         )
         navigation = sidebar(
@@ -303,6 +318,7 @@ def create_app(settings: DashboardSettings, http: ClientSession, bot=None) -> we
             invite_button=dashboard.install_button() if picker or developer else "",
             home_current=False,
             help_current=key,
+            signed_in=user is not None,
         )
         return help_center(key, navigation, picker)
 
