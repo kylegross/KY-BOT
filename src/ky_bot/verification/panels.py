@@ -63,7 +63,7 @@ def navigation_controls(key, config, guild, *, preview=False):
 def render_panel(key, config, guild, ticket=None, *, controls=(), preview=False):
     spec = design(config, key)
     data = copy.deepcopy(spec["appearance"])
-    if key == "rules" and (body := rules_body(config)) is not None:
+    if key in {"rules", "entry_rules"} and (body := rules_body(config)) is not None:
         data["body"] = body
     replacements = values(config, guild, ticket)
     for name in ("title", "header_title", "body", "footer_text", "footer_image_text"):
@@ -82,7 +82,7 @@ def render_panel(key, config, guild, ticket=None, *, controls=(), preview=False)
                 journey_steps[index] = steps
                 section["body"] = ""
     styled_rules = (
-        key == "rules"
+        key in {"rules", "entry_rules"}
         and config.get("rules_list") is not None
         and config.get("rules_list_style") != "plain"
     )

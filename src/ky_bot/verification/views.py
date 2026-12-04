@@ -18,6 +18,8 @@ PAGES = dict(
     journey="ENTRY OPTIONS & CHANNELS",
     roles="ROLES & ACCESS",
     rules="RULES SETUP",
+    private_rules="PRIVATE ONBOARDING RULES",
+    permanent_rules="PERMANENT RULES POST",
     tickets="VERIFICATION TICKETS",
     logging="VERIFICATION LOGS",
     panels="PANEL DESIGN",
@@ -84,6 +86,8 @@ class Admin(Panel):
     def __init__(self, cog, parent, revision, config, page, selected, tickets, notice, *, offset=0):
         super().__init__(artwork=True)
         self.cog, self.parent, self.revision, self.config = cog, parent, revision, config
+        if page in {"private_rules", "permanent_rules"}:
+            selected = "entry_rules" if page == "private_rules" else "rules"
         self.page, self.selected = page, selected
         self.offset = offset
         self.menu_path = (
@@ -243,8 +247,70 @@ class Admin(Panel):
             self.text("-# Rules list format")
             self.picker(formats, rule_format)
             self.row(
-                "RULES PANEL DESIGN",
-                "Customize the shared rules header, footer, text, and colors.",
+                "PRIVATE ONBOARDING RULES",
+                "Rules shown privately after a member clicks Read the rules in the entry channel.",
+                "Set up",
+                self.go("private_rules"),
+            )
+            self.row(
+                "PERMANENT RULES POST",
+                "Optional public reference post, separate from the private agreement panel.",
+                "Set up",
+                self.go("permanent_rules"),
+            )
+        elif page == "private_rules":
+            self.switch(
+                "require_rules",
+                "RULES CHECK",
+                "Members must read and agree before receiving access or staff review.",
+            )
+            self.text(
+                "Only the member sees these rules after clicking Read the rules on the "
+                "entry card in your secondary onboarding channel. With staff approval off, "
+                "agreeing assigns the member role and removes the entry role."
+            )
+            self.row(
+                "RULES LIST",
+                "Edit the rules shared with the permanent reference post.",
+                "Edit list",
+                self.edit_rules_list,
+            )
+            self.row(
+                "PRIVATE PANEL DESIGN",
+                "Customize the private rules header, footer and text.",
+                "Customize",
+                self.go("design", "entry_rules"),
+            )
+            self.row(
+                "AGREEMENT BUTTON",
+                "Choose the agreement label and optional emoji.",
+                "Edit",
+                self.edit_controls,
+            )
+            self.row(
+                "PREVIEW PRIVATE RULES", "Only you will see this preview.", "Preview", self.preview
+            )
+            self.row(
+                "PUBLIC ENTRY CARD",
+                "Customize the card members click to open the private rules.",
+                "Customize",
+                self.go("design", "welcome"),
+            )
+            self.row(
+                "APPLY CHANGES",
+                "Publish your saved panel changes to the entry card.",
+                "Go to publish",
+                self.go("review"),
+            )
+        elif page == "permanent_rules":
+            self.switch(
+                "public_rules",
+                "PERMANENT RULES POST",
+                "Publish a public reference post. This post has no agreement button.",
+            )
+            self.row(
+                "PERMANENT PANEL DESIGN",
+                "Customize the public rules header, footer and text.",
                 "Customize",
                 self.go("design", "rules"),
             )
@@ -344,7 +410,15 @@ class Admin(Panel):
             )
         elif page == "panels":
             options = [
-                discord.SelectOption(label=title.title(), value=key)
+                discord.SelectOption(
+                    label={
+                        "entry_rules": "Private onboarding rules",
+                        "rules": "Permanent rules post",
+                        "welcome": "Secondary-channel entry card",
+                        "journey": "Arrival welcome post",
+                    }.get(key, title.title()),
+                    value=key,
+                )
                 for key, (title, _, _) in PANELS.items()
                 if key not in {"archived", "log"}
                 and (
@@ -372,10 +446,10 @@ class Admin(Panel):
             self.text(
                 f"**{PANELS[selected][0]}**\n-# Changes save as drafts. "
                 + (
-                    "This is the shared rules post. Publish rules in Rules Setup posts it "
-                    "without a verification button. Verification adds its own acceptance control."
+                    "This public reference post has no agreement button. "
+                    "Private onboarding rules have their own design in Rules Setup."
                     if selected == "rules"
-                    else "Review & Enable applies them to published panels."
+                    else "On/Off & Publish applies them to published panels."
                 )
             )
             self.row(
@@ -386,9 +460,10 @@ class Admin(Panel):
                 self.edit_appearance,
             )
             self.row(
-                "DESCRIPTION & BUTTON",
-                "Centered italic description below the header, plus button wording, "
-                "emoji and style.",
+                "DESCRIPTION" if selected == "rules" else "DESCRIPTION & BUTTON",
+                "Centered italic description below the header."
+                if selected == "rules"
+                else "Centered italic description, button wording, emoji and style.",
                 "Edit",
                 self.edit_controls,
             )
@@ -413,7 +488,8 @@ class Admin(Panel):
                 spec["button_color"] = styles.values[0]
                 await self.save_panel(i, spec)
 
-            self.picker(styles, style)
+            if selected != "rules":
+                self.picker(styles, style)
             self.row(
                 "PRIVATE PREVIEW",
                 "Review this panel without publishing or changing member roles.",
@@ -511,7 +587,11 @@ class Admin(Panel):
             "Back",
             self.go(
                 "rules"
+                if page in {"private_rules", "permanent_rules"}
+                else "permanent_rules"
                 if page == "design" and selected == "rules"
+                else "private_rules"
+                if page == "design" and selected == "entry_rules"
                 else "panels"
                 if page == "design"
                 else "home"
@@ -578,7 +658,7 @@ class Admin(Panel):
             self.cog,
             i,
             self.parent,
-            page="rules",
+            page=self.page,
             notice="Permanent rules published. Verification settings were not enabled or changed.",
         )
 
@@ -758,14 +838,14 @@ class Admin(Panel):
         spec = design(self.config, self.selected, published=False)
 
         async def save(event, values):
-            if values["button_emoji"]:
+            if values.get("button_emoji"):
                 from ky_bot.admin_functions.autoreact.service import parse_emojis
 
                 emojis = parse_emojis(values["button_emoji"], event.guild)
                 if len(emojis) != 1:
                     raise ValueError("Choose one button emoji.")
                 values["button_emoji"] = emojis[0]
-            else:
+            elif "button_emoji" in values:
                 values["button_emoji"] = None
             spec.update(values)
             await self.save_panel(event, spec)
@@ -781,9 +861,28 @@ class Admin(Panel):
                         spec["introduction"],
                         250,
                     ),
-                    ("button_label", "Button label", spec["button_label"], 80),
-                    ("button_emoji", "Button emoji · optional", spec["button_emoji"] or "", 100),
-                    ("ack_label", "Rules acknowledgment button label", spec["ack_label"], 80),
+                    *(
+                        []
+                        if self.selected == "rules"
+                        else [
+                            (
+                                "ack_label" if self.selected == "entry_rules" else "button_label",
+                                "Agreement button label"
+                                if self.selected == "entry_rules"
+                                else "Button label",
+                                spec["ack_label"]
+                                if self.selected == "entry_rules"
+                                else spec["button_label"],
+                                80,
+                            ),
+                            (
+                                "button_emoji",
+                                "Button emoji · optional",
+                                spec["button_emoji"] or "",
+                                100,
+                            ),
+                        ]
+                    ),
                 ],
                 save,
             )
@@ -850,7 +949,16 @@ class Admin(Panel):
             i.guild,
             controls=[]
             if self.selected in {"journey", "rules"}
-            else [member_button("0" * 32, "start", design(config, self.selected))],
+            else [
+                member_button(
+                    "0" * 32,
+                    "accept" if self.selected == "entry_rules" else "start",
+                    design(config, self.selected),
+                    label=design(config, self.selected)["ack_label"]
+                    if self.selected == "entry_rules"
+                    else None,
+                )
+            ],
             preview=True,
         )
         back = button("Back", self.go(self.page, self.selected))

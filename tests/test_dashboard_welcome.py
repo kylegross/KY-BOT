@@ -223,7 +223,7 @@ class WelcomeDashboardTests(unittest.IsolatedAsyncioTestCase):
         response = await self.post(data=data, suffix="/preview", panel="welcome")
         result = await response.json()
         self.assertEqual(response.status, 200, result)
-        self.assertIn("Read rules &amp; enter", result["html"])
+        self.assertIn("Read the rules", result["html"])
         response = await self.post(data=data)
         self.assertEqual(response.status, 200, await response.json())
         self.assertFalse((await self.store.dashboard_draft(1))[2]["require_staff"])

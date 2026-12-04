@@ -1171,3 +1171,13 @@ unrelated drafts. **Publish updates** preserves the Command Center's onboarding 
 choice. Turning the permanent rules option off leaves an existing reference post in place.
 The dashboard exposes the same entry choices at the beginning and end of guided setup,
 with a separate action to turn onboarding off immediately.
+
+
+Private onboarding rules are configured separately from the optional permanent rules post in
+Welcome & Verification → Rules Setup. Both use the same rules list; headers, footers, text,
+and agreement-button design can be customized separately. When staff approval is off, the
+secondary-channel entry card shows “Read the rules.” Clicking opens an ephemeral panel in
+that channel, and agreeing assigns the member role and removes the entry role without a ticket.
+Publish updates applies the saved entry-card design. Existing posts need refreshing with the
+updated bot before their old wording changes. Publishing checks effective newcomer visibility;
+it does not write channel permissions. Apply access remains a separate, explicit action.

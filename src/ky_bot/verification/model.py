@@ -26,6 +26,11 @@ PANELS = {
         "Be respectful. Protect everyone’s privacy. Follow the server’s content and safety rules.",
         "Return to verification",
     ),
+    "entry_rules": (
+        "READ THE RULES",
+        "Be respectful. Protect everyone’s privacy. Follow the server’s content and safety rules.",
+        "I have read and agree to the rules",
+    ),
     "ticket": (
         "VERIFICATION TICKET",
         "Thanks, {member}. Your request is ready for the "
@@ -105,6 +110,7 @@ PANEL_INTRODUCTIONS = {
     "welcome": "Read the rules, meet the team, and get ready to join in.",
     "onboarding": "A private space to complete your welcome and verification.",
     "rules": "Please read and follow these server rules.",
+    "entry_rules": "Read the rules, then confirm that you agree to continue.",
     "ticket": "Your verification team will continue the conversation here.",
     "reminder": "Your next step is waiting whenever you are ready.",
     "approved": "You are ready to choose your roles and make yourself at home.",
@@ -127,7 +133,7 @@ def panel_defaults(key):
         title_style="decorative",
         line_layout="trailing",
     )
-    if key == "rules":
+    if key in {"rules", "entry_rules"}:
         appearance["title"] = "OUR COMMUNITY GUIDELINES"
     if key == "journey":
         appearance["sections"] = [
@@ -196,7 +202,7 @@ def defaults():
 def design(config, key, *, published=True):
     source = config["published_panels"] if published else config["panels"]
     value = copy.deepcopy(panel_defaults(key))
-    saved = source.get(key, {})
+    saved = source.get(key, source.get("rules", {}) if key == "entry_rules" else {})
     value.update({k: v for k, v in saved.items() if k != "appearance"})
     value["appearance"].update(copy.deepcopy(saved.get("appearance", {})))
     if key == "journey":
@@ -254,8 +260,8 @@ def design(config, key, *, published=True):
         value["introduction"] = PANEL_INTRODUCTIONS["rules"]
     if key == "welcome":
         rules_body_default = (
-            "Welcome! Read and accept the server rules to receive {verified_role}. "
-            "No staff review or verification ticket is required."
+            "Welcome! Select Read the rules to open your private rules panel. "
+            "Agree to the rules there to receive {verified_role} and join in."
         )
         direct_body_default = (
             "Welcome! Select Enter the server to receive {verified_role} and get started."
@@ -264,6 +270,8 @@ def design(config, key, *, published=True):
             PANELS[key][1],
             NAMED[key],
             rules_body_default,
+            "Welcome! Read and accept the server rules to receive {verified_role}. "
+            "No staff review or verification ticket is required.",
             direct_body_default,
         }:
             value["appearance"]["body"] = (
@@ -293,13 +301,14 @@ def design(config, key, *, published=True):
         if value["button_label"] in {
             PANELS[key][2],
             "Read rules & enter",
+            "Read the rules",
             "Enter the server",
             "Request entry",
         }:
             value["button_label"] = (
                 (PANELS[key][2] if config["require_rules"] else "Request entry")
                 if config.get("require_staff", True)
-                else "Read rules & enter"
+                else "Read the rules"
                 if config["require_rules"]
                 else "Enter the server"
             )
@@ -315,27 +324,6 @@ def design(config, key, *, published=True):
             PANELS[key][0] if config["require_rules"] else "WELCOME TICKET"
         )
     if not config.get("require_staff", True):
-        if key == "welcome" and value["introduction"] == PANEL_INTRODUCTIONS["welcome"]:
-            value["introduction"] = (
-                "Read the rules and get ready to join in."
-                if config["require_rules"]
-                else "Make yourself at home."
-            )
-        if key == "welcome" and value["button_label"] in {
-            PANELS[key][2],
-            "Read rules & enter",
-            "Enter the server",
-        }:
-            value["button_label"] = (
-                "Read rules & enter" if config["require_rules"] else "Enter the server"
-            )
-        if key == "welcome" and value["appearance"]["body"] in {PANELS[key][1], NAMED.get(key)}:
-            value["appearance"]["body"] = (
-                "Welcome! Read and accept the server rules to receive {verified_role}. "
-                "No staff review or verification ticket is required."
-                if config["require_rules"]
-                else "Welcome! Select Enter the server to receive {verified_role} and get started."
-            )
         if key == "approved" and value["appearance"]["body"] in {PANELS[key][1], NAMED.get(key)}:
             value["appearance"]["body"] = (
                 "You’re in! {verified_role} has been assigned and {entry_role} has been removed. "

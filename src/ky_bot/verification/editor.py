@@ -21,7 +21,7 @@ class Designs:
         revision, config = await self.cog.store.config(guild)
         panel = design(config, key, published=False)
         data = panel["appearance"]
-        if key == "rules" and rules_body(config) is not None:
+        if key in {"rules", "entry_rules"} and rules_body(config) is not None:
             data["body"] = rules_body(config)
         for kind in ("header", "footer"):
             if data[kind] is None and panel["use_" + kind]:
@@ -59,7 +59,7 @@ class Designs:
                 data[kind] = None
                 panel[kind + "_mode"] = "ky"
         panel["appearance"] = data
-        if key == "rules" and "body" in changes:
+        if key in {"rules", "entry_rules"} and "body" in changes:
             config["rules_list"] = None
         config["panels"][key] = panel
         return await self.cog.store.save(guild, expected, config)
@@ -70,7 +70,7 @@ class EditorAdapter:
         self.verification, self.bot, self.parent = cog, cog.bot, parent
         self.store = Designs(cog)
         self.owner, self.key = owner, key
-        self.structured_rules = key == "rules"
+        self.structured_rules = key in {"rules", "entry_rules"}
         self.locks = {}
 
     def extend_editor(self, view, session):
@@ -168,7 +168,10 @@ class EditorAdapter:
         return self.locks.setdefault(key, asyncio.Lock())
 
     async def post(self, target, data, *, private=False):
-        if self.key in {"rules", "journey"} and getattr(self, "guild", None) is not None:
+        if (
+            self.key in {"rules", "entry_rules", "journey"}
+            and getattr(self, "guild", None) is not None
+        ):
             from .panels import render_panel
 
             _, config = await self.verification.store.config(self.guild.id)
@@ -219,5 +222,7 @@ async def open_editor(cog, i, parent, key):
 
     session = Session(adapter, i.user.id, i.guild_id, key, parent=parent, return_to=return_to)
     session.appearance_only = True
-    session.return_label = "RULES SETUP" if key == "rules" else "WELCOME PANEL DESIGN"
+    session.return_label = (
+        "RULES SETUP" if key in {"rules", "entry_rules"} else "WELCOME PANEL DESIGN"
+    )
     await session.show(i)

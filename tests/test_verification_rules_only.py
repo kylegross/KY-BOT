@@ -64,7 +64,12 @@ class RulesOnlyTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_opening_rules_does_not_grant_verified_role_or_create_ticket(self):
         await enter(self.cog, self.i, self.config["generation"])
-        self.assertEqual(self.render.call_args.args[0], "rules")
+        self.assertEqual(self.render.call_args.args[0], "entry_rules")
+        self.assertTrue(self.i.followup.send.call_args.kwargs["ephemeral"])
+        self.assertEqual(
+            self.render.call_args.kwargs["controls"][0].item.label,
+            "I have read and agree to the rules",
+        )
         self.member.add_roles.assert_not_awaited()
         self.member.remove_roles.assert_not_awaited()
         self.cog.tickets.create.assert_not_awaited()

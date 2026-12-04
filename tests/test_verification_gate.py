@@ -31,6 +31,7 @@ class VerificationGateTests(unittest.IsolatedAsyncioTestCase):
             )
             for ident in (1, 10, 11, 12)
         }
+        self.guild.default_role = self.roles[1]
         self.guild.get_role = self.roles.get
         self.data = {}
         for ident, kind in ((20, 0), (22, 0), (30, 4)):
@@ -148,7 +149,7 @@ class VerificationGateTests(unittest.IsolatedAsyncioTestCase):
         self.guild.fetch_channels.assert_not_awaited()
         self.guild.fetch_channel.assert_not_awaited()
 
-    async def test_unknown_channel_without_entry_restriction_prevents_publish(self):
+    async def test_unknown_channel_with_inherited_denial_allows_publish(self):
         self.data[40] = copy.deepcopy(self.data[22]) | dict(id="40", type=20)
         self.config["require_rules"] = False
         await apply_gate(self.cog, self.guild, SimpleNamespace(id=50), self.config)
@@ -159,6 +160,40 @@ class VerificationGateTests(unittest.IsolatedAsyncioTestCase):
         with patch(
             "ky_bot.verification.permissions.validate_parent", return_value=self.channel(20)
         ):
-            with self.assertRaisesRegex(ValueError, "Apply Roles & Access"):
-                await validate_setup(self.cog, self.guild, SimpleNamespace(id=50), self.config)
+            await validate_setup(self.cog, self.guild, SimpleNamespace(id=50), self.config)
         self.state.http.edit_channel_permissions.assert_not_awaited()
+
+    async def test_rules_only_publish_checks_access_without_changing_overwrites(self):
+        config = self.config | dict(require_rules=False, require_staff=False)
+        await apply_gate(self.cog, self.guild, SimpleNamespace(id=50), config)
+        self.state.http.edit_channel_permissions.reset_mock()
+        before = copy.deepcopy(self.data)
+        with patch("ky_bot.confessions.command.destination", return_value=self.channel(20)):
+            await validate_setup(self.cog, self.guild, SimpleNamespace(id=50), config)
+            self.data[22]["permission_overwrites"].append(
+                dict(id="10", type=0, allow="1024", deny="0")
+            )
+            with self.assertRaisesRegex(ValueError, "Newcomer access.*outside"):
+                await validate_setup(self.cog, self.guild, SimpleNamespace(id=50), config)
+        self.state.http.edit_channel_permissions.assert_not_awaited()
+        self.assertEqual(before[20], self.data[20])
+
+
+class EffectiveEntryAccessTests(unittest.TestCase):
+    def test_effective_visibility_respects_everyone_and_entry_only(self):
+        from ky_bot.verification.permissions import entry_can_view
+
+        guild = SimpleNamespace(
+            id=1, default_role=SimpleNamespace(permissions=discord.Permissions(0))
+        )
+        entry = SimpleNamespace(id=10, permissions=discord.Permissions(0))
+        channel = dict(id="20", type=0, permission_overwrites=[])
+        self.assertFalse(entry_can_view(channel, guild, entry))
+        channel["permission_overwrites"] = [dict(id="1", type=0, allow="1024", deny="0")]
+        self.assertTrue(entry_can_view(channel, guild, entry))
+        channel["permission_overwrites"].append(dict(id="10", type=0, allow="0", deny="1024"))
+        self.assertFalse(entry_can_view(channel, guild, entry))
+        channel["permission_overwrites"] = [dict(id="10", type=0, allow="1024", deny="0")]
+        self.assertTrue(entry_can_view(channel, guild, entry))
+        channel["permission_overwrites"] = [dict(id="99", type=0, allow="1024", deny="0")]
+        self.assertFalse(entry_can_view(channel, guild, entry))

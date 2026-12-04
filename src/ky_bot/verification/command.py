@@ -301,10 +301,10 @@ class Verification(commands.Cog):
             messages.append(message.id)
             ticket = await self.tickets.store.update(ticket, verification=meta)
         if meta["config"]["require_rules"]:
-            rules = design(config, "rules")
+            rules = design(config, "entry_rules")
             message = await deliver(
                 channel,
-                "rules",
+                "entry_rules",
                 config,
                 channel.guild,
                 ticket,
@@ -312,6 +312,7 @@ class Verification(commands.Cog):
                     button(
                         ticket["id"],
                         "ack",
+                        rules,
                         label=rules["ack_label"],
                         disabled=meta["acknowledged"] or bool(meta["outcome"]),
                     )
@@ -726,6 +727,7 @@ class Verification(commands.Cog):
 
         await validate_setup(self, guild, actor, config)
         config = copy.deepcopy(config)
+        config["panels"].setdefault("entry_rules", design(config, "entry_rules", published=False))
         config["published_panels"] = copy.deepcopy(config["panels"])
         config["generation"] = config["generation"] or uuid.uuid4().hex
         config["journey_routes"] = {

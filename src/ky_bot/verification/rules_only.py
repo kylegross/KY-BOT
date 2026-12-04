@@ -39,12 +39,12 @@ async def enter(cog, i, generation, *, accepted=False):
             ids = {role.id for role in member.roles}
             audit_member(member, config)
         if not accepted and config["require_rules"]:
-            spec = design(config, "rules")
+            spec = design(config, "entry_rules")
             view, files = render_panel(
-                "rules",
+                "entry_rules",
                 config,
                 i.guild,
-                controls=[button(generation, "accept", label=spec["ack_label"])],
+                controls=[button(generation, "accept", spec, label=spec["ack_label"])],
             )
             try:
                 return await i.followup.send(

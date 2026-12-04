@@ -189,14 +189,22 @@ class DashboardWelcome:
                 raise ValueError("Choose a member-facing panel to preview.")
             config["published_panels"] = copy.deepcopy(config["panels"])
             controls = []
-            if key in {"welcome", "onboarding", "ticket"}:
+            if key in {"welcome", "onboarding", "ticket", "entry_rules"}:
                 action = {
                     "welcome": "start",
                     "onboarding": "review",
-                    "rules": "ack",
+                    "entry_rules": "accept",
                     "ticket": "approve",
                 }[key]
-                controls = [button("0" * 32, action, design(config, key))]
+                spec = design(config, key)
+                controls = [
+                    button(
+                        "0" * 32,
+                        action,
+                        spec,
+                        label=spec["ack_label"] if key == "entry_rules" else None,
+                    )
+                ]
             view, files = await asyncio.to_thread(
                 render_panel, key, config, guild, controls=controls, preview=True
             )

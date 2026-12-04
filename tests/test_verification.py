@@ -143,6 +143,32 @@ class VerificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(saved["require_rules"])
         review.stop()
 
+    async def test_private_and_permanent_rules_have_independent_designs(self):
+        config = copy.deepcopy(self.config)
+        config["require_staff"] = False
+        config["panels"]["entry_rules"] = panel_defaults("entry_rules")
+        config["panels"]["entry_rules"]["appearance"]["header_title"] = "PRIVATE RULES"
+        config["panels"]["rules"] = panel_defaults("rules")
+        config["panels"]["rules"]["appearance"]["header_title"] = "PUBLIC RULES"
+        self.assertEqual(
+            design(config, "entry_rules", published=False)["appearance"]["header_title"],
+            "PRIVATE RULES",
+        )
+        self.assertEqual(
+            design(config, "rules", published=False)["appearance"]["header_title"], "PUBLIC RULES"
+        )
+        card = design(config, "welcome", published=False)
+        self.assertEqual(card["button_label"], "Read the rules")
+        self.assertNotIn("approval", card["appearance"]["body"])
+        self.assertIn("private rules panel", card["appearance"]["body"])
+        private = Admin(
+            self.cog, SimpleNamespace(), self.revision, config, "private_rules", None, [], None
+        )
+        self.assertEqual(private.selected, "entry_rules")
+        self.assertIn("AGREEMENT BUTTON", str(private.to_components()))
+        self.assertNotIn("PUBLISH PERMANENT RULES", str(private.to_components()))
+        private.stop()
+
     async def test_rules_setup_starts_with_controls_then_content_design_and_delivery(self):
         view = Admin(
             self.cog, SimpleNamespace(), self.revision, self.config, "rules", None, [], None
@@ -154,10 +180,7 @@ class VerificationTests(unittest.IsolatedAsyncioTestCase):
                 "RULES CHECK",
                 "PERMANENT RULES POST",
                 "RULES LIST",
-                "RULES PANEL DESIGN",
-                "Permanent rules destination",
-                "PREVIEW RULES",
-                "PUBLISH PERMANENT RULES",
+                "PRIVATE ONBOARDING RULES",
             )
         ]
         self.assertEqual(order, sorted(order))

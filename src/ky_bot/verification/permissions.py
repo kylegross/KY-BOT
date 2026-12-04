@@ -89,7 +89,7 @@ async def validate_setup(cog, guild, actor, config):
         raise ValueError(
             "Add at least one rule before enabling the rules check or reference panel."
         )
-    await cog.roles.checked_roles(
+    entry, _ = await cog.roles.checked_roles(
         guild, actor.id, [config["entry_role"], config["verified_role"]], public=True
     )
     if config["entry_role"] == config["verified_role"]:
@@ -116,8 +116,17 @@ async def validate_setup(cog, guild, actor, config):
         if channel["type"] == 4:
             continue
         permitted = int(channel["id"]) in allowed_channels(config)
-        if entry_overwrite(channel, config["entry_role"]).view_channel is not permitted:
-            raise ValueError("Apply Roles & Access permissions before enabling verification.")
+        if entry_can_view(channel, guild, entry) is not permitted:
+            detail = (
+                "can still view a channel outside the welcome setup"
+                if not permitted
+                else "cannot view a selected welcome channel"
+            )
+            raise ValueError(
+                f"Newcomer access needs attention: <@&{entry.id}> {detail}: "
+                f"<#{channel['id']}>. Go to Roles & Access → Apply access, then try again. "
+                "This protects access before entry; it does not turn on staff verification."
+            )
     if config["public_rules"]:
         channel = guild.get_channel(config["rules_channel"])
         if not isinstance(channel, discord.TextChannel) or channel.id == parent.id:
@@ -151,6 +160,18 @@ async def channel_records(guild):
     # newer Discord channel types. Inspect every REST record without dropping
     # unsupported types from the access check or applying a full-channel edit.
     return await guild._state.http.get_all_guild_channels(guild.id)
+
+
+def entry_can_view(channel, guild, entry):
+    """Evaluate fresh channel overwrites instead of demanding bot-created overrides."""
+    value = guild.default_role.permissions.value | entry.permissions.value
+    if discord.Permissions(value).administrator:
+        return True
+    overwrites = permission_snapshot(channel)
+    for ident in (guild.id, entry.id):
+        allow, deny = overwrites.get("role:" + str(ident), (0, 0))
+        value = (value & ~deny) | allow
+    return discord.Permissions(value).view_channel
 
 
 def entry_overwrite(channel, role_id):

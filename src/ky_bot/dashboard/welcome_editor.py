@@ -98,7 +98,7 @@ def panel_editor(guild, spec, panel_key, palettes=None):
     content += field(
         "panel.appearance.title", "Message title · optional", appearance["title"], maximum=200
     )
-    if panel_key == "rules":
+    if panel_key in {"rules", "entry_rules"}:
         content += (
             '<p class="welcome-help">This is the same rules list used in onboarding and '
             "the optional permanent rules post. Numbering is added automatically.</p>"
@@ -171,13 +171,18 @@ def panel_editor(guild, spec, panel_key, palettes=None):
             maximum=80,
         )
     if panel_key == "rules":
-        button = field(
-            "panel.ack_label",
-            "Onboarding only · rules acceptance button",
-            spec["ack_label"],
-            maximum=80,
+        button = '<p class="welcome-help">This public reference post has no agreement button.</p>'
+    elif panel_key == "entry_rules":
+        button = field("panel.ack_label", "Agreement button label", spec["ack_label"], maximum=80)
+        button += select(
+            "panel.button_emoji", "Agreement button emoji", choices, spec["button_emoji"] or ""
         )
-        button += '<p class="welcome-help">The permanent rules post has no acceptance button.</p>'
+        button += select(
+            "panel.button_color",
+            "Button style",
+            [(key, key.title()) for key in ("secondary", "primary", "success", "danger")],
+            spec["button_color"],
+        )
     result += fold("Buttons", "Labels · Emoji selection · Style", button)
     return result
 
@@ -283,6 +288,13 @@ def editor(guild, config, revision, source, palettes=None):
     )
     rules += '</div><p class="welcome-help" data-rules-list-moved hidden>'
     rules += "The same rules list is available in Panel Design → Server Rules.</p></div>"
+    rules += (
+        '<p class="welcome-help">Private rules open only for the member who clicks '
+        "Read the rules in the secondary entry channel. Agreeing grants access when staff review "
+        "is off. The permanent post below is an optional public reference.</p>"
+        '<div class="setting-actions"><button class="button" type="button" '
+        'data-welcome-edit-panel="entry_rules">Customize private rules</button></div>'
+    )
     rules += channel(
         guild, "rules_channel", "Optional permanent rules channel", config["rules_channel"]
     )
@@ -341,7 +353,8 @@ def editor(guild, config, revision, source, palettes=None):
         "journey": "Arrival welcome post",
         "welcome": "Entry panel",
         "approved": "Entry success message",
-        "rules": "Server rules",
+        "rules": "Permanent rules post",
+        "entry_rules": "Private onboarding rules",
     }
     options = [(key, labels.get(key, PANELS[key][0].title())) for key in PANEL_KEYS]
     panel_picker = select("panel_key", "Panel to customize", options, "journey")

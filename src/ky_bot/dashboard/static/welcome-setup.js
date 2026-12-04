@@ -126,7 +126,7 @@
     root.dispatchEvent(new CustomEvent('welcome:panel-loaded', {bubbles: true}));
   }
   function positionRules() {
-    const inPanel = step === 3 && selectedPanel === 'rules';
+    const inPanel = step === 3 && ['rules', 'entry_rules'].includes(selectedPanel);
     const host = root.querySelector(inPanel ? '[data-panel-rules-host]' : '[data-rules-list-home]');
     host.prepend(root.querySelector('[data-rules-list-controls]'));
     root.querySelector('[data-rules-list-moved]').hidden = !inPanel;
@@ -232,6 +232,10 @@
     if (button.dataset.step !== undefined) go(Number(button.dataset.step));
     else if (button.hasAttribute('data-previous')) go(Math.max(0, step - 1));
     else if (button.hasAttribute('data-continue')) go(Math.min(4, step + 1));
+    else if (button.dataset.welcomeEditPanel) {
+      flush(); const targetPicker = root.querySelector('[name="panel_key"]');
+      targetPicker.value = button.dataset.welcomeEditPanel; loadPanel(targetPicker.value); go(3);
+    }
     else if (button.dataset.welcomeAction) save(button.dataset.welcomeAction);
     else if (button.hasAttribute('data-add-question')) {
       const values = [...root.querySelectorAll('[data-question]')].map(input => input.value);
