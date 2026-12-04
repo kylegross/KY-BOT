@@ -137,6 +137,46 @@ def palette_editor(config, palettes, *, save_label="Save design"):
     )
 
 
+def consolidated_colors(config, palettes):
+    from ky_bot.design.embed_styling import validate as validate_styling
+
+    from .styling import editor
+
+    style = config.get("styling")
+    if not style:
+        preset = next((key for key, color in COLOURS.items() if color == config["accent"]), None)
+        overall = (
+            dict(
+                mode="custom", palette=config.get("metallic_palette") or {"base": config["accent"]}
+            )
+            if config.get("metallic_palette") or not preset
+            else dict(mode=preset, palette=None)
+        )
+        overrides = {}
+        for region in REGIONS:
+            if config.get("artwork_palettes", {}).get(region):
+                overrides[region] = dict(mode="custom", palette=config["artwork_palettes"][region])
+            elif config.get("finishes", {}).get(region):
+                overrides[region] = dict(mode=config["finishes"][region], palette=None)
+        style = validate_styling(
+            dict(version=2, overall=overall, overrides=overrides, saved={}, colors={})
+        )
+    return editor(
+        {"styling": style},
+        palettes=palettes,
+        targets={
+            "overall": "Overall palette",
+            "header": "Header artwork & lettering",
+            "standings": "Leaderboard",
+            "winner": "Winner card",
+            "footer": "Footer artwork & lettering",
+        },
+    ) + (
+        '<div class="setting-actions"><button class="button primary" type="submit">'
+        "Save design</button></div>"
+    )
+
+
 def artwork_editor(config, palettes):
     def upload(region, label):
         return (
@@ -150,35 +190,18 @@ def artwork_editor(config, palettes):
             )
         )
 
-    def finish(region):
-        saved = config.get("artwork_palette_names", {}).get(region)
-        return choice(
-            f"finish_{region}",
-            "Artwork finish",
-            {"accent": "Match accent finish"}
-            | FINISHES
-            | {f"palette:{name}": name for name in palettes},
-            f"palette:{saved}"
-            if saved in palettes
-            else config.get("finishes", {}).get(region, "accent"),
-        )
-
     return (
         '<section class="contest-artwork"><h3>Artwork &amp; lettering</h3>'
         "<details><summary><span>Header</span><small>Image · Title</small></summary>"
         + field("title", "Header text", config["title"], 'required maxlength="48"')
         + upload("header", "Header image")
-        + finish("header")
         + "</details><details><summary><span>Leaderboard</span>"
         "<small>Background · Winner card</small></summary>"
         + upload("standings", "Leaderboard background")
-        + finish("standings")
         + upload("winner", "Winner card image")
-        + finish("winner")
         + "</details><details><summary><span>Footer</span>"
         "<small>Image · Emoji or emblem</small></summary>"
         + upload("footer", "Footer image")
-        + finish("footer")
         + field(
             "footer_emoji",
             "Footer emoji",
@@ -224,7 +247,7 @@ async def contest_forms(center, guild):
         timing
         + channel_select(guild, "Leaderboard channel", config["channel"], disable=False)
         + styles
-        + palette_editor(config, palettes)
+        + consolidated_colors(config, palettes)
         + artwork_editor(config, palettes)
         + choice("limit", "Rankings shown", {3: "Top 3", 5: "Top 5", 10: "Top 10"}, config["limit"])
     )
@@ -251,8 +274,8 @@ async def contest_forms(center, guild):
                 artwork_editor(config, palettes), artwork_editor(new_config, palettes), 1
             )
             new_settings = new_settings.replace(
-                palette_editor(config, palettes),
-                palette_editor(config, palettes, save_label="Create a new contest"),
+                consolidated_colors(config, palettes),
+                consolidated_colors(config, palettes),
                 1,
             )
             cards.append(
@@ -469,6 +492,32 @@ async def selected_artwork_palettes(center, guild_id, fields):
 
 
 def appearance_config(config, fields, guild, selection=None, artwork=None):
+    if fields.get("styling"):
+        from ky_bot.design.embed_styling import resolve
+        from ky_bot.design.embed_styling import validate as validate_styling
+
+        style = validate_styling(fields["styling"])
+        proxy = fields.copy()
+        proxy.pop("styling", None)
+        _, palette, accent = resolve(style)
+        proxy["palette"] = "custom" if palette else accent
+        proxy["appearance_editor"] = "1"
+        custom_art = {}
+        for region in REGIONS:
+            item = style["overrides"].get(region)
+            if item and item["mode"] != "inherit":
+                finish, region_palette, _ = resolve(style, region)
+                proxy["finish_" + region] = finish
+                if region_palette:
+                    custom_art[region] = ("Custom", region_palette)
+            else:
+                proxy["finish_" + region] = "accent"
+        result = appearance_config(
+            config, proxy, guild, ("Custom", palette) if palette else None, custom_art
+        )
+        result["styling"] = style
+        result["metallic_palette_name"] = None
+        return result
     title = str(fields.get("title", "")).strip()
     if not title or len(title) > 48:
         raise ValueError("Use a title with 1–48 characters.")
@@ -583,6 +632,9 @@ async def save_contest(center, guild, fields, action):
                 )
                 config["metallic_palette_name"] = name
             await service.save(guild.id, starts, ends, config, replace=action == "new")
+            from .styling import save_palettes
+
+            await save_palettes(center.bot, guild.id, config.get("styling"))
             return
         if not contest:
             raise ValueError("Save the contest first.")

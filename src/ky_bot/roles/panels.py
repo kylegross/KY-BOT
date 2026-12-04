@@ -185,6 +185,9 @@ def pages(panel):
 
 
 def prepare_artwork(panel, data):
+    from ky_bot.design.embed_styling import appearance
+
+    data.update(appearance(data))
     from PIL import Image, ImageOps
 
     from ky_bot.design.collection import floral_background
@@ -201,6 +204,10 @@ def prepare_artwork(panel, data):
         with using_palette(palette):
             if mode == "custom" and data[kind]:
                 image = Image.open(io.BytesIO(base64.b64decode(data[kind]))).convert("RGBA")
+                if palette and data.get(kind + "_tint"):
+                    from ky_bot.design.metallic import tint
+
+                    image = tint(image)
                 if kind == "header" and panel["header_frame"]:
                     image.alpha_composite(rectangular_frame(finish, image.size, matte=True))
             elif kind == "header":
@@ -241,13 +248,16 @@ def render(panel, page=0, *, preview=False):
     panel = validate(panel)
     choices = pages(panel)
     page = max(0, min(page, len(choices) - 1))
-    data = copy.deepcopy(panel["appearance"])
+    from ky_bot.design.embed_styling import appearance, resolve
+    from ky_bot.design.metallic import using_palette
+
+    data = appearance(copy.deepcopy(panel["appearance"]))
     line_color = data["line_color"] or COLOURS.get(data["line_finish"])
     footer_text = data["footer_text"]
     data.update(name=panel["name"] or "Role menu", body="", footer_text="", sections=[])
     data["header_title"] = (data["header_title"] or panel["title"]).upper()
     prepare_artwork(panel, data)
-    view, files = render_embed(data)
+    view, files = render_embed(data, prepared=True)
     container = view.children[0]
     footer = container.children[-1] if data["footer"] else None
     if footer:
@@ -256,6 +266,15 @@ def render(panel, page=0, *, preview=False):
     def image(raw, name):
         files.append(discord.File(io.BytesIO(raw), filename=name))
         container.add_item(discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://" + name)))
+
+    def styled_title(text, target, layout):
+        finish, palette, color = (
+            resolve(data["styling"], target)
+            if data["styling"]
+            else (data["text_finish"], None, data["text_color"])
+        )
+        with using_palette(palette):
+            return title_image(text, finish, color, line_color, layout=layout)
 
     if panel["description"].strip():
         band = introduction_band(
@@ -269,11 +288,9 @@ def render(panel, page=0, *, preview=False):
         style = panel["category_style"] if style == "inherit" else style
         if style == "decorative":
             image(
-                title_image(
+                styled_title(
                     group["name"] or "Your custom category",
-                    data["text_finish"],
-                    data["text_color"],
-                    line_color,
+                    "sections",
                     layout=group.get("line_layout") or data["line_layout"] or "trailing",
                 ),
                 f"role_category_{index}.png",
@@ -341,11 +358,9 @@ def render(panel, page=0, *, preview=False):
     if footer_text:
         if data["footer_style"] == "decorative":
             image(
-                title_image(
+                styled_title(
                     footer_text,
-                    data["text_finish"],
-                    data["text_color"],
-                    line_color,
+                    "footerText",
                     layout=data["footer_line_layout"] or data["line_layout"] or "trailing",
                 ),
                 "role_footer_text.png",

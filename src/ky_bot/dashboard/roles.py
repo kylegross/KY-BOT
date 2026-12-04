@@ -429,6 +429,11 @@ class DashboardRoles:
                         repository = getattr(
                             getattr(self.center.bot, "server_settings", None), "repository", None
                         )
+                        from .styling import save_palettes
+
+                        await save_palettes(
+                            self.center.bot, guild.id, value["appearance"]["styling"]
+                        )
                         for kind in ("header", "footer"):
                             name = form.get("menu.palette_name." + kind, "").strip()
                             palette = value["appearance"].get(kind + "_palette")
@@ -726,7 +731,7 @@ class DashboardRoles:
             )
             try:
                 return web.json_response(
-                    dict(html=preview_html(view, files), color="#" + value["appearance"]["color"])
+                    dict(html=preview_html(view, files), color=str(view.children[0].accent_colour))
                 )
             finally:
                 view.stop()

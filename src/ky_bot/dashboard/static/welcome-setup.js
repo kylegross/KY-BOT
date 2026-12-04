@@ -82,6 +82,9 @@
     root.querySelector('[data-panel-editor]').replaceChildren(template.content.cloneNode(true));
     for (const input of root.querySelectorAll('[data-panel-editor] [name^="panel."]')) {
       let value = get(config.panels[key], input.name.slice(6));
+      if (input.name.endsWith('.styling') && value) {
+        input.value = typeof value === 'string' ? value : JSON.stringify(value);
+      }
       if (input.type === 'checkbox') input.checked = Boolean(value);
       else if (input.type !== 'file' && input.type !== 'hidden') input.value = value ?? '';
     }
@@ -92,7 +95,7 @@
     }
     const saved = root.querySelector('[data-saved-colors]');
     for (const [name, color] of Object.entries(config.panels[key].appearance.saved_colors)) {
-      saved.add(new Option(name, color));
+      saved?.add(new Option(name, color));
     }
     customSections();
     // Let the shared dashboard color controls initialize newly inserted fields.

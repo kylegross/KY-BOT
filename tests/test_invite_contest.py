@@ -22,6 +22,7 @@ from ky_bot.admin_functions.invite_contest import (
 from ky_bot.admin_functions.settings_repository import open_settings
 from ky_bot.dashboard.invite_contest import (
     artwork_editor,
+    consolidated_colors,
     contest_forms,
     contest_preview,
     draft_preview,
@@ -108,9 +109,10 @@ class InviteContestTests(unittest.IsolatedAsyncioTestCase):
             )
             shared = await load_palettes(SimpleNamespace(guild_id=1, client=bot))
             self.assertEqual(shared["Dashboard Silver"]["base"], "#AABBCC")
-            html = artwork_editor(saved["config"], shared)
-            self.assertEqual(html.count('value="palette:Ocean Blue"'), 4)
-            self.assertEqual(html.count('value="palette:Ocean Blue" selected'), 2)
+            html = consolidated_colors(saved["config"], shared)
+            self.assertEqual(html.count("data-styling-editor"), 1)
+            self.assertIn("Ocean Blue", html)
+            self.assertNotIn("finish_header", artwork_editor(saved["config"], shared))
             original = await asyncio.to_thread(render, saved["config"], [])
             changed = dict(
                 saved["config"],

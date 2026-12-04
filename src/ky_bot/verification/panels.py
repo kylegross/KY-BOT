@@ -75,7 +75,7 @@ def render_panel(key, config, guild, ticket=None, *, controls=(), preview=False)
     from ky_bot.roles.panels import prepare_artwork
 
     prepare_artwork(spec, data)
-    view, files = render_embed(data)
+    view, files = render_embed(data, prepared=True)
     panel = view.children[0]
     if spec["introduction"].strip():
         from ky_bot.design.menu_introductions import introduction_band

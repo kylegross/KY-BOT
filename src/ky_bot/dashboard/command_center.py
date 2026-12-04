@@ -27,6 +27,7 @@ SECTIONS = {
     "welcome-active": "Active Verifications",
     "autoreact": "AutoReact",
     "logs": "Logs",
+    "custom-embeds": "Custom Embeds",
 }
 CONTEST_SECTION = "invite-contest"
 LOG_SECTIONS = {f"log-{kind}": title for kind, title in LOG_TYPES.items()}
@@ -169,6 +170,32 @@ class DashboardCommandCenter:
         self.bot = bot
 
     def register(self, router):
+        import asyncio
+
+        from .styling import lettering
+
+        async def styling_script(request):
+            from . import STATIC
+
+            return web.FileResponse(STATIC / "styling.js")
+
+        async def heading_image(request):
+            self.signed_in_user(request)
+            text = request.query.get("text", "").strip()
+            if not text or len(text) > 80 or any(ord(char) < 32 for char in text):
+                raise web.HTTPBadRequest()
+            try:
+                raw = await asyncio.to_thread(lettering, text)
+            except ValueError:
+                raise web.HTTPBadRequest() from None
+            return web.Response(body=raw, content_type="image/png")
+
+        router.add_get(ROOT + "styling.js", styling_script)
+        router.add_get(ROOT + "lettering", heading_image)
+        from .custom_embeds import DashboardEmbeds
+
+        self.embeds = DashboardEmbeds(self)
+        self.embeds.register(router)
         self.roles = DashboardRoles(self)
         self.roles.register(router)
         self.welcome = DashboardWelcome(self)
@@ -317,6 +344,7 @@ class DashboardCommandCenter:
             return f"<details{opened}><summary>{escape(title)}</summary>{links}</details>"
 
         groups = [
+            group("Manage Embeds", [("custom-embeds", "Custom Embeds")]),
             group(
                 "Members & Invites",
                 [
@@ -384,6 +412,8 @@ class DashboardCommandCenter:
             if section == "logs" or section.startswith("log-")
             else "invite_contest"
             if section == CONTEST_SECTION
+            else "custom_embeds"
+            if section == "custom-embeds"
             else "settings:welcome"
             if section == "welcome"
             else section
@@ -415,6 +445,8 @@ class DashboardCommandCenter:
 <script src="{ROOT}command-guide.js" defer></script>
 {f'<script src="{ROOT}role-management.js" defer></script>' if section.startswith("roles-") else ""}
 {f'<script src="{ROOT}welcome-setup.js" defer></script>' if section == "welcome-setup" else ""}
+{f'<script src="{ROOT}custom-embeds.js" defer></script>' if section == "custom-embeds" else ""}
+<script src="{ROOT}styling.js" defer></script>
 </body></html>""",
         )
 
@@ -439,7 +471,13 @@ class DashboardCommandCenter:
                 "publish", "Publish Command Center", fields, "Publish to Discord", secondary=link
             )
         elif section == "welcome":
-            content = self.welcome_forms(guild, saved)
+            repository = self.bot.server_settings.repository
+            colors = (
+                (await repository.get_colors(guild.id))[1]
+                if hasattr(repository, "get_colors")
+                else {}
+            )
+            content = self.welcome_forms(guild, saved, colors=colors)
         elif section == CONTEST_SECTION:
             from .invite_contest import contest_forms
 
@@ -463,7 +501,9 @@ class DashboardCommandCenter:
             request, guild, member, notice="Settings saved." if request.query.get("saved") else ""
         )
 
-    def welcome_forms(self, guild, saved):
+    def welcome_forms(self, guild, saved, *, colors=None):
+        from .styling import editor as styling_editor
+
         def card(action, title, fields, label, *, upload=False):
             markup = form(action, title, fields, label, upload=upload)
             opened = " open" if action in {"channel", "message"} else ""
@@ -479,7 +519,19 @@ class DashboardCommandCenter:
 
         appearance = (
             field("title", "Title", saved.welcome_title, 'required maxlength="48"')
-            + color_field("accent", "Accent color", "#" + saved.welcome_accent)
+            + styling_editor(
+                {
+                    "styling": dict(
+                        version=2,
+                        overall=dict(mode="solid", palette={"base": "#" + saved.welcome_accent}),
+                        overrides={},
+                        saved={},
+                        colors=colors or {},
+                    )
+                },
+                solid_only=True,
+                targets={"overall": "Welcome image accent"},
+            )
             + field(
                 "dim",
                 "Background darkening",
@@ -548,7 +600,7 @@ class DashboardCommandCenter:
             fields = channel_select(guild, "Send logs to", saved.member_log_channel_id)
             fields += (
                 '<p class="log-destination-context">Channel exclusions apply to joins '
-                'with an identifiable invite.</p>'
+                "with an identifiable invite.</p>"
             )
             destinations = form(
                 "members",
@@ -835,12 +887,22 @@ class DashboardCommandCenter:
         elif (section, action) == ("welcome", "message"):
             await service.set_welcome_message(guild.id, str(fields.get("message", "")))
         elif (section, action) == ("welcome", "appearance"):
+            accent = str(fields.get("accent", ""))
+            if fields.get("styling"):
+                from ky_bot.design.embed_styling import resolve
+                from ky_bot.design.embed_styling import validate as validate_styling
+
+                accent = resolve(validate_styling(fields["styling"]))[2]
             await service.set_welcome_appearance(
                 guild.id,
                 str(fields.get("title", "")),
-                str(fields.get("accent", "")),
+                accent,
                 str(fields.get("dim", "")),
             )
+            if fields.get("styling"):
+                from .styling import save_palettes
+
+                await save_palettes(self.bot, guild.id, fields["styling"])
         elif (section, action) == ("welcome", "background"):
             upload = fields.get("background")
             if not isinstance(upload, web.FileField):

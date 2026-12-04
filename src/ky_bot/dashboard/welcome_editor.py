@@ -4,7 +4,6 @@ import html
 import json
 import re
 
-from ky_bot.design.collection import FINISHES
 from ky_bot.design.controls import FIELD_STYLES
 from ky_bot.design.typography import HEADING_LAYOUTS
 from ky_bot.verification.model import PANELS, design
@@ -79,8 +78,8 @@ def fold(title, hint, content, *, opened=False):
     return section(title, hint, content, opened=opened, name="welcome-settings")
 
 
-def panel_editor(guild, spec, panel_key):
-    from .command_center import color_field
+def panel_editor(guild, spec, panel_key, palettes=None):
+    from .styling import editor as styling_editor
 
     appearance = spec["appearance"]
     content = field(
@@ -143,31 +142,8 @@ def panel_editor(guild, spec, panel_key):
             [("", "Follow default"), *HEADING_LAYOUTS.items()],
             appearance[key] or "",
         )
-    text += select(
-        "panel.appearance.text_finish",
-        "Decorative lettering finish",
-        FINISHES.items(),
-        appearance["text_finish"],
-    )
-    for key, label in (
-        ("color", "Highlight color"),
-        ("text_color", "Text color"),
-        ("line_color", "Heading line color"),
-    ):
-        text += color_field(
-            "panel.appearance." + key,
-            label + " · #RRGGBB",
-            appearance[key] or "",
-            optional=key != "color",
-        )
-    text += field("color_name", "Name this color") + field("color_value", "Color · #RRGGBB")
-    text += (
-        '<button class="button" type="button" data-save-color>Save custom '
-        "color</button><label>Saved custom colors<select "
-        'data-saved-colors><option value="">Choose a '
-        "color…</option></select></label>"
-    )
-    result += fold("Typography & colors", "All shared formats · Layouts · Saved colors", text)
+    result += fold("Typography", "Text styles and lettering layouts", text)
+    result += styling_editor(appearance, "panel.appearance.styling", palettes)
     choices = [("", "No emoji"), *emojis(guild)]
     button = field("panel.button_label", "Primary button label", spec["button_label"], maximum=80)
     button += select(
@@ -191,7 +167,7 @@ def panel_editor(guild, spec, panel_key):
     return result
 
 
-def editor(guild, config, revision, source):
+def editor(guild, config, revision, source, palettes=None):
     value = editable(config)
     settings = []
     channels = channel(
@@ -341,7 +317,7 @@ def editor(guild, config, revision, source):
     )
     panels = "".join(
         f'<template data-panel-template="{key}">'
-        f"{panel_editor(guild, design(config, key, published=False), key)}</template>"
+        f"{panel_editor(guild, design(config, key, published=False), key, palettes)}</template>"
         for key in PANEL_KEYS
     )
     step_html = "".join(

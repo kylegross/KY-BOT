@@ -55,6 +55,16 @@ def defaults():
         footer_line_layout=None,
         saved_colors={},
         text_finish="dark_silver",
+        styling=None,
+        header_frame=True,
+        footer_frame=True,
+        header_tint=False,
+        footer_tint=False,
+        dashboard_artwork=False,
+        header_mode="custom",
+        footer_mode="custom",
+        footer_content="emblem",
+        footer_icon=None,
         sections=[],
     )
 
@@ -86,6 +96,12 @@ def text_content(data):
 
 def validate(data, *, publish=False):
     data = defaults() | data
+    from ky_bot.design.embed_styling import validate as validate_styling
+
+    data["styling"] = validate_styling(data["styling"])
+    for key in ("header_frame", "footer_frame", "header_tint", "footer_tint"):
+        if type(data[key]) is not bool:
+            raise ValueError("Use the artwork switches to change frames and tinting.")
     limits = {
         "name": 64,
         "title": 200,
@@ -246,11 +262,21 @@ def image_upload(raw):
     return base64.b64encode(result).decode("ascii")
 
 
-def render(data):
+def render(data, *, prepared=False):
     from ky_bot.design.collection import COLOURS
     from ky_bot.design.menu_design import FINISHES
 
     data = validate(data)
+    from ky_bot.design.embed_styling import appearance, resolve
+    from ky_bot.design.metallic import using_palette
+
+    if not prepared:
+        data = appearance(data)
+        if data["dashboard_artwork"]:
+            from ky_bot.roles.panels import prepare_artwork
+
+            prepare_artwork(data, data)
+            prepared = True
     line_color = data["line_color"] or COLOURS.get(data["line_finish"])
     view = discord.ui.LayoutView(timeout=None)
     panel = discord.ui.Container(accent_colour=int(data["color"], 16))
@@ -258,19 +284,25 @@ def render(data):
     for key in ("header", "footer"):
         if key == "footer":
 
-            def decorative(text, name, layout=None):
+            def decorative(text, name, layout=None, target="sections"):
                 from ky_bot.checklists.artwork import title_image
 
-                image = title_image(
-                    text,
-                    data["text_finish"],
-                    data["text_color"],
-                    line_color=line_color,
-                    show_line=data["line_finish"] != "off",
-                    line_width=2 if line_color else 1,
-                    shimmer=True,
-                    layout=layout or data["line_layout"],
+                finish, palette, color = (
+                    resolve(data["styling"], target)
+                    if data["styling"]
+                    else (data["text_finish"], None, data["text_color"])
                 )
+                with using_palette(palette):
+                    image = title_image(
+                        text,
+                        finish,
+                        color,
+                        line_color=line_color,
+                        show_line=data["line_finish"] != "off",
+                        line_width=2 if line_color else 1,
+                        shimmer=True,
+                        layout=layout or data["line_layout"],
+                    )
                 attachments.append(discord.File(io.BytesIO(image), filename=name, description=""))
                 panel.add_item(
                     discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://" + name))
@@ -289,6 +321,7 @@ def render(data):
                                 data[field],
                                 "custom_" + field + ".png",
                                 data[field + "_line_layout"],
+                                field,
                             )
                         else:
                             panel.add_item(discord.ui.TextDisplay(field_text(data, field)))
@@ -302,7 +335,10 @@ def render(data):
             if data["footer_text"]:
                 if data["footer_style"] == "decorative":
                     decorative(
-                        data["footer_text"], "custom_footer_text.png", data["footer_line_layout"]
+                        data["footer_text"],
+                        "custom_footer_text.png",
+                        data["footer_line_layout"],
+                        "footerText",
                     )
                 else:
                     prefix = "-# " if data["footer_style"] == "plain" else ""
@@ -310,7 +346,7 @@ def render(data):
         if data[key]:
             name = "custom_" + key + ".png"
             raw = base64.b64decode(data[key])
-            if data.get(key + "_palette"):
+            if data.get(key + "_palette") and not prepared:
                 from .artwork import custom_image
 
                 # Rebuild palette artwork with the current metallic renderer, even
@@ -331,10 +367,13 @@ def render(data):
                         raw = footer_text_background(
                             data["footer_finish"], data.get("footer_palette")
                         )
-                with using_palette(data.get(key + "_palette")):
-                    raw = add_image_text(
-                        raw, text, key, data[key + "_finish"], data[key + "_text_color"]
-                    )
+                text_finish = data[key + "_finish"]
+                text_palette = data.get(key + "_palette")
+                if data["styling"]:
+                    target = "headerText" if key == "header" else "footerArtworkText"
+                    text_finish, text_palette, _ = resolve(data["styling"], target)
+                with using_palette(text_palette):
+                    raw = add_image_text(raw, text, key, text_finish, data[key + "_text_color"])
             attachments.append(discord.File(io.BytesIO(raw), filename=name, description=""))
             panel.add_item(discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://" + name)))
     if not panel.children:

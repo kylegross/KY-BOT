@@ -472,6 +472,32 @@ document.addEventListener('welcome:panel-loaded', event => initializePalettePane
 
 for (const picker of document.querySelectorAll("[data-contest-layouts]")) {
   const form = picker.closest("form");
+  if (form.querySelector('[data-styling-editor]')) {
+    const images=[...picker.querySelectorAll('[data-layout-preview]')];
+    const status=document.createElement('p');status.dataset.designStatus='';status.setAttribute('role','status');
+    const actions=document.createElement('div');actions.className='setting-actions';
+    const preview=document.createElement('button');preview.type='button';preview.className='button';preview.textContent='Preview all styles';actions.append(preview);picker.after(actions,status);
+    // Capture the destination before preview images are replaced with local image data.
+    const previewURL=new URL('styles',images[0].src);
+    let revision=0;
+    form.addEventListener('input',()=>revision++);
+    form.addEventListener('change',()=>revision++);
+    const dialog=document.createElement('dialog');dialog.className='contest-enlarged-preview';
+    dialog.setAttribute('aria-label','Enlarged leaderboard preview');
+    const enlarged=document.createElement('img'),close=document.createElement('button');
+    close.type='button';close.className='button';close.textContent='Close preview';
+    close.addEventListener('click',()=>dialog.close());dialog.append(enlarged,close);picker.append(dialog);
+    for(const image of images){
+      const open=event=>{event.preventDefault();enlarged.src=image.src;enlarged.alt=image.alt;dialog.showModal();};
+      image.addEventListener('click',open);image.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' ')open(event);});
+    }
+    preview.addEventListener('click',async()=>{
+      const version=revision;
+      preview.disabled=true;status.textContent='Rendering previews…';
+      try{const response=await fetch(previewURL,{method:'POST',body:new FormData(form)});const result=await response.json();if(!response.ok)throw Error(result.error||'Could not render previews.');if(version!==revision){status.textContent='Colors changed. Preview again to see your latest design.';return;}for(const image of images)image.src='data:image/png;base64,'+result[image.dataset.layoutPreview];status.textContent='Preview updated. Save to keep your changes.';}catch(error){status.textContent=error.message;}finally{preview.disabled=false;}
+    });
+    continue;
+  }
   const palette = form.elements.namedItem("palette");
   const custom = form.querySelector("[data-custom-palette]");
   const swatches = [...custom.querySelectorAll("[data-palette-swatch]")];

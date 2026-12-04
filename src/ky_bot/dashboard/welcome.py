@@ -161,7 +161,15 @@ class DashboardWelcome:
 
         guild, member = await self.center.administrator(request)
         revision, source, config = await self.cog().store.dashboard_draft(guild.id)
-        content = editor(guild, config, revision, source)
+        from .roles import DashboardRoles
+
+        content = editor(
+            guild,
+            config,
+            revision,
+            source,
+            palettes=await DashboardRoles(self.center).palettes(guild.id),
+        )
         return self.center.layout(guild, member.id, "welcome-setup", content)
 
     async def payload(self, request, existing, guild):
@@ -195,9 +203,7 @@ class DashboardWelcome:
                 html = preview_html(view, files).replace(
                     "KY BOT role menu artwork", "KY BOT welcome panel artwork"
                 )
-                return web.json_response(
-                    dict(html=html, color="#" + design(config, key)["appearance"]["color"])
-                )
+                return web.json_response(dict(html=html, color=str(view.children[0].accent_colour)))
             finally:
                 view.stop()
                 for file in files:
@@ -240,6 +246,15 @@ class DashboardWelcome:
                     raise ValueError("Choose a supported welcome setup action.")
                 revision = await cog.store.save_dashboard_draft(guild.id, revision, source, config)
                 saved_revision = revision
+                if action in {"save", "publish"}:
+                    from .styling import save_palettes
+
+                    for key in PANEL_KEYS:
+                        await save_palettes(
+                            self.center.bot,
+                            guild.id,
+                            design(config, key, published=False)["appearance"]["styling"],
+                        )
                 message = "Welcome draft saved. Your server has not been changed."
                 if action == "apply-access":
                     from ky_bot.verification.permissions import apply_gate

@@ -6,8 +6,6 @@ import html
 import json
 import re
 
-from ky_bot.custom_embeds.model import PRESETS
-from ky_bot.design.collection import FINISHES
 from ky_bot.design.controls import FIELD_STYLES
 from ky_bot.design.typography import HEADING_LAYOUTS
 from ky_bot.roles.panels import upgrade, validate
@@ -180,76 +178,18 @@ def appearance(panel, palettes):
         ("footer_style", "Footer text style"),
     ):
         styles += select("appearance." + key, label, FIELD_STYLES, data[key])
-    colors = select(
-        "appearance.text_finish", "Decorative text finish", FINISHES, data["text_finish"]
-    )
-    colors += field(
-        "appearance.text_color", "Text color · #RRGGBB (blank = preset)", data["text_color"]
-    )
-    colors += select(
-        "appearance.line_finish",
-        "Lettering rule color",
-        {"match": "Match heading", **FINISHES},
-        data["line_finish"] or "match",
-    )
-    colors += field(
-        "appearance.line_color", "Line color · #RRGGBB (blank = preset)", data["line_color"]
-    )
-    colors += select("appearance.color", "Highlight color presets", PRESETS, data["color"])
-    colors += field("appearance.color", "Custom highlight color · #RRGGBB", data["color"])
-    saved = field("saved_color_name", "Color name") + field("saved_color_value", "Color · #RRGGBB")
-    saved += '<button class="button" type="button" data-role-save-color>Save custom color</button>'
-    saved += select(
-        "library.color",
-        "Saved custom color",
-        [("", "Choose a saved color…")]
-        + [(name, name + " · " + value) for name, value in data["saved_colors"].items()],
-    )
-    saved += select(
-        "library.target",
-        "Apply color to",
-        {
-            "text_color": "Decorative text",
-            "line_color": "Heading lines",
-            "header_text_color": "Header image text",
-            "footer_text_color": "Footer image text",
-            "color": "Message highlight",
-        },
-    )
-    saved += (
-        '<div class="setting-actions"><button class="button" type="button" '
-        'data-role-apply-color>Apply saved color</button><button class="button" '
-        'type="button" data-role-delete-color>Remove saved color</button></div>'
-    )
-    saved += (
-        "<div data-role-saved-colors>"
-        + "".join(
-            f"<p>{escape(name)} · {escape(value)}</p>"
-            for name, value in data["saved_colors"].items()
-        )
-        + "</div>"
-    )
+    from .styling import editor as styling_editor
+
     return (
         section(
             "Lettering layouts",
-            "Default · Title · Message · Footer",
-            '<div class="role-field-grid">' + layout + "</div>",
+            "Default, title, message, footer",
+            layout,
             opened=True,
             name="role-format",
         )
-        + section(
-            "Text styles",
-            "All shared KY BOT text styles",
-            '<div class="role-field-grid">' + styles + "</div>",
-            name="role-format",
-        )
-        + section(
-            "Text, rules & highlight colors",
-            "Finishes · HEX colors",
-            '<div class="role-field-grid">' + colors + "</div>",
-            name="role-format",
-        )
-        + section("Saved custom colors", "Name and reuse colors", saved, name="role-format")
+        + section("Text styles", "All shared KY BOT text styles", styles, name="role-format")
+        + styling_editor(data, "menu.appearance.styling", palettes)
     )
 
 
@@ -265,40 +205,10 @@ def artwork(panel, kind, palettes):
         '<label>Upload image<input type="file" accept="image/png,image/jpeg,image/webp" '
         f'data-role-upload="{kind}"></label>'
     )
-    fields += select(
-        f"appearance.{kind}_finish", "Artwork finish", FINISHES, data[kind + "_finish"]
-    )
-    fields += select(
-        f"palette.{kind}",
-        "Saved metallic palette",
-        [("", "Choose a saved palette…")] + [(name, name) for name in palettes],
-    )
-    from .palette_controls import palette_controls
-
-    custom = palette_controls(
-        data.get(kind + "_palette") or {},
-        lambda key, label, value: field(
-            f"appearance.{kind}_palette.{key}",
-            label + " color · #RRGGBB",
-            value,
-        ),
-    )
-    custom += field(f"palette_name.{kind}", "Palette name · optional")
-    fields += section(
-        "Create custom colors",
-        "Main · Highlight · Shadow · Shimmer",
-        custom,
-        name=f"role-{kind}-colors",
-    )
     fields += field(
         "appearance." + ("header_title" if kind == "header" else "footer_image_text"),
         "Header text · displayed in all caps" if kind == "header" else "Footer image text",
         data["header_title" if kind == "header" else "footer_image_text"],
-    )
-    fields += field(
-        f"appearance.{kind}_text_color",
-        "Image text color · #RRGGBB (blank = preset)",
-        data[kind + "_text_color"],
     )
     if kind == "footer":
         fields += select(
@@ -390,7 +300,7 @@ def editor(guild, panel, revision, base, *, palettes=None):
         ),
         ("Header", "Image · Title", artwork(panel, "header", palettes)),
         ("Footer", "Image · Text", artwork(panel, "footer", palettes)),
-        ("Text & colors", "Lettering · Colors · Palettes", appearance(panel, palettes)),
+        ("Typography & styling", "Lettering · Colors · Palettes", appearance(panel, palettes)),
         ("Selection rules", "Eligibility · Limits", rules),
         ("Review & publish", "Channel · Draft · Publish", delivery),
     ]

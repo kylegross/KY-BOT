@@ -358,7 +358,9 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertIn('settings-welcome.png" alt="Welcome Experience"', selected)
             self.assertIn("data-color-wheel", selected)
-            self.assertIn('name="accent" value="#C9DDF0"', selected)
+            self.assertIn("data-styling-editor", selected)
+            self.assertIn("#C9DDF0", selected)
+            self.assertNotIn('name="accent"', selected)
             self.assertIn("Save message", selected)
             guide_path = ROOT + "manage/456/guide"
             response = await client.get(
