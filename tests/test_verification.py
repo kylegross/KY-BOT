@@ -100,6 +100,138 @@ class VerificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ordinary["defaults"]["support_roles"], [])
         self.assertFalse(self.ticket["settings"]["user_close"])
 
+    async def test_full_newcomer_journey_rules_intake_approval_and_archive(self):
+        entry, verified = SimpleNamespace(id=10), SimpleNamespace(id=11)
+        member = SimpleNamespace(
+            id=6,
+            name="NewMember",
+            bot=False,
+            guild=self.guild,
+            roles=[],
+            pending=False,
+            joined_at=datetime.now(UTC),
+            guild_permissions=SimpleNamespace(administrator=False),
+        )
+        staff = SimpleNamespace(
+            id=8,
+            roles=[SimpleNamespace(id=7)],
+            guild_permissions=SimpleNamespace(administrator=False),
+        )
+
+        async def add(role, **kwargs):
+            if role not in member.roles:
+                member.roles.append(role)
+
+        async def remove(role, **kwargs):
+            member.roles.remove(role)
+
+        member.add_roles, member.remove_roles = (
+            AsyncMock(side_effect=add),
+            AsyncMock(side_effect=remove),
+        )
+        self.cog.roles.checked_roles = AsyncMock(
+            side_effect=lambda guild, actor, ids, **kwargs: [
+                {10: entry, 11: verified}[ident] for ident in ids
+            ]
+        )
+        self.guild.fetch_member = AsyncMock(
+            side_effect=lambda ident: staff if ident == 8 else member
+        )
+        self.guild.me = SimpleNamespace(id=999)
+        self.guild.active_threads = AsyncMock(return_value=[])
+        self.channel.mention = "<#30>"
+        self.channel.archived, self.channel.locked = False, False
+        self.channel.send.return_value = SimpleNamespace(id=700)
+        parent = SimpleNamespace(
+            id=20, guild=self.guild, create_thread=AsyncMock(return_value=self.channel)
+        )
+        landing = SimpleNamespace(id=24, guild=self.guild)
+        self.guild.get_channel = lambda ident: {20: parent, 24: landing, 30: self.channel}.get(
+            ident
+        )
+        self.guild.channels = []  # Effective-access conflicts have separate permission tests.
+        lock = asyncio.Lock()
+        self.tickets.lock = lambda guild: lock
+        self.config.update(
+            initial_channel=24,
+            role_channel=22,
+            questions=["What brings you here?", "Have you read the rules?"],
+        )
+        self.config["journey_routes"] = {
+            key: self.config[key]
+            for key in ("initial_channel", "role_channel", "channel", "panel", "panel_channel")
+        }
+        self.revision = await self.store.save(1, self.revision, self.config)
+        shown = []
+
+        async def display(channel, key, config, guild, ticket=None, **kwargs):
+            shown.append(key)
+            view, files = await asyncio.to_thread(
+                render_panel, key, config, guild, ticket, controls=kwargs.get("controls", [])
+            )
+            try:
+                self.assertLessEqual(view.total_children_count, 40)
+            finally:
+                view.stop()
+                for file in files:
+                    file.close()
+            return SimpleNamespace(id=900 + len(shown))
+
+        i = SimpleNamespace(
+            guild=self.guild,
+            guild_id=1,
+            user=member,
+            channel_id=20,
+            message=SimpleNamespace(id=100),
+        )
+        with (
+            patch("ky_bot.verification.command.deliver", side_effect=display),
+            patch(
+                "ky_bot.verification.command.validate_parent",
+                side_effect=lambda channel, *args: channel,
+            ),
+            patch("ky_bot.verification.command.sync_access", new=AsyncMock()),
+            patch("ky_bot.verification.command.send_private", new=AsyncMock()),
+        ):
+            await self.cog.on_member_join(member)
+            self.assertEqual(member.roles, [entry])
+            self.assertIn("journey", shown)
+            await self.cog.start(i, self.config["generation"])
+            parent.create_thread.assert_awaited_once()
+            ticket = next(t for t in await self.tickets_store.listed(1) if t["owner"] == 6)
+            self.assertEqual(ticket["verification"]["stage"], "rules")
+            # Re-clicking the welcome button must reuse the same private ticket.
+            await self.cog.start(i, self.config["generation"])
+            parent.create_thread.assert_awaited_once()
+            i.channel_id = 30
+            with self.assertRaisesRegex(ValueError, "acknowledge"):
+                await self.cog.member_action(i, ticket["id"], "review", answers=["Friends", "Yes"])
+            await self.cog.member_action(i, ticket["id"], "ack")
+            with self.assertRaisesRegex(ValueError, "intake questions"):
+                await self.cog.member_action(i, ticket["id"], "review")
+            await self.cog.member_action(i, ticket["id"], "review", answers=["Friends", "Yes"])
+            ticket = await self.tickets_store.get(ticket["id"])
+            self.assertEqual(ticket["verification"]["stage"], "review")
+            self.assertEqual(
+                ticket["answers"],
+                [["What brings you here?", "Friends"], ["Have you read the rules?", "Yes"]],
+            )
+            self.assertNotIn("approved", shown)
+            i.user = staff
+            await self.cog.decide(i, ticket["id"], "approved", "Welcome!")
+            self.assertEqual(member.roles, [verified])
+            ticket = await self.tickets_store.get(ticket["id"])
+            self.assertEqual(ticket["verification"]["stage"], "completed")
+            self.assertIn("approved", shown)
+            self.assertTrue(navigation_controls("approved", self.config, self.guild))
+            self.cog.archive = AsyncMock()
+            with patch(
+                "ky_bot.verification.command.time.time",
+                return_value=ticket["verification"]["archive_at"],
+            ):
+                await self.cog.maintain_ticket(ticket)
+            self.cog.archive.assert_awaited_once()
+
     async def test_join_role_retry_is_durable_and_keeps_original_join_time(self):
         member = SimpleNamespace(
             id=5, guild=self.guild, joined_at=datetime.fromtimestamp(1000, UTC)

@@ -70,6 +70,42 @@ class MenuRoutingTests(unittest.IsolatedAsyncioTestCase):
             followup=SimpleNamespace(send=AsyncMock()),
         )
 
+    async def test_general_settings_opens_role_management_with_all_five_submenus(self):
+        from ky_bot.roles.views import Menu
+
+        self.parent.show_section("general")
+        role_cog = SimpleNamespace(open_menu=AsyncMock())
+        self.bot.get_cog = Mock(return_value=role_cog)
+        interaction = self.interaction()
+        interaction.client = self.bot
+        interaction.message.id = self.message.id
+        section = next(
+            item
+            for item in self.parent.walk_children()
+            if isinstance(item, discord.ui.Section)
+            and item.children[0].content.startswith("**MEMBER ROLES**")
+        )
+        await section.accessory.callback(interaction)
+        self.bot.get_cog.assert_called_once_with("RoleManagement")
+        role_cog.open_menu.assert_awaited_once_with(
+            interaction, command_center=self.parent, page="member_roles"
+        )
+        menu = Menu(SimpleNamespace(generation="example"), "home")
+        self.addCleanup(menu.stop)
+        text = "\n".join(
+            item.content
+            for item in menu.walk_children()
+            if isinstance(item, discord.ui.TextDisplay)
+        )
+        for title in (
+            "ASSIGN ROLES",
+            "REMOVE ROLES",
+            "AUTOROLES",
+            "SELF-ASSIGN ROLES",
+            "ROLE HISTORY",
+        ):
+            self.assertIn(title, text)
+
     async def test_shared_logs_server_activity_back_and_home_stay_on_shared_panel(self):
         interaction = self.interaction()
         await Logs(self.bot).open_menu(interaction, command_center=self.parent)

@@ -17,6 +17,7 @@ from ky_bot.views.sections import section_dividers
 
 TITLES = {
     "home": "ROLE MANAGEMENT",
+    "member_roles": "MEMBER ROLES",
     "assign": "ASSIGN ROLES",
     "remove": "REMOVE ROLES",
     "autoroles": "AUTOROLES",
@@ -29,6 +30,7 @@ TITLES = {
 }
 INTRO_KEYS = {
     "home": "role_management",
+    "member_roles": "role_management",
     "assign": "assign_roles",
     "remove": "remove_roles",
     "autoroles": "autoroles",
@@ -198,7 +200,7 @@ class Menu(discord.ui.LayoutView):
         self.add_item(self.panel)
         if notice:
             self.text(notice)
-        if page == "home":
+        if page in {"home", "member_roles"}:
             for target, description, label in (
                 ("assign", "Give one or more roles to everyone or selected members.", "Assign"),
                 ("remove", "Remove selected roles from everyone or selected members.", "Remove"),
@@ -206,6 +208,8 @@ class Menu(discord.ui.LayoutView):
                 ("self_assign", "Let members choose from approved roles.", "Manage"),
                 ("history", "Review role operations, progress and results.", "View"),
             ):
+                if page == "member_roles" and target not in {"assign", "remove"}:
+                    continue
                 self.row(TITLES[target], description, label, self.go(target))
         elif page in {"assign", "remove"}:
             self.bulk()
@@ -334,12 +338,18 @@ class Menu(discord.ui.LayoutView):
             if self.page == "panel" and getattr(self.session, "role_choice_editor", False):
                 self.session.role_choice_editor = False
                 return await self.session.show(i, "panel")
-            if self.page == "home":
+            if self.page == "home" or self.page == getattr(self.session, "entry_page", None):
                 self.session.parent.section = "general"
                 await self.session.parent.refresh(i)
                 self.stop()
             else:
                 target = {
+                    "assign": "member_roles"
+                    if getattr(self.session, "entry_page", None) == "member_roles"
+                    else "home",
+                    "remove": "member_roles"
+                    if getattr(self.session, "entry_page", None) == "member_roles"
+                    else "home",
                     "rule": "autoroles",
                     "panel": "self_assign",
                     "review": self.session.bulk["action"] if self.session.bulk else "home",

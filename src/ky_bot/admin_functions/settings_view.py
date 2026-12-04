@@ -122,7 +122,9 @@ class SettingsView(discord.ui.LayoutView):
 
         return self.button(label, callback)
 
-    def automation_navigation(self, cog_name: str, *, label="Manage") -> discord.ui.Button:
+    def automation_navigation(
+        self, cog_name: str, *, label="Manage", page=None
+    ) -> discord.ui.Button:
         async def callback(interaction: discord.Interaction) -> None:
             if not await self.interaction_check(interaction):
                 return
@@ -133,7 +135,10 @@ class SettingsView(discord.ui.LayoutView):
                 )
                 return
             self.back_menu = None
-            await cog.open_menu(interaction, command_center=self)
+            if page is None:
+                await cog.open_menu(interaction, command_center=self)
+            else:
+                await cog.open_menu(interaction, command_center=self, page=page)
             self.stop()
 
         return self.button(label, callback)
@@ -201,7 +206,8 @@ class SettingsView(discord.ui.LayoutView):
             )
             separator()
             row(
-                "**GENERAL SETTINGS**\n-# Channel cleanup, threads and emoji reactions.",
+                "**GENERAL SETTINGS**\n-# Member roles, autoroles, self-assign roles "
+                "and server automation.",
                 self.navigation("Manage", "general"),
             )
             separator()
@@ -278,10 +284,24 @@ class SettingsView(discord.ui.LayoutView):
                     separator()
                 row(f"**{title}**\n-# {description}", self.automation_navigation(cog_name))
             separator()
-            row(
-                "**ROLE MANAGEMENT**\n-# Member roles, autoroles, self-assign menus and history.",
-                self.automation_navigation("RoleManagement"),
-            )
+            for title, description, page in (
+                (
+                    "MEMBER ROLES",
+                    "Assign or remove roles for everyone or selected members.",
+                    "member_roles",
+                ),
+                ("AUTOROLES", "Assign roles automatically when new members join.", "autoroles"),
+                (
+                    "SELF-ASSIGN ROLES",
+                    "Create menus where members choose their own roles.",
+                    "self_assign",
+                ),
+                ("ROLE HISTORY", "Review role changes, progress and results.", "history"),
+            ):
+                row(
+                    f"**{title}**\n-# {description}",
+                    self.automation_navigation("RoleManagement", page=page),
+                )
             separator()
             row(
                 "**MENU APPEARANCE**\n**CUSTOMIZATIONS**\n"

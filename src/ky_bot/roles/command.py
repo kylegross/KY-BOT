@@ -45,12 +45,14 @@ class RoleManagement(commands.Cog):
         self.bot.remove_dynamic_items(PublicRoles, RoleButton)
         await self.store.db.close()
 
-    async def open_menu(self, i, *, command_center=None):
+    async def open_menu(self, i, *, command_center=None, page="home"):
         parent = menu_parent(command_center, i)
         if parent is None or not await parent.interaction_check(i):
             return
         await defer_menu(i, parent)
-        await Session(self, parent, i).show(i)
+        session = Session(self, parent, i)
+        session.entry_page = page
+        await session.show(i, page)
 
     @commands.Cog.listener()
     async def on_member_join(self, member):
