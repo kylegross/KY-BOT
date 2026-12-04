@@ -559,6 +559,7 @@ class CustomEmbedTests(unittest.IsolatedAsyncioTestCase):
         rows = [(str(i), "Saved embed", 10, 200, 0) for i in range(30)]
         for page in (0, 1):
             view = Library(self.cog, 50, 1, rows, page=page)
+            self.assertIn("MENU APPEARANCE", str(view.to_components()))
             self.assertLessEqual(view.total_children_count, 40)
             assert_footer_dividers(self, view)
             view.stop()
@@ -569,6 +570,8 @@ class CustomEmbedTests(unittest.IsolatedAsyncioTestCase):
             ("general", False),
         ):
             parent.show_section(section, picker=picker)
+            if section == "general":
+                self.assertNotIn("MENU APPEARANCE", str(parent.to_components()))
             self.assertLessEqual(parent.total_children_count, 40)
             assert_footer_dividers(self, parent)
         parent.stop()

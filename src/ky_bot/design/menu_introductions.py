@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 from ky_bot.design.typography import font_file
 
 INTRODUCTIONS = {
-    "settings:general": "Manage server automation, member roles, and menu appearance.",
+    "settings:general": "Manage server automation and member roles.",
     "custom_embeds": "Design your embed, customize its content, and publish it to your server.",
     "custom_embeds:library": "Create new embeds or update the ones you’ve already saved.",
     "settings:welcome": "Choose how your server greets new members.",

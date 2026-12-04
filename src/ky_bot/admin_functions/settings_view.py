@@ -227,7 +227,8 @@ class SettingsView(discord.ui.LayoutView):
             )
             separator()
             row(
-                "**MANAGE EMBEDS**\n-# Custom posts, images, formatting and sticky messages.",
+                "**MANAGE EMBEDS**\n-# Custom posts, menu appearance, formatting "
+                "and sticky messages.",
                 self.automation_navigation("CustomEmbeds", label="Manage"),
             )
         elif section == "community" or (section == "overview" and self.home_page == 2):
@@ -302,12 +303,6 @@ class SettingsView(discord.ui.LayoutView):
                     f"**{title}**\n-# {description}",
                     self.automation_navigation("RoleManagement", page=page),
                 )
-            separator()
-            row(
-                "**MENU APPEARANCE**\n**CUSTOMIZATIONS**\n"
-                "-# Customize KY BOT menus together, preview, then apply.",
-                self.button("Manage", self.open_embed_design),
-            )
         elif section == "welcome":
             row(
                 "**WELCOME & VERIFICATION**\n-# Entry roles, rules checks and private "

@@ -1201,9 +1201,16 @@ class Editor(discord.ui.LayoutView):
                 self.stop()
                 return
             parent = menu_parent(s.command_center, i)
-            if parent is not None:
-                parent.section = "general"
-                await parent.refresh(i)
+            cog = s.bot.get_cog("CustomEmbeds")
+            if cog is not None:
+                from ky_bot.custom_embeds.views import Library, editor_display
+
+                await editor_display(
+                    i,
+                    Library(
+                        cog, s.owner, s.guild_id, await cog.store.listing(s.guild_id), parent=parent
+                    ),
+                )
                 self.stop()
                 return
             menu = SettingsView(s.owner, s.guild_id, s.service)
@@ -1212,8 +1219,8 @@ class Editor(discord.ui.LayoutView):
 
         if s.command_center is not None and page == "edit":
             row(
-                "GENERAL SETTINGS",
-                "Return to General Settings; unapplied changes are discarded.",
+                "MANAGE EMBEDS",
+                "Return to Manage Embeds; unapplied changes are discarded.",
                 "Back",
                 cancel,
             )

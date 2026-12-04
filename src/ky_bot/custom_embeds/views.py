@@ -174,6 +174,20 @@ class Library(Base):
             button("Create new", create),
         )
 
+        async def appearance(i):
+            from ky_bot.admin_functions.settings_view import SettingsView
+
+            parent = menu_parent(self.parent, i)
+            menu = parent or SettingsView(owner, guild, cog.bot.server_settings)
+            await menu.open_embed_design(i)
+            self.stop()
+
+        if not deleting:
+            self.row(
+                "**MENU APPEARANCE**\nCustomize KY BOT menus together, preview, then apply.",
+                button("Manage", appearance),
+            )
+
         async def reload(i, offset=0):
             parent = menu_parent(self.parent, i)
             await i.response.defer()
