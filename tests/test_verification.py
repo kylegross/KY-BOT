@@ -99,6 +99,78 @@ class VerificationTests(unittest.IsolatedAsyncioTestCase):
         _, ordinary = await self.tickets_store.config(1)
         self.assertEqual(ordinary["defaults"]["support_roles"], [])
 
+    async def test_welcome_switches_persist_independently_and_labels_remain_visible(self):
+        config = self.config | {"require_staff": False, "require_rules": False}
+        revision = await self.store.save(1, self.revision, config)
+        parent = SimpleNamespace(interaction_check=AsyncMock(return_value=True))
+        view = Admin(self.cog, parent, revision, config, "roles", None, [], None)
+        labels = [
+            item.content
+            for item in view.walk_children()
+            if isinstance(item, discord.ui.TextDisplay)
+        ]
+        self.assertTrue(any(text.startswith("-# Entry role") for text in labels))
+        self.assertTrue(any(text.startswith("-# Member role") for text in labels))
+        control = next(
+            item
+            for item in view.walk_children()
+            if isinstance(item, discord.ui.Select)
+            and item.placeholder.startswith("Verification Step")
+        )
+        control._values = ["on"]
+        with (
+            patch("ky_bot.verification.views.open_menu", new=AsyncMock()),
+            patch.object(self.cog, "refresh_entry_panels", new=AsyncMock()) as refresh,
+        ):
+            await control.callback(SimpleNamespace(guild_id=1, guild=self.guild))
+        refresh.assert_awaited_once_with(self.guild)
+        revision, saved = await self.store.config(1)
+        self.assertTrue(saved["require_staff"])
+        self.assertFalse(saved["require_rules"])
+        view.stop()
+        review = Admin(self.cog, parent, revision, saved, "review", None, [], None)
+        module = next(
+            item
+            for item in review.walk_children()
+            if isinstance(item, discord.ui.Select) and item.placeholder == "Welcome Onboarding"
+        )
+        module._values = ["off"]
+        with patch("ky_bot.verification.views.open_menu", new=AsyncMock()):
+            await module.callback(SimpleNamespace(guild_id=1))
+        _, saved = await self.store.config(1)
+        self.assertFalse(saved["enabled"])
+        self.assertTrue(saved["require_staff"])
+        self.assertFalse(saved["require_rules"])
+        review.stop()
+
+    async def test_rules_setup_starts_with_controls_then_content_design_and_delivery(self):
+        view = Admin(
+            self.cog, SimpleNamespace(), self.revision, self.config, "rules", None, [], None
+        )
+        payload = str(view.to_components())
+        order = [
+            payload.index(title)
+            for title in (
+                "RULES CHECK",
+                "PERMANENT RULES POST",
+                "RULES LIST",
+                "RULES PANEL DESIGN",
+                "Permanent rules destination",
+                "PREVIEW RULES",
+                "PUBLISH PERMANENT RULES",
+            )
+        ]
+        self.assertEqual(order, sorted(order))
+        view.stop()
+
+    async def test_turning_off_reference_reposting_keeps_published_rules_as_an_allowed_destination(
+        self,
+    ):
+        config = self.config | dict(
+            public_rules=False, rules_channel=50, rules_message=200, rules_message_channel=50
+        )
+        self.assertIn(50, allowed_channels(config))
+
     async def test_rules_editor_uses_shared_numbered_list_and_keeps_it_on_artwork_edits(self):
         config = self.config | {"rules_list": ["Be kind", "Respect privacy"]}
         revision = await self.store.save(1, self.revision, config)
@@ -465,6 +537,41 @@ class VerificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(saved["journey_routes"]["role_channel"], 22)
         self.assertEqual(saved["journey_routes"]["panel"], 200)
         self.assertEqual(await self.store.journey_post(1), (21, 201))
+
+    async def test_publishing_updates_can_keep_onboarding_off(self):
+        self.guild.get_channel = lambda key: SimpleNamespace(id=key)
+        with (
+            patch("ky_bot.verification.permissions.validate_setup", AsyncMock()),
+            patch(
+                "ky_bot.verification.command.deliver",
+                AsyncMock(return_value=SimpleNamespace(id=200)),
+            ),
+            patch.object(self.tickets_store, "listed", AsyncMock(return_value=[])),
+        ):
+            await self.cog.publish(
+                self.guild, SimpleNamespace(id=8), self.revision, self.config, enable=False
+            )
+        self.assertFalse((await self.store.config(1))[1]["enabled"])
+
+    async def test_switch_refreshes_existing_entry_posts_without_publishing_draft_designs(self):
+        config = self.config | dict(require_staff=False, initial_channel=21)
+        config["panels"]["journey"] = panel_defaults("journey")
+        config["panels"]["journey"]["appearance"]["body"] = "Private unpublished draft"
+        await self.store.save(1, self.revision, config)
+        await self.store.save_journey_post(1, 21, 200)
+        entry, arrival = SimpleNamespace(edit=AsyncMock()), SimpleNamespace(edit=AsyncMock())
+        self.guild.get_channel = lambda key: SimpleNamespace(
+            get_partial_message=lambda ident: entry if key == 20 else arrival,
+        )
+        before = await self.store.config(1)
+        await self.cog.refresh_entry_panels(self.guild)
+        self.assertEqual(await self.store.config(1), before)
+        entry.edit.assert_awaited_once()
+        arrival.edit.assert_awaited_once()
+        shown = str(arrival.edit.call_args.kwargs["view"].to_components())
+        self.assertIn("Read the rules", shown)
+        self.assertNotIn("Staff approval", shown)
+        self.assertNotIn("Private unpublished draft", shown)
 
     async def test_clearing_initial_channel_removes_tracked_entry_panel(self):
         previous = SimpleNamespace(delete=AsyncMock())

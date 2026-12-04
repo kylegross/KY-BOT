@@ -5,23 +5,28 @@
   let dirty = false, timer, serial = 0, previewController;
   const form = root.querySelector('[data-welcome-form]');
   const status = root.querySelector('[data-welcome-status]');
+  const optionHomes = ['onboarding_enabled', 'config.require_staff', 'config.require_rules', 'config.public_rules'].map(key => {
+    const node = form.querySelector(`[name="${key}"]`).closest('label');
+    const anchor = document.createComment(key); node.before(anchor); return {node, anchor};
+  });
   const steps = [
-    ['Channels', 'Channel destinations', 'Choose where members arrive and verify.'],
-    ['Roles & Rules', 'Roles, rules & access', 'Set newcomer access and the rules members must read.'],
+    ['Channels', 'Entry options & channels', 'Choose the entry checks and member destinations.'],
+    ['Roles & Rules', 'Roles, rules & access', 'Choose roles, entry checks, and optional server rules.'],
     ['Questions & Tickets', 'Questions & ticket behavior', 'Add up to five questions and configure reminders.'],
     ['Panel Design', 'Customize your panels', 'Choose a panel and edit it below its live preview.'],
-    ['Logs & Publish', 'Logging & publishing', 'Choose optional private logging, then publish your setup.'],
+    ['Options & Publish', 'On/off controls & publishing', 'Change the options, choose private logging, and publish.'],
   ];
   function syncMode() {
     const staff = form.querySelector('[name="config.require_staff"]').checked;
     const agreement = form.querySelector('[name="config.require_rules"]');
-    if (!staff) agreement.checked = true;
-    agreement.disabled = !staff;
     root.querySelector('[data-staff-ticket-settings]').hidden = !staff;
     root.querySelector('[data-rules-only-note]').hidden = staff;
+    root.querySelector('[data-rules-only-note]').textContent = agreement.checked
+      ? 'Members read and accept the rules, then receive the member role. No staff ticket or intake questions are needed.'
+      : 'Members receive the member role when they select Enter the server. No rules check, staff ticket, or intake questions are needed.';
     steps[2] = staff
       ? ['Questions & Tickets', 'Questions & ticket behavior', 'Add up to five questions and configure reminders.']
-      : ['Entry Flow', 'Rules-only entry', 'Members accept the rules and receive access directly.'];
+      : ['Entry Flow', 'Member entry', agreement.checked ? 'Members accept the rules and receive access directly.' : 'Members enter without a rules check or staff review.'];
     root.querySelector('[data-step="2"] span').textContent = steps[2][0];
     const picker = root.querySelector('[name="panel_key"]');
     const ticketPanels = ['onboarding', 'ticket', 'reminder', 'denied', 'expired'];
@@ -129,6 +134,7 @@
   function body(action) {
     const data = new FormData(); data.set('welcome_config', JSON.stringify(flush()));
     data.set('revision', root.dataset.revision); data.set('source_revision', root.dataset.sourceRevision);
+    data.set('onboarding_enabled', form.querySelector('[name="onboarding_enabled"]').checked ? 'on' : 'off');
     data.set('action', action); return data;
   }
   async function preview() {
@@ -151,6 +157,11 @@
   function go(index) {
     try { flush(); } catch (error) { message(error.message, true); return; }
     step = index;
+    for (const {node, anchor} of optionHomes) {
+      if (step === 4) root.querySelector('[data-final-entry-options]').append(node);
+      else if (step === 0) root.querySelector('[data-initial-entry-options]').append(node);
+      else anchor.after(node);
+    }
     syncMode();
     positionRules();
     root.querySelectorAll('[data-step]').forEach(button => {
@@ -181,6 +192,11 @@
       if ('source_revision' in result) root.dataset.sourceRevision = result.source_revision || '';
       if (result.reload) { dirty = false; location.reload(); return; }
       if (!response.ok) throw new Error(result.error || 'The changes could not be saved.');
+      if (action === 'disable') {
+        root.querySelector('[data-welcome-action="disable"]').hidden = true;
+        form.querySelector('[name="onboarding_enabled"]').checked = false;
+      }
+      if (action === 'publish') root.querySelector('[data-welcome-action="disable"]').hidden = !form.querySelector('[name="onboarding_enabled"]').checked;
       dirty = false; message(result.message);
     } catch (error) { message(error.message, true); }
     finally { controls.forEach(button => button.disabled = false); root.querySelector('[data-add-question]').disabled = root.querySelector('[data-questions]').children.length >= 5; }
@@ -191,10 +207,7 @@
   root.addEventListener('accent-preview', update);
   root.addEventListener('change', event => {
     const input = event.target;
-    if (input.name === 'config.require_staff' && !input.checked) {
-      form.querySelector('[name="config.require_rules"]').checked = true;
-    }
-    if (input.name === 'config.require_staff') syncMode();
+    if (['config.require_staff', 'config.require_rules'].includes(input.name)) syncMode();
     if (input.name === 'panel_key') { flush(); loadPanel(input.value); preview(); return; }
     if (input.dataset.welcomeUpload !== undefined) {
       const file = input.files[0]; if (!file) return;

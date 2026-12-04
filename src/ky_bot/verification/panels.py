@@ -72,6 +72,15 @@ def render_panel(key, config, guild, ticket=None, *, controls=(), preview=False)
     for section in data["sections"]:
         for name in ("heading", "body"):
             section[name] = expand(section.get(name, ""), replacements)
+    journey_steps = {}
+    if key == "journey":
+        from .rules_art import numbered_steps
+
+        for index, section in enumerate(data["sections"]):
+            steps = numbered_steps(section["body"])
+            if steps:
+                journey_steps[index] = steps
+                section["body"] = ""
     styled_rules = (
         key == "rules"
         and config.get("rules_list") is not None
@@ -84,6 +93,53 @@ def render_panel(key, config, guild, ticket=None, *, controls=(), preview=False)
     prepare_artwork(spec, data)
     view, files = render_embed(data, prepared=True)
     panel = view.children[0]
+    if journey_steps:
+        from ky_bot.design.embed_styling import resolve
+
+        from .rules_art import rules_images
+
+        finish, palette, color = (
+            resolve(data["styling"], "sections")
+            if data.get("styling")
+            else (data["text_finish"], None, data["text_color"])
+        )
+        children = []
+        for child in panel.children:
+            children.append(child)
+            if not isinstance(child, discord.ui.MediaGallery):
+                continue
+            for index, (steps, labels) in journey_steps.items():
+                if not any(
+                    item.media.url == f"attachment://custom_section_{index}.png"
+                    for item in child.items
+                ):
+                    continue
+                for number, (raw, description) in enumerate(
+                    rules_images(
+                        steps,
+                        "numbered",
+                        "",
+                        labels=labels,
+                        headings=True,
+                        finish=finish,
+                        palette=palette,
+                        color=color,
+                    )
+                ):
+                    name = f"verification_journey_steps_{index}_{number}.png"
+                    files.append(
+                        discord.File(io.BytesIO(raw), filename=name, description=description)
+                    )
+                    children.append(
+                        discord.ui.MediaGallery(
+                            discord.MediaGalleryItem(
+                                "attachment://" + name, description=description
+                            )
+                        )
+                    )
+        panel.clear_items()
+        for child in children:
+            panel.add_item(child)
     if styled_rules:
         from ky_bot.design.embed_styling import resolve
 

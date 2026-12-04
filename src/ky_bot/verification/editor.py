@@ -168,14 +168,14 @@ class EditorAdapter:
         return self.locks.setdefault(key, asyncio.Lock())
 
     async def post(self, target, data, *, private=False):
-        if self.key == "rules" and getattr(self, "guild", None) is not None:
+        if self.key in {"rules", "journey"} and getattr(self, "guild", None) is not None:
             from .panels import render_panel
 
             _, config = await self.verification.store.config(self.guild.id)
-            config["panels"]["rules"] = design(config, "rules", published=False)
-            config["panels"]["rules"]["appearance"] = data
+            config["panels"][self.key] = design(config, self.key, published=False)
+            config["panels"][self.key]["appearance"] = data
             config["published_panels"] = config["panels"]
-            view, files = await asyncio.to_thread(render_panel, "rules", config, self.guild)
+            view, files = await asyncio.to_thread(render_panel, self.key, config, self.guild)
         else:
             view, files = await asyncio.to_thread(render, data)
         back = discord.ui.Button(label="Back")
@@ -219,5 +219,5 @@ async def open_editor(cog, i, parent, key):
 
     session = Session(adapter, i.user.id, i.guild_id, key, parent=parent, return_to=return_to)
     session.appearance_only = True
-    session.return_label = "VERIFICATION PANEL SETUP"
+    session.return_label = "RULES SETUP" if key == "rules" else "WELCOME PANEL DESIGN"
     await session.show(i)

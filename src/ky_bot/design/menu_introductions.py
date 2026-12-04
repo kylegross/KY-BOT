@@ -15,7 +15,7 @@ INTRODUCTIONS = {
     "settings:welcome_design": "Customize the artwork and text on your welcome cards.",
     "moderation": "Choose a moderation action, then privately review the member and details.",
     "tickets": "Set up support panels and manage how your server handles tickets.",
-    "verification": "Guide new members through rules, private verification, and server access.",
+    "verification": "Set up your welcome messages, entry options, roles, and channels.",
     "logs": "Choose which server activities KY BOT records and where they’re sent.",
     "autodelete": "Set rules for automatically cleaning up messages in selected channels.",
     "autothread": "Automatically create discussion threads for new posts in selected channels.",

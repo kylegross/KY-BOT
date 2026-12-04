@@ -15,7 +15,7 @@ from .model import PANELS, design
 
 PAGES = dict(
     home="WELCOME & VERIFICATION",
-    journey="WELCOME JOURNEY",
+    journey="ENTRY OPTIONS & CHANNELS",
     roles="ROLES & ACCESS",
     rules="RULES SETUP",
     tickets="VERIFICATION TICKETS",
@@ -23,7 +23,7 @@ PAGES = dict(
     panels="PANEL DESIGN",
     design="PANEL EDITOR",
     active="ACTIVE VERIFICATIONS",
-    review="REVIEW & ENABLE",
+    review="ON/OFF & PUBLISH",
 )
 
 
@@ -96,30 +96,29 @@ class Admin(Panel):
             for key, description in (
                 (
                     "journey",
-                    "Set the initial welcome channel, verification destination "
-                    "and role-selection destination.",
-                ),
-                (
-                    "roles",
-                    "Choose entry and verified roles, staff access and newcomer channel "
-                    "permissions.",
+                    "Start here: turn rules and staff approval on or off, choose destinations, "
+                    "and enable or pause onboarding.",
                 ),
                 (
                     "rules",
-                    "Use one rules check during onboarding, with an optional permanent "
-                    "rules channel.",
+                    "Write and format the rules, customize the panel, then choose "
+                    "whether to publish a permanent rules post.",
                 ),
-                ("tickets", "Set up verification intake, staff tools and newcomer reminders."),
+                (
+                    "roles",
+                    "Choose entry and member roles, staff access and newcomer channel permissions.",
+                ),
+                (
+                    "panels",
+                    "Customize the member-facing messages, artwork, text, colors and buttons.",
+                ),
+                ("tickets", "Optional staff-review intake questions, tools and ticket timing."),
                 (
                     "logging",
                     "Optionally save the conversation and a compact staff log before archiving.",
                 ),
-                (
-                    "panels",
-                    "Customize every member-facing panel, header, footer, message and button.",
-                ),
+                ("review", "Change the on/off controls, check access, and publish the setup."),
                 ("active", "Review active newcomer tickets using KY BOT’s existing ticket tools."),
-                ("review", "Review permissions and publish or update the welcome panel."),
             ):
                 if key in {"tickets", "active"} and not config.get("require_staff", True):
                     continue
@@ -127,6 +126,24 @@ class Admin(Panel):
                     PAGES[key], description, "Manage" if key != "review" else "Review", self.go(key)
                 )
         elif page == "journey":
+            self.switch(
+                "enabled",
+                "WELCOME ONBOARDING",
+                "Keep Off while setting up. On publishes and enables the current setup; "
+                "Off pauses new onboarding without changing existing roles or permissions.",
+            )
+            self.switch(
+                "require_rules",
+                "RULES CHECK",
+                "On: members read and agree to the rules. Off: skip this check. "
+                "The permanent rules post is a separate option in Rules Setup.",
+            )
+            self.switch(
+                "require_staff",
+                "VERIFICATION STEP",
+                "On: staff approve members in a ticket. Off: no staff review. "
+                "The rules check remains independent.",
+            )
             self.text(
                 "**ARRIVAL CHANNEL · OPTIONAL**\n-# Members first land here. "
                 "The welcome post links to the rules/verification channel and reposts on joins."
@@ -135,61 +152,45 @@ class Admin(Panel):
                 "initial_channel", "Initial welcome channel · repost on every join", optional=True
             )
             self.text(
-                "**RULES & VERIFICATION CHANNEL**\n-# Members begin here: accept rules "
-                "for direct entry, or open a private ticket when staff review is on."
+                "**ENTRY PANEL CHANNEL**\n-# Members begin here. This panel follows your "
+                "rules-check and staff-approval choices below."
             )
-            self.channel("channel", "Read rules & verify destination")
+            self.channel("channel", "Entry panel channel")
             self.text(
                 "**ROLE-SELECTION CHANNEL · OPTIONAL**\n-# The success panel links here "
-                "only after the member has completed verification."
+                "only after the member has completed entry."
             )
-            self.channel(
-                "role_channel", "Role-selection destination · after verification", optional=True
-            )
-            self.toggle(
-                "require_staff",
-                "VERIFICATION STEP",
-                "On: open a ticket for staff approval. Off: accept the rules and enter directly. "
-                "Welcome and permanent rules panels remain available.",
-            )
+            self.channel("role_channel", "Role-selection destination · after entry", optional=True)
             self.row(
-                "GUIDED JOURNEY PANEL",
-                "Customize all three steps, the header, footer, artwork and description.",
-                "Customize",
-                self.go("design", "journey"),
-            )
-            self.row(
-                "VERIFICATION PANEL",
-                "Customize the message members use to begin verification. "
-                "Role selection is shown only after verification.",
-                "Customize",
-                self.go("design", "welcome"),
-            )
-            self.row(
-                "ONBOARDING IS " + ("ON" if config["enabled"] else "OFF"),
-                "Disable to stop new entry-role assignments and onboarding starts. "
-                "Existing roles, channel permissions and open tickets are preserved. "
-                "Staff review is a separate option in Roles & Access.",
-                "Disable onboarding" if config["enabled"] else "Set up & enable",
-                self.disable if config["enabled"] else self.go("review"),
+                "MEMBER PANEL DESIGN" if config["channel"] else "CREATE ENTRY CHANNEL",
+                "Customize the arrival message, rules, success message, and other panels."
+                if config["channel"]
+                else "Create the channel where members begin onboarding.",
+                "Customize" if config["channel"] else "Create",
+                self.go("panels")
+                if config["channel"]
+                else self.create_channel("channel", "welcome"),
             )
         elif page == "roles":
-            self.toggle(
+            self.switch(
                 "require_staff",
                 "VERIFICATION STEP · STAFF APPROVAL",
-                "On: rules and a staff-reviewed ticket. "
-                "Off: accept the rules and receive access directly.",
+                "On: staff approve newcomers in a ticket. Off: no staff review. "
+                "The rules check is controlled separately in Rules Setup.",
             )
             self.role("entry_role", "Entry role given when a member joins", multiple=False)
-            self.role("verified_role", "Verified role given after verification", multiple=False)
-            if config.get("require_staff", True) or config["log_enabled"]:
-                self.role("staff_roles", "Verification staff roles", multiple=True)
-            self.channel("channel", "Welcome verification channel")
+            self.role("verified_role", "Member role given after completing entry", multiple=False)
+            if config.get("require_staff", True) or config["log_enabled"] or config["staff_roles"]:
+                self.role(
+                    "staff_roles",
+                    "Staff access roles · used for staff review or private logs",
+                    multiple=True,
+                )
             self.row(
-                "CREATE WELCOME CHANNEL",
-                "Create a text channel for your welcome panel and private tickets.",
-                "Create",
-                self.create_channel("channel", "welcome-verification"),
+                "CHANNEL DESTINATIONS",
+                "Choose or create the arrival, entry-panel, and role-selection channels.",
+                "Edit channels",
+                self.go("journey"),
             )
             self.row(
                 "NEWCOMER ACCESS",
@@ -201,6 +202,18 @@ class Admin(Panel):
                 self.apply_access,
             )
         elif page == "rules":
+            self.switch(
+                "require_rules",
+                "RULES CHECK",
+                "On: members read and agree to the rules before entry or staff review. "
+                "Off: skip this step. This does not disable the permanent rules post.",
+            )
+            self.switch(
+                "public_rules",
+                "PERMANENT RULES POST",
+                "Include a permanent reference post when publishing welcome settings. "
+                "Turning this off leaves an already-published rules post in place.",
+            )
             self.row(
                 "RULES LIST",
                 "Add multiple rules with bullets, numbers, arrows or a custom marker.",
@@ -227,36 +240,22 @@ class Admin(Panel):
             async def rule_format(i):
                 await self.commit(i, rules_list_style=formats.values[0])
 
+            self.text("-# Rules list format")
             self.picker(formats, rule_format)
-            if config.get("require_staff", True):
-                self.toggle(
-                    "require_rules",
-                    "RULES ACKNOWLEDGMENT",
-                    "Require agreement before entering or requesting staff review.",
-                )
-            else:
-                self.text(
-                    "**RULES AGREEMENT REQUIRED**\n-# Members accept the rules to enter. "
-                    "Turn on staff verification in Roles & Access to use tickets instead."
-                )
-            self.toggle(
-                "public_rules",
-                "PERMANENT RULES CHANNEL",
-                "Keep a permanent rules panel in a channel members can revisit at any time.",
-            )
-            self.channel("rules_channel", "Publish permanent rules in this channel")
-            self.row(
-                "CREATE RULES CHANNEL",
-                "Create a permanent reference channel for the saved server rules.",
-                "Create",
-                self.create_channel("rules_channel", "server-rules"),
-            )
             self.row(
                 "RULES PANEL DESIGN",
-                "Customize the permanent rules header, footer, and text.",
+                "Customize the shared rules header, footer, text, and colors.",
                 "Customize",
                 self.go("design", "rules"),
             )
+            self.channel("rules_channel", "Permanent rules destination · optional")
+            if not config["rules_channel"]:
+                self.row(
+                    "CREATE RULES CHANNEL",
+                    "Create a permanent reference channel for the saved server rules.",
+                    "Create",
+                    self.create_channel("rules_channel", "server-rules"),
+                )
             self.row(
                 "PREVIEW RULES",
                 "Review the rules list and panel before publishing.",
@@ -266,7 +265,7 @@ class Admin(Panel):
             self.row(
                 "PUBLISH PERMANENT RULES",
                 "Post or refresh this rules panel without enabling verification.",
-                "Publish rules",
+                "Publish rules" if config["public_rules"] else "Publish & enable rules",
                 self.publish_rules,
             )
         elif page == "tickets":
@@ -471,16 +470,27 @@ class Admin(Panel):
                 self.go("active"),
             )
         elif page == "review":
-            self.text(
-                "**REVIEW & ENABLE**\n-# "
-                + ("Enabled" if config["enabled"] else "Not enabled")
-                + (
-                    " · Staff review: one private ticket per newcomer. "
-                    "Verified role after approval."
-                    if config.get("require_staff", True)
-                    else " · Rules-only entry: members accept the rules and receive the "
-                    "verified role. No staff ticket is created."
-                )
+            self.switch(
+                "enabled",
+                "WELCOME ONBOARDING",
+                "On publishes and enables the current setup. Off pauses new onboarding. "
+                "Existing members, roles, permissions, and open tickets are preserved.",
+            )
+            self.switch(
+                "require_rules",
+                "RULES CHECK",
+                "On: read and agree to the rules. Off: skip this step.",
+            )
+            self.switch(
+                "require_staff",
+                "VERIFICATION STEP",
+                "On: staff approval in a private ticket. Off: no staff review.",
+            )
+            self.switch(
+                "public_rules",
+                "PERMANENT RULES POST",
+                "Include the permanent reference post when publishing. "
+                "Turning this off does not delete an existing rules post.",
             )
             self.row(
                 "CHECK ACCESS",
@@ -490,16 +500,10 @@ class Admin(Panel):
             )
             self.row(
                 "PUBLISH SETTINGS",
-                "Publish the welcome panel, optional rules panel and saved designs.",
-                "Publish & enable",
+                "Publish the welcome panel, optional rules panel and saved designs. "
+                "Keeps your onboarding On/Off choice.",
+                "Publish updates",
                 self.publish,
-            )
-            self.row(
-                "VERIFICATION DELIVERY",
-                "Disable new entry-role assignments and new verification tickets. "
-                "Existing tickets retain their review and archive rules.",
-                "Disable",
-                self.disable,
             )
         self.row(
             "BACK",
@@ -539,17 +543,25 @@ class Admin(Panel):
         if not await self.interaction_check(i):
             return
         config = copy.deepcopy(self.config) | changes
-        if changes.get("require_staff") is False:
-            config["require_rules"] = True
+        notice = "Settings saved."
         async with self.cog.tickets.config_lock:
             await self.cog.store.save(i.guild_id, self.revision, config)
+            if config["enabled"] and {"require_staff", "require_rules"} & changes.keys():
+                try:
+                    await self.cog.refresh_entry_panels(i.guild)
+                    notice = "Options saved and published entry messages updated."
+                except (discord.HTTPException, ValueError):
+                    notice = (
+                        "Options saved. Published messages could not refresh; "
+                        "check channel access and use Publish updates to retry."
+                    )
         await open_menu(
             self.cog,
             i,
             self.parent,
             page=self.page,
             selected=self.selected,
-            notice="Settings saved.",
+            notice=notice,
         )
 
     async def preview_rules(self, i):
@@ -571,6 +583,7 @@ class Admin(Panel):
         )
 
     def role(self, key, placeholder, *, multiple):
+        self.text("-# " + placeholder)
         ids = self.config[key] if multiple else [self.config[key]] if self.config[key] else []
         control = discord.ui.RoleSelect(
             placeholder=placeholder,
@@ -594,6 +607,8 @@ class Admin(Panel):
         self.picker(control, choose)
 
     def channel(self, key, placeholder, *, optional=False):
+        if self.page != "journey":
+            self.text("-# " + placeholder)
         control = discord.ui.ChannelSelect(
             placeholder=placeholder,
             channel_types=[discord.ChannelType.text],
@@ -605,6 +620,27 @@ class Admin(Panel):
             await self.commit(i, **{key: control.values[0].id if control.values else 0})
 
         self.picker(control, choose)
+
+    def switch(self, key, title, description):
+        self.text(f"**{title}**\n-# {description}")
+        control = discord.ui.Select(
+            placeholder=title.title(),
+            options=[
+                discord.SelectOption(
+                    label=label, value=value, default=self.config[key] is (value == "on")
+                )
+                for value, label in (("on", "On"), ("off", "Off"))
+            ],
+        )
+
+        async def change(i):
+            enabled = control.values[0] == "on"
+            if key == "enabled" and enabled:
+                await self.publish(i, enable=True)
+            else:
+                await self.commit(i, **{key: enabled})
+
+        self.picker(control, change)
 
     def toggle(self, key, title, description):
         async def change(i):
@@ -817,12 +853,12 @@ class Admin(Panel):
             else [member_button("0" * 32, "start", design(config, self.selected))],
             preview=True,
         )
-        back = button("Back", self.go("design", self.selected))
+        back = button("Back", self.go(self.page, self.selected))
         # Preview belongs only to this administrator and opens its own navigation.
         parent = private_parent(self.parent, i)
 
         async def return_to(event):
-            await open_menu(self.cog, event, parent, page="design", selected=self.selected)
+            await open_menu(self.cog, event, parent, page=self.page, selected=self.selected)
 
         back.callback = return_to
         view.add_item(discord.ui.ActionRow(back))
@@ -846,20 +882,21 @@ class Admin(Panel):
                 notice="Selected roles, channels and newcomer restrictions passed review.",
             )
 
-    async def publish(self, i):
+    async def publish(self, i, *, enable=None):
+        enable = self.config["enabled"] if enable is None else enable
         if await self.interaction_check(i):
             await i.response.defer()
             async with self.cog.tickets.config_lock:
                 revision, _ = await self.cog.store.config(i.guild_id)
                 if revision != self.revision:
                     raise ValueError("Settings changed. Refresh before publishing.")
-                await self.cog.publish(i.guild, i.user, self.revision, self.config)
+                await self.cog.publish(i.guild, i.user, self.revision, self.config, enable=enable)
             await open_menu(
                 self.cog,
                 i,
                 self.parent,
-                page="review",
-                notice="Welcome verification published and enabled.",
+                page=self.page,
+                notice="Welcome panels published. Onboarding is " + ("On." if enable else "Off."),
             )
 
     async def disable(self, i):

@@ -141,6 +141,30 @@ class WelcomeDashboardTests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.get(BASE)
         self.assertIn("Why join?", await response.text())
 
+    async def test_rules_can_be_off_with_staff_off_and_onboarding_can_be_paused(self):
+        self.config = self.config | {"enabled": True}
+        self.source = await self.store.save(1, self.source, self.config)
+        data = editable(self.config)
+        data.update(require_rules=False, require_staff=False)
+        response = await self.post(data=data, suffix="/preview", panel="journey")
+        result = await response.json()
+        self.assertEqual(response.status, 200, result)
+        self.assertIn("Enter the server", result["html"])
+        self.assertNotIn("Staff approval", result["html"])
+        self.assertNotIn("Read the rules", result["html"])
+        response = await self.post(data=data)
+        self.assertEqual(response.status, 200, await response.json())
+        revision, _, draft = await self.store.dashboard_draft(1)
+        self.assertFalse(draft["require_rules"])
+        self.assertFalse(draft["require_staff"])
+        response = await self.post(data=data, revision=revision, action="disable")
+        self.assertEqual(response.status, 200, await response.json())
+        _, live = await self.store.config(1)
+        self.assertFalse(live["enabled"])
+        self.assertEqual(live["entry_role"], self.config["entry_role"])
+        self.assertEqual(live["channel"], self.config["channel"])
+        self.cog.publish.assert_not_awaited()
+
     async def test_origin_and_administrator_checks_guard_every_route(self):
         for suffix in ("", "/preview", "/image"):
             response = await self.post(suffix=suffix, origin="https://elsewhere.example")
@@ -244,6 +268,28 @@ class WelcomeDashboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 400)
         self.assertEqual(result["revision"], (await self.store.dashboard_draft(1))[0])
         self.assertEqual(await self.store.config(1), (self.source, self.config))
+
+    async def test_publish_respects_explicit_onboarding_off_choice(self):
+        async def publish(guild, actor, source, config, *, enable=True):
+            await self.store.save(guild.id, source, config | {"enabled": enable})
+
+        self.cog.publish.side_effect = publish
+        response = await self.client.post(
+            BASE,
+            headers={"Origin": ORIGIN},
+            data={
+                "welcome_config": json.dumps(editable(self.config)),
+                "revision": "",
+                "source_revision": self.source,
+                "action": "publish",
+                "onboarding_enabled": "off",
+            },
+        )
+        result = await response.json()
+        self.assertEqual(response.status, 200, result)
+        self.assertFalse((await self.store.config(1))[1]["enabled"])
+        self.assertFalse(self.cog.publish.call_args.kwargs["enable"])
+        self.assertIn("Off", result["message"])
 
     async def test_command_center_changes_block_stale_dashboard_publication(self):
         response = await self.post()

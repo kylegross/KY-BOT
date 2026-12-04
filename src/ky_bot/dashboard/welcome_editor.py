@@ -16,11 +16,11 @@ from .welcome import PANEL_KEYS, editable
 
 escape = html.escape
 STEPS = (
-    ("Channels", "Channel destinations", "Choose where members arrive and verify."),
+    ("Channels", "Entry options & channels", "Choose the entry checks and member destinations."),
     (
         "Roles & Rules",
         "Roles, rules & access",
-        "Choose access roles and the rules members must read.",
+        "Choose access roles, entry checks, and optional server rules.",
     ),
     (
         "Questions & Tickets",
@@ -29,8 +29,8 @@ STEPS = (
     ),
     ("Panel Design", "Customize your panels", "Edit each panel below its live preview."),
     (
-        "Logs & Publish",
-        "Logging & publishing",
+        "Options & Publish",
+        "On/off controls & publishing",
         "Choose optional private logging, then publish your setup.",
     ),
 )
@@ -203,6 +203,12 @@ def editor(guild, config, revision, source, palettes=None):
     )
     settings.append(
         fold(
+            "Entry options",
+            "Rules check · Staff approval · Permanent rules",
+            "<div data-initial-entry-options></div>",
+            opened=True,
+        )
+        + fold(
             "Channels & destinations",
             "Initial welcome → Verification → Role selection",
             channels,
@@ -212,16 +218,28 @@ def editor(guild, config, revision, source, palettes=None):
 
     access = roles(guild, "entry_role", "Entry role on join", config["entry_role"])
     access = (
-        toggle(
+        toggle("onboarding_enabled", "Welcome onboarding · on/off", config["enabled"])
+        + toggle(
             "config.require_staff",
             "Verification step · require staff approval before entry",
             config["require_staff"],
         )
+        + toggle(
+            "config.require_rules",
+            "Rules check · require agreement before entry",
+            config["require_rules"],
+        )
+        + toggle(
+            "config.public_rules",
+            "Include a permanent rules post when publishing",
+            config["public_rules"],
+        )
         + access
     )
     access += (
-        '<p class="welcome-help">With staff verification off, members accept the rules and '
-        "receive the verified role immediately. No ticket or intake questions are required.</p>"
+        '<p class="welcome-help">Rules and staff approval are independent options. '
+        "With staff approval off, entry is immediate after any enabled rules check. "
+        "No ticket or intake questions are required.</p>"
     )
     access += roles(
         guild, "verified_role", "Verified role after verification", config["verified_role"]
@@ -236,12 +254,14 @@ def editor(guild, config, revision, source, palettes=None):
         "This changes only the selected entry role’s channel "
         "restrictions.</p>"
     )
-    rules = toggle(
-        "config.require_rules",
-        "Require rules agreement before entry or staff review",
-        config["require_rules"],
+    rules = "<div data-rules-list-home><div data-rules-list-controls>"
+    rules += area(
+        "rules_text",
+        "Rules · one rule per line",
+        "\n".join(value["rules_list"]),
+        maximum=3000,
+        rows=6,
     )
-    rules += "<div data-rules-list-home><div data-rules-list-controls>"
     rules += select(
         "config.rules_list_style",
         "List format",
@@ -261,18 +281,8 @@ def editor(guild, config, revision, source, palettes=None):
         config["rules_marker"],
         maximum=30,
     )
-    rules += area(
-        "rules_text",
-        "Rules · one rule per line",
-        "\n".join(value["rules_list"]),
-        maximum=3000,
-        rows=6,
-    )
     rules += '</div><p class="welcome-help" data-rules-list-moved hidden>'
     rules += "The same rules list is available in Panel Design → Server Rules.</p></div>"
-    rules += toggle(
-        "config.public_rules", "Publish an optional permanent rules panel", config["public_rules"]
-    )
     rules += channel(
         guild, "rules_channel", "Optional permanent rules channel", config["rules_channel"]
     )
@@ -327,10 +337,13 @@ def editor(guild, config, revision, source, palettes=None):
         + "</div>"
     )
 
-    options = [
-        (key, "Guided Journey" if key == "journey" else PANELS[key][0].title())
-        for key in PANEL_KEYS
-    ]
+    labels = {
+        "journey": "Arrival welcome post",
+        "welcome": "Entry panel",
+        "approved": "Entry success message",
+        "rules": "Server rules",
+    }
+    options = [(key, labels.get(key, PANELS[key][0].title())) for key in PANEL_KEYS]
     panel_picker = select("panel_key", "Panel to customize", options, "journey")
     panel_picker += "<div data-panel-editor></div>"
     panel_picker += toggle(
@@ -353,7 +366,17 @@ def editor(guild, config, revision, source, palettes=None):
         'data-welcome-action="check-log">Check log privacy</button></div>'
     )
     settings.append(
-        fold("Transcripts & staff logs", "Optional · Private destination", logs, opened=True)
+        fold(
+            "Entry options",
+            "Change the on/off controls before publishing",
+            "<div data-final-entry-options></div>",
+            opened=True,
+        )
+        + fold("Transcripts & staff logs", "Optional · Private destination", logs)
+        + '<div class="setting-actions"><button class="button" type="button" '
+        'data-welcome-action="disable"'
+        + ("" if config["enabled"] else " hidden")
+        + ">Turn off onboarding now</button></div>"
     )
     steps = "".join(
         f'<button class="button" type="button" data-step="{index}" '
@@ -378,8 +401,8 @@ def editor(guild, config, revision, source, palettes=None):
         f'data-revision="{revision or ""}" data-source-revision="{source or ""}">'
         f'<nav class="welcome-steps" aria-label="Welcome setup steps">{steps}</nav>'
         '<div class="welcome-step-context"><p data-step-count>STEP 1 OF '
-        "5</p><h2 data-step-title>Channel destinations</h2><p "
-        "data-step-hint>Choose where members arrive and verify.</p></div>"
+        "5</p><h2 data-step-title>Entry options &amp; channels</h2><p "
+        "data-step-hint>Choose the entry checks and member destinations.</p></div>"
         '<article class="setting role-menu-editor"><section '
         'class="role-live-preview" '
         'data-preview-container aria-label="Member-facing message preview"><div '
@@ -390,9 +413,10 @@ def editor(guild, config, revision, source, palettes=None):
         'name="action" value="save">Save Draft</button></div>'
         '<button class="button primary" type="button" data-continue>'
         'Continue to Roles &amp; Rules →</button><button class="button primary" '
-        'name="action" value="publish" data-publish hidden>Publish welcome setup</button>'
-        '<p class="welcome-help">Save Draft keeps changes private. Publish welcome setup '
-        "enables onboarding. Publish permanent rules posts only the rules.</p></div></form>"
+        'name="action" value="publish" data-publish hidden>Publish updates</button>'
+        '<p class="welcome-help">Save Draft keeps changes private. Publish updates '
+        "uses your onboarding On/Off choice. Publish permanent rules posts only the rules."
+        "</p></div></form>"
         '<button class="button" type="button" data-welcome-action="reset" '
         "data-reset-draft hidden>Discard draft and reload latest settings</button>"
         '<p data-welcome-status role="status"></p></article>'

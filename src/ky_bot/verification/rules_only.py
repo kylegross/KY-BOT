@@ -8,7 +8,7 @@ import discord
 from ky_bot.errors import send_private
 from ky_bot.log_style import send_log
 
-from .model import design
+from .model import design, live_routes
 from .panels import button, render_panel
 from .permissions import audit_member, validate_log
 
@@ -16,6 +16,9 @@ from .permissions import audit_member, validate_log
 async def enter(cog, i, generation, *, accepted=False):
     async with cog.join_locks.setdefault(i.guild_id, asyncio.Lock()):
         _, config = await cog.store.config(i.guild_id)
+        config = live_routes(config)
+        if not config["enabled"]:
+            raise ValueError("New member entry is paused. Please contact an administrator.")
         if (
             not config["enabled"]
             or config.get("require_staff", True)
@@ -35,7 +38,7 @@ async def enter(cog, i, generation, *, accepted=False):
             member = await i.guild.fetch_member(member.id)
             ids = {role.id for role in member.roles}
             audit_member(member, config)
-        if not accepted:
+        if not accepted and config["require_rules"]:
             spec = design(config, "rules")
             view, files = render_panel(
                 "rules",
@@ -63,16 +66,38 @@ async def enter(cog, i, generation, *, accepted=False):
             i.guild_id, member.id, generation, joined, state="accepted"
         )
         if verified.id not in ids:
-            await member.add_roles(verified, atomic=True, reason="Server rules accepted")
+            await member.add_roles(
+                verified,
+                atomic=True,
+                reason=(
+                    "Server rules accepted"
+                    if config["require_rules"]
+                    else "Welcome entry completed"
+                ),
+            )
         if entry.id in {role.id for role in member.roles}:
-            await member.remove_roles(entry, atomic=True, reason="Server rules accepted")
+            await member.remove_roles(
+                entry,
+                atomic=True,
+                reason=(
+                    "Server rules accepted"
+                    if config["require_rules"]
+                    else "Welcome entry completed"
+                ),
+            )
         await cog.store.rules_acceptance(
             i.guild_id, member.id, generation, joined, state="completed"
         )
         if config["log_enabled"] and not (record and record[1] == "completed"):
             embed = discord.Embed(title="VERIFICATION", colour=0xBDC3CA)
             embed.add_field(name="Member", value=member.mention)
-            embed.add_field(name="Outcome", value="Rules accepted · entry granted", inline=False)
+            embed.add_field(
+                name="Outcome",
+                value=(
+                    "Rules accepted · entry granted" if config["require_rules"] else "Entry granted"
+                ),
+                inline=False,
+            )
             await send_log(i.guild.get_channel(config["log_channel"]), embed)
         # The same customizable success panel and post-verification role link.
         sample = dict(

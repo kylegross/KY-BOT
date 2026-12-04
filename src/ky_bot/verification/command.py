@@ -186,6 +186,9 @@ class Verification(commands.Cog):
 
     async def start(self, i, generation):
         _, current = await self.store.config(i.guild_id)
+        current = live_routes(current)
+        if not current["enabled"]:
+            raise ValueError("New member entry is paused. Please contact an administrator.")
         if not current.get("require_staff", True):
             if (
                 not i.message
@@ -198,6 +201,7 @@ class Verification(commands.Cog):
             return await enter(self, i, generation)
         async with self.tickets.lock(i.guild_id):
             _, config = await self.store.config(i.guild_id)
+            config = live_routes(config)
             if (
                 not config["enabled"]
                 or generation != config["generation"]
@@ -680,7 +684,44 @@ class Verification(commands.Cog):
                 meta["reminder_message"] = message.id
                 await self.tickets.store.update(ticket, verification=meta)
 
-    async def publish(self, guild, actor, revision, config):
+    async def refresh_entry_panels(self, guild):
+        """Refresh existing published messages after an entry-check switch changes."""
+        _, config = await self.store.config(guild.id)
+        config = live_routes(config)
+        from .panels import render_panel
+
+        initial_channel, initial_message = await self.store.journey_post(guild.id)
+        for key, channel_id, message_id in (
+            ("welcome", config["panel_channel"], config["panel"]),
+            ("journey", initial_channel, initial_message),
+        ):
+            channel = guild.get_channel(channel_id) if channel_id else None
+            if channel is None or not message_id:
+                continue
+            controls = (
+                [button(config["generation"], "start", design(config, "welcome"))]
+                if key == "welcome"
+                else []
+            )
+            view, files = await asyncio.to_thread(
+                render_panel, key, config, guild, controls=controls
+            )
+            try:
+                await channel.get_partial_message(message_id).edit(
+                    content=None,
+                    embeds=[],
+                    view=view,
+                    attachments=files,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            except discord.NotFound:
+                pass
+            finally:
+                view.stop()
+                for file in files:
+                    file.close()
+
+    async def publish(self, guild, actor, revision, config, *, enable=True):
         from .permissions import validate_setup
 
         await validate_setup(self, guild, actor, config)
@@ -719,7 +760,7 @@ class Verification(commands.Cog):
             controls=[button(config["generation"], "start", design(config, "welcome"))],
             message=config["panel"] if config["panel_channel"] == channel.id else None,
         )
-        config.update(panel=message.id, panel_channel=channel.id, enabled=True)
+        config.update(panel=message.id, panel_channel=channel.id, enabled=enable)
         config["journey_routes"] = {
             key: config[key]
             for key in ("initial_channel", "role_channel", "channel", "panel", "panel_channel")

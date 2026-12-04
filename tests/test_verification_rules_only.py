@@ -103,3 +103,16 @@ class RulesOnlyTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "changed"):
             await enter(self.cog, self.i, self.config["generation"], accepted=True)
         self.member.add_roles.assert_not_awaited()
+
+    async def test_no_rules_and_no_staff_enters_without_a_rules_panel_or_ticket(self):
+        await self.store.save(1, self.revision, self.config | {"require_rules": False})
+        await enter(self.cog, self.i, self.config["generation"])
+        self.assertEqual(self.render.call_args.args[0], "approved")
+        self.assertEqual(self.render.call_count, 1)
+        self.member.add_roles.assert_awaited_once_with(
+            self.verified, atomic=True, reason="Welcome entry completed"
+        )
+        self.member.remove_roles.assert_awaited_once_with(
+            self.entry, atomic=True, reason="Welcome entry completed"
+        )
+        self.cog.tickets.create.assert_not_awaited()

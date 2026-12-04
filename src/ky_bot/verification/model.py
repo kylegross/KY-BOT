@@ -199,44 +199,147 @@ def design(config, key, *, published=True):
     saved = source.get(key, {})
     value.update({k: v for k, v in saved.items() if k != "appearance"})
     value["appearance"].update(copy.deepcopy(saved.get("appearance", {})))
+    if key == "journey":
+        staff_steps = panel_defaults("journey")["appearance"]["sections"][0]["body"]
+        staff_without_rules = staff_steps.replace("Read the rules & verify", "Request entry")
+        read_steps = (
+            "**1 · Read the rules**\nReview the server rules before joining in.\n\n"
+            "**2 · Make yourself at home**\nExplore the channels and join the conversation."
+        )
+        direct_steps = "**1 · Make yourself at home**\nSelect Enter the server to get started."
+        previous_rules_only = staff_steps.replace(
+            "Open your private verification ticket and meet the team.",
+            "Read the server rules before entering.",
+        ).replace(
+            "**2 · Staff approval**\nThe verification team will review your request.",
+            "**2 · Accept the rules**\nYour member role is assigned automatically.",
+        )
+        legacy_steps = staff_steps.replace(
+            "**2 · Staff approval**\nThe verification team will review your request.",
+            "**2 · Choose your roles**\nAfter approval, pick the roles that fit you.",
+        )
+        for section in value["appearance"]["sections"]:
+            if section.get("body") in {
+                staff_steps,
+                read_steps,
+                previous_rules_only,
+                legacy_steps,
+                direct_steps,
+                staff_without_rules,
+            }:
+                section["body"] = (
+                    (staff_steps if config["require_rules"] else staff_without_rules)
+                    if config.get("require_staff", True)
+                    else read_steps
+                    if config["require_rules"]
+                    else direct_steps
+                )
+        if value["button_label"] in {
+            PANELS[key][2],
+            "Read rules & enter",
+            "Read the rules",
+            "Enter the server",
+            "Request entry",
+        }:
+            value["button_label"] = (
+                (PANELS[key][2] if config["require_rules"] else "Request entry")
+                if config.get("require_staff", True)
+                else "Read the rules"
+                if config["require_rules"]
+                else "Enter the server"
+            )
     if key == "rules" and value["introduction"] == (
         "Read these guidelines before requesting staff review."
     ):
         value["introduction"] = PANEL_INTRODUCTIONS["rules"]
+    if key == "welcome":
+        rules_body_default = (
+            "Welcome! Read and accept the server rules to receive {verified_role}. "
+            "No staff review or verification ticket is required."
+        )
+        direct_body_default = (
+            "Welcome! Select Enter the server to receive {verified_role} and get started."
+        )
+        if value["appearance"]["body"] in {
+            PANELS[key][1],
+            NAMED[key],
+            rules_body_default,
+            direct_body_default,
+        }:
+            value["appearance"]["body"] = (
+                PANELS[key][1]
+                if config.get("require_staff", True)
+                else rules_body_default
+                if config["require_rules"]
+                else direct_body_default
+            )
+        if value["introduction"] in {
+            PANEL_INTRODUCTIONS[key],
+            "Read the rules and get ready to join in.",
+            "Make yourself at home.",
+            "Meet the team and get ready to join in.",
+        }:
+            value["introduction"] = (
+                (
+                    PANEL_INTRODUCTIONS[key]
+                    if config["require_rules"]
+                    else "Meet the team and get ready to join in."
+                )
+                if config.get("require_staff", True)
+                else "Read the rules and get ready to join in."
+                if config["require_rules"]
+                else "Make yourself at home."
+            )
+        if value["button_label"] in {
+            PANELS[key][2],
+            "Read rules & enter",
+            "Enter the server",
+            "Request entry",
+        }:
+            value["button_label"] = (
+                (PANELS[key][2] if config["require_rules"] else "Request entry")
+                if config.get("require_staff", True)
+                else "Read rules & enter"
+                if config["require_rules"]
+                else "Enter the server"
+            )
+    if key == "approved" and value["appearance"]["header_title"] in {PANELS[key][0], "WELCOME IN"}:
+        value["appearance"]["header_title"] = (
+            PANELS[key][0] if config.get("require_staff", True) else "WELCOME IN"
+        )
+    if key == "onboarding" and value["appearance"]["header_title"] in {
+        PANELS[key][0],
+        "WELCOME TICKET",
+    }:
+        value["appearance"]["header_title"] = (
+            PANELS[key][0] if config["require_rules"] else "WELCOME TICKET"
+        )
     if not config.get("require_staff", True):
         if key == "welcome" and value["introduction"] == PANEL_INTRODUCTIONS["welcome"]:
-            value["introduction"] = "Read the rules and get ready to join in."
-        if key in {"welcome", "journey"} and value["button_label"] == PANELS[key][2]:
-            value["button_label"] = "Read rules & enter"
+            value["introduction"] = (
+                "Read the rules and get ready to join in."
+                if config["require_rules"]
+                else "Make yourself at home."
+            )
+        if key == "welcome" and value["button_label"] in {
+            PANELS[key][2],
+            "Read rules & enter",
+            "Enter the server",
+        }:
+            value["button_label"] = (
+                "Read rules & enter" if config["require_rules"] else "Enter the server"
+            )
         if key == "welcome" and value["appearance"]["body"] in {PANELS[key][1], NAMED.get(key)}:
             value["appearance"]["body"] = (
                 "Welcome! Read and accept the server rules to receive {verified_role}. "
                 "No staff review or verification ticket is required."
+                if config["require_rules"]
+                else "Welcome! Select Enter the server to receive {verified_role} and get started."
             )
         if key == "approved" and value["appearance"]["body"] in {PANELS[key][1], NAMED.get(key)}:
             value["appearance"]["body"] = (
                 "You’re in! {verified_role} has been assigned and {entry_role} has been removed. "
                 "You can now enter the server."
-            )
-        if key == "journey":
-            for section in value["appearance"]["sections"]:
-                section["body"] = (
-                    section.get("body", "")
-                    .replace(
-                        "Open your private verification ticket and meet the team.",
-                        "Read the server rules before entering.",
-                    )
-                    .replace(
-                        "**2 · Staff approval**\nThe verification team will review your request.",
-                        "**2 · Accept the rules**\nYour member role is assigned automatically.",
-                    )
-                )
-    if key == "journey":
-        old_step = "**2 · Choose your roles**\nAfter approval, pick the roles that fit you."
-        for section in value["appearance"]["sections"]:
-            section["body"] = section.get("body", "").replace(
-                old_step,
-                "**2 · Staff approval**\nThe verification team will review your request.",
             )
     for kind in ("header", "footer"):
         if kind + "_mode" not in saved:
@@ -265,8 +368,6 @@ def expand(text, values):
 def validate(config):
     if type(config.get("require_staff", True)) is not bool:
         raise ValueError("Choose whether staff verification is required.")
-    if not config.get("require_staff", True) and not config["require_rules"]:
-        raise ValueError("Rules-only entry requires rules agreement.")
     rules = config.get("rules_list")
     if rules is not None and (
         not isinstance(rules, list)

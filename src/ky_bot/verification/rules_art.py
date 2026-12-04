@@ -1,6 +1,7 @@
 """Readable rules with metallic KY BOT list markers and aligned wrapped text."""
 
 import io
+import re
 from pathlib import Path
 
 from PIL import Image
@@ -15,26 +16,33 @@ BODY_FONT = str(Path(__file__).resolve().parents[1] / "design/assets/fonts/NotoS
 
 
 def rules_images(
-    rules, style, marker, *, finish="silver_neon", palette=None, color=None, body_color="#D6E2F3"
+    rules,
+    style,
+    marker,
+    *,
+    finish="silver_neon",
+    palette=None,
+    color=None,
+    body_color="#D6E2F3",
+    headings=False,
+    labels=None,
 ):
-    """Group images so every rule retains its full accessible text within Discord's limits."""
+    """Keep one continuous list so number widths and attachment gaps cannot shift its rows."""
     markers = {"bullets": "•", "arrows": "→", "dashes": "—", "custom": marker}
     entries = [
-        (f"{index}." if style == "numbered" else markers.get(style, ""), rule)
+        (
+            labels[index - 1]
+            if labels
+            else f"{index}."
+            if style == "numbered"
+            else markers.get(style, ""),
+            rule,
+        )
         for index, rule in enumerate(rules, 1)
     ]
     if sum(len(mark) + len(rule) + 2 for mark, rule in entries) > 4000:
         raise ValueError("Shorten the rules after expanding server-name placeholders.")
-    groups, group, length = [], [], 0
-    for mark, rule in entries:
-        size = len(mark) + len(rule) + 2
-        if group and length + size > 960:
-            groups.append(group)
-            group, length = [], 0
-        group.append((mark, rule))
-        length += size
-    if group:
-        groups.append(group)
+    groups = [entries] if entries else []
     result = []
     for group in groups:
         labels = []
@@ -54,20 +62,51 @@ def rules_images(
         left = 14 + indent + (22 if indent else 0)
         rows, y = [], 12
         for (mark, rule), label in zip(group, labels):
-            lines = wrap_text(rule, 36, BODY_FONT, 1580 - left, max_lines=200)
+            if headings:
+                title, _, explanation = rule.partition("\n")
+                lines = [
+                    (line, True)
+                    for line in wrap_text(title, 36, BODY_FONT, 1580 - left, max_lines=200)
+                ]
+                lines += [
+                    (line, False)
+                    for line in wrap_text(explanation, 36, BODY_FONT, 1580 - left, max_lines=200)
+                ]
+            else:
+                lines = [
+                    (line, False)
+                    for line in wrap_text(rule, 36, BODY_FONT, 1580 - left, max_lines=200)
+                ]
             rows.append((label, lines, y))
             y += max(52, len(lines) * 52) + 18
         image = Image.new("RGBA", (1600, y + 2))
         for label, lines, top in rows:
             if label is not None:
                 image.alpha_composite(label, (14 + indent - label.width, top + 3))
-            for index, line in enumerate(lines):
-                ink = text_image(line, 36, BODY_FONT, body_color)
+            for index, (line, bold) in enumerate(lines):
+                ink = text_image(line, 36, BODY_FONT, body_color, stroke_width=1 if bold else 0)
                 image.alpha_composite(ink, (left, top + index * 52))
         stream = io.BytesIO()
         image.save(stream, "PNG")
         description = "\n".join((mark + " " + rule).strip() for mark, rule in group)
         if len(description) > 1024:
-            description = "\n".join(rule for _, rule in group)
+            description = group[0][1] if len(group) == 1 else description[:1021] + "…"
         result.append((stream.getvalue(), description))
     return result
+
+
+def numbered_steps(body):
+    """Recognize numbered journey blocks without discarding arbitrary custom content."""
+    matches = list(
+        re.finditer(
+            r"(?ms)^\*\*(\d+)\s*[·.]\s+([^\n]+?)\*\*\s*\n"
+            r"(.*?)(?=^\*\*\d+\s*[·.]|\Z)",
+            body.strip(),
+        )
+    )
+    if not matches or "".join(match[0] for match in matches).strip() != body.strip():
+        return None
+    return (
+        [match[2] + "\n" + match[3].strip() for match in matches],
+        [match[1] + " ·" for match in matches],
+    )

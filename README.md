@@ -1156,3 +1156,18 @@ Confessions includes private approvals, reports and confession bans; Advice incl
 approval queue and independently selectable access and submission panels. Normal saving
 and publishing do not change channel permissions. Advice's channel-access update is a
 separate review and confirmation action.
+
+## Welcome setup controls
+
+Start with **Entry Options & Channels**, then configure rules, role access, panel design,
+optional staff tickets, and logs. **On/Off & Publish** contains working controls for the
+whole onboarding module, the rules check, staff approval, and the permanent rules post.
+Rules and staff approval are independent: turning both checks off allows direct entry
+through the member panel. Existing tickets retain their saved settings.
+
+Role and channel selectors have permanent labels above them. Changing an entry check
+refreshes existing published entry messages using published designs, without publishing
+unrelated drafts. **Publish updates** preserves the Command Center's onboarding On/Off
+choice. Turning the permanent rules option off leaves an existing reference post in place.
+The dashboard exposes the same entry choices at the beginning and end of guided setup,
+with a separate action to turn onboarding off immediately.

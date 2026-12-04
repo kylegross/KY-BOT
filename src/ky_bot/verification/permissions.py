@@ -7,7 +7,11 @@ from ky_bot.tickets.threads import validate_parent
 
 def allowed_channels(config):
     return ({config["channel"], config.get("initial_channel", 0)} - {0}) | (
-        {config["rules_channel"]} if config["public_rules"] else set()
+        {config["rules_channel"]}
+        if config["public_rules"]
+        else {config["rules_message_channel"]}
+        if config.get("rules_message")
+        else set()
     )
 
 

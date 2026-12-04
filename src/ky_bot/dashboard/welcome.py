@@ -243,10 +243,15 @@ class DashboardWelcome:
                         "Command Center settings changed. Reload or reset this draft first."
                     )
                 action = form.get("action", "save")
+                if "onboarding_enabled" in form:
+                    if form["onboarding_enabled"] not in {"on", "off"}:
+                        raise ValueError("Choose On or Off for welcome onboarding.")
+                    config["enabled"] = form["onboarding_enabled"] == "on"
                 if action not in {
                     "save",
                     "publish",
                     "publish-rules",
+                    "disable",
                     "apply-access",
                     "check-access",
                     "check-log",
@@ -280,10 +285,16 @@ class DashboardWelcome:
                     validate_log(guild.get_channel(config["log_channel"]), config["staff_roles"])
                     message = "The verification log destination is private and available."
                 elif action == "publish":
-                    await cog.publish(guild, member, source, config)
+                    if "onboarding_enabled" in form:
+                        await cog.publish(guild, member, source, config, enable=config["enabled"])
+                    else:
+                        await cog.publish(guild, member, source, config)
                     await cog.store.clear_dashboard_draft(guild.id, revision)
                     revision, source, _ = await cog.store.dashboard_draft(guild.id)
-                    message = "Welcome setup published and enabled."
+                    _, published = await cog.store.config(guild.id)
+                    message = "Welcome panels published. Onboarding is " + (
+                        "On." if published["enabled"] else "Off."
+                    )
                 elif action == "publish-rules":
                     await cog.publish_rules(guild, member, source, config)
                     source, live = await cog.store.config(guild.id)
@@ -293,6 +304,19 @@ class DashboardWelcome:
                         guild.id, revision, source, config
                     )
                     message = "Permanent rules published. Verification was not enabled or changed."
+                elif action == "disable":
+                    current, live = await cog.store.config(guild.id)
+                    if current != source:
+                        raise ValueError("Welcome settings changed. Reload before disabling.")
+                    source = await cog.store.save(guild.id, source, live | {"enabled": False})
+                    config["enabled"] = False
+                    revision = await cog.store.save_dashboard_draft(
+                        guild.id, revision, source, config
+                    )
+                    message = (
+                        "Onboarding turned off. Existing roles and channel "
+                        "permissions are unchanged."
+                    )
                 return web.json_response(
                     dict(revision=revision, source_revision=source, message=message)
                 )
