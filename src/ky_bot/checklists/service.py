@@ -459,15 +459,19 @@ class ChecklistService:
         for task in self.store.pending_thread_sync():
             try:
                 if task["thread"]:
-                    thread = await self.channel(task["thread"])
+                    # Archived threads can be missing or stale in the gateway cache.
+                    thread = await self.client.fetch_channel(task["thread"])
                     closed = bool(task["done"])
                     if thread.archived != closed or thread.locked != closed:
+                        reason = "Checklist task completed" if closed else "Checklist task reopened"
+                        # Keep lock/archive changes separate from reopening so the
+                        # thread is active when its final state is applied.
+                        if thread.archived:
+                            thread = await thread.edit(archived=False, reason=reason)
                         await thread.edit(
                             archived=closed,
                             locked=closed,
-                            reason="Checklist task completed"
-                            if closed
-                            else "Checklist task reopened",
+                            reason=reason,
                         )
                 self.store.thread_synced(task["id"])
             except discord.NotFound:
