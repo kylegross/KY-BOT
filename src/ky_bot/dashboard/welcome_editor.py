@@ -326,8 +326,8 @@ def editor(guild, config, revision, source):
     logs += (
         '<p class="welcome-help">Optional. The log uses KY BOT’s fixed '
         "staff-log styling. Failed transcript delivery keeps the thread "
-        'open for retry.</p><button class="button" type="button" '
-        'data-welcome-action="check-log">Check log privacy</button>'
+        'open for retry.</p><div class="setting-actions"><button class="button" type="button" '
+        'data-welcome-action="check-log">Check log privacy</button></div>'
     )
     settings.append(
         fold("Transcripts & staff logs", "Optional · Private destination", logs, opened=True)

@@ -467,12 +467,15 @@ class DashboardCommandCenter:
         def card(action, title, fields, label, *, upload=False):
             markup = form(action, title, fields, label, upload=upload)
             opened = " open" if action in {"channel", "message"} else ""
-            return markup.replace(
-                f'<article class="setting"><h2>{title}</h2>',
-                f'<details class="setting settings-disclosure"{opened}>'
-                f'<summary><h2>{title}</h2></summary><div class="settings-disclosure-body">',
-                1,
-            ).removesuffix("</article>") + "</div></details>"
+            return (
+                markup.replace(
+                    f'<article class="setting"><h2>{title}</h2>',
+                    f'<details class="setting settings-disclosure"{opened}>'
+                    f'<summary><h2>{title}</h2></summary><div class="settings-disclosure-body">',
+                    1,
+                ).removesuffix("</article>")
+                + "</div></details>"
+            )
 
         appearance = (
             field("title", "Title", saved.welcome_title, 'required maxlength="48"')
@@ -542,13 +545,17 @@ class DashboardCommandCenter:
                 "Save channel",
             )
         elif kind == "members":
+            fields = channel_select(guild, "Send logs to", saved.member_log_channel_id)
+            fields += (
+                '<p class="log-destination-context">Channel exclusions apply to joins '
+                'with an identifiable invite.</p>'
+            )
             destinations = form(
                 "members",
                 "Log Destination",
-                channel_select(guild, "Send logs to", saved.member_log_channel_id),
+                fields,
                 "Save channel",
             )
-            destinations += "<p>Channel exclusions apply to joins with an identifiable invite.</p>"
         else:
             destinations = await destination_forms(
                 self.bot, guild, kind, selected_source, saved=saved

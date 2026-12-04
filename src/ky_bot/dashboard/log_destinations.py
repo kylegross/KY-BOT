@@ -171,7 +171,12 @@ async def destination_forms(bot, guild, kind, selected_source="", *, saved=None)
         if kind in ("flash", "automation"):
             fields += event_fields(saved)
         fields += f'<input type="hidden" name="target" value="{escape(key, quote=True)}">'
-        card = form("destination", escape(label), fields, "Save destinations")
+        context = (
+            f'<p class="log-destination-context">{escape(label)}</p>'
+            if kind in ("tickets", "transcripts")
+            else ""
+        )
+        card = form("destination", "Log Destination", context + fields, "Save destinations")
         if key.isdecimal():
             card = f'<div data-source-card="{key}">{card}</div>'
         cards.append(card)
@@ -196,8 +201,9 @@ async def destination_forms(bot, guild, kind, selected_source="", *, saved=None)
         }.get(kind, "")
         description = f"<p>{explanation}</p>" if explanation else ""
         return (
-            '<section class="setting" data-log-sources>'
-            f"<h2>Source Channel</h2>{description}{picker}{''.join(cards)}</section>{add_source}"
+            '<div class="log-source-group" data-log-sources><section class="setting">'
+            f"<h2>Source Channel</h2>{description}{picker}</section>"
+            f"{''.join(cards)}</div>{add_source}"
         )
     return "".join(cards)
 
