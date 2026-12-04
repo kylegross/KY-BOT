@@ -168,7 +168,16 @@ class EditorAdapter:
         return self.locks.setdefault(key, asyncio.Lock())
 
     async def post(self, target, data, *, private=False):
-        view, files = await asyncio.to_thread(render, data)
+        if self.key == "rules" and getattr(self, "guild", None) is not None:
+            from .panels import render_panel
+
+            _, config = await self.verification.store.config(self.guild.id)
+            config["panels"]["rules"] = design(config, "rules", published=False)
+            config["panels"]["rules"]["appearance"] = data
+            config["published_panels"] = config["panels"]
+            view, files = await asyncio.to_thread(render_panel, "rules", config, self.guild)
+        else:
+            view, files = await asyncio.to_thread(render, data)
         back = discord.ui.Button(label="Back")
 
         async def return_to(i):
@@ -203,6 +212,7 @@ async def open_editor(cog, i, parent, key):
     from .views import open_menu
 
     adapter = EditorAdapter(cog, parent, i.user.id, key)
+    adapter.guild = i.guild
 
     async def return_to(event):
         await open_menu(cog, event, parent, page="design", selected=key)

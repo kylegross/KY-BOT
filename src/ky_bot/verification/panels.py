@@ -72,11 +72,51 @@ def render_panel(key, config, guild, ticket=None, *, controls=(), preview=False)
     for section in data["sections"]:
         for name in ("heading", "body"):
             section[name] = expand(section.get(name, ""), replacements)
+    styled_rules = (
+        key == "rules"
+        and config.get("rules_list") is not None
+        and config.get("rules_list_style") != "plain"
+    )
+    if styled_rules:
+        data["body"] = ""
     from ky_bot.roles.panels import prepare_artwork
 
     prepare_artwork(spec, data)
     view, files = render_embed(data, prepared=True)
     panel = view.children[0]
+    if styled_rules:
+        from ky_bot.design.embed_styling import resolve
+
+        from .rules_art import rules_images
+
+        finish, palette, color = (
+            resolve(data["styling"], "sections")
+            if data.get("styling")
+            else (data["text_finish"], None, data["text_color"])
+        )
+        images = rules_images(
+            [expand(rule, replacements) for rule in config["rules_list"]],
+            config["rules_list_style"],
+            config["rules_marker"],
+            finish=finish,
+            palette=palette,
+            color=color,
+            body_color=resolve(data["styling"], "body")[2] if data.get("styling") else "#D6E2F3",
+        )
+        children = list(panel.children)
+        position = bool(data["header"]) + bool(data["title"].strip())
+        for index, (raw, description) in enumerate(images):
+            name = f"verification_rules_{index}.png"
+            files.append(discord.File(io.BytesIO(raw), filename=name, description=description))
+            children.insert(
+                position + index,
+                discord.ui.MediaGallery(
+                    discord.MediaGalleryItem("attachment://" + name, description=description)
+                ),
+            )
+        panel.clear_items()
+        for child in children:
+            panel.add_item(child)
     if spec["introduction"].strip():
         from ky_bot.design.menu_introductions import introduction_band
         from ky_bot.design.typography import font_file

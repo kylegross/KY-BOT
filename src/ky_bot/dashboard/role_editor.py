@@ -437,7 +437,8 @@ def preview_html(view, files):
         if isinstance(node, discord.ui.MediaGallery):
             return "".join(
                 f'<img src="{escape(images.get(image.media.url, image.media.url), quote=True)}" '
-                'alt="KY BOT message artwork" referrerpolicy="no-referrer">'
+                f'alt="{escape(image.description or "KY BOT message artwork", quote=True)}" '
+                'referrerpolicy="no-referrer">'
                 for image in node.items
                 if image.media.url in images or image.media.url.startswith("https://")
             )
