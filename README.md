@@ -1137,3 +1137,22 @@ Dashboard submenus use `submenu_introduction(key)` directly below their top head
 Reuse the matching Command Center introduction key and its generated `intro-*.png` artwork
 to preserve the centered, italic KY BOT lettering. These images are generated from the
 shared description text and body typography; no licensed font files are served to browsers.
+
+## Community Features dashboard
+
+The expandable **Community Features** category has separate Confessions, Ask for Advice,
+Ask to DM/FR, and Media Removal views. Each editor places native member-panel previews
+above full-width collapsible settings, with the shared artwork, color and typography
+controls. Ask to DM/FR designs also style the private request form and inbox while keeping
+their participant checks and persistent request actions.
+
+**Save draft** stores a server-scoped draft without changing live settings or sticky posts.
+Publishing applies the settings and uses the existing feature's Discord delivery service.
+With Enable off, **Apply disabled settings** pauses the feature without posting another panel.
+Saved channel drafts appear in the channel setup selector. Publishing failures retain the
+draft and identify when settings were already applied so the administrator can correct and retry.
+
+Confessions includes private approvals, reports and confession bans; Advice includes its
+approval queue and independently selectable access and submission panels. Normal saving
+and publishing do not change channel permissions. Advice's channel-access update is a
+separate review and confirmation action.

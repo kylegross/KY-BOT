@@ -28,6 +28,16 @@ class Drafts:
             )
         return dict(revision=row[0], base_revision=row[1], data=json.loads(row[2])) if row else None
 
+    async def entries(self, guild):
+        await self.ensure()
+        async with self.store.lock:
+            rows = await self.store.execute(
+                "SELECT entry FROM community_dashboard_drafts WHERE guild=? AND feature=?",
+                (guild, self.feature),
+                many=True,
+            )
+        return [row[0] for row in rows]
+
     async def save(self, guild, entry, expected, base_revision, data):
         await self.ensure()
         transaction = (

@@ -217,6 +217,27 @@ def customize(view, design):
                 elif item.content == "You have no pending or accepted requests in this server.":
                     item.content = safe(design["inbox_empty"]) or "\u200b"
             additions.append(item)
+        if isinstance(view, Form):
+            cancel = discord.ui.Button(label=design["cancel_label"])
+
+            async def close(i):
+                closed = discord.ui.LayoutView()
+                closed.add_item(discord.ui.TextDisplay("Request form closed. No request was sent."))
+                await i.response.edit_message(view=closed, attachments=[])
+                view.stop()
+
+            cancel.callback = close
+            additions.append(discord.ui.ActionRow(cancel))
+        channel = data.get("channel")
+        if channel and isinstance(view, (Form, Inbox)):
+            additions.append(
+                discord.ui.ActionRow(
+                    discord.ui.Button(
+                        label=design["return_label"],
+                        url=f"https://discord.com/channels/{view.guild}/{channel}",
+                    )
+                )
+            )
     children = list(panel.children)
     for item in children:
         panel.remove_item(item)

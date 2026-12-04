@@ -527,7 +527,9 @@ def preview_html(view, files):
                         f'data-role-preview-page="{ident.rsplit(":", 1)[1]}"'
                         f"{' disabled' if button.disabled else ''}>{escape(button.label)}</button>"
                     )
-                elif button.disabled and (button.label or "").startswith("Page "):
+                elif getattr(button, "disabled", False) and (
+                    getattr(button, "label", "") or ""
+                ).startswith("Page "):
                     controls.append(f"<span>{escape(button.label)}</span>")
                 else:
                     controls.append(item(child))

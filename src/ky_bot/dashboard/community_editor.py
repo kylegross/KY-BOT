@@ -11,6 +11,7 @@ from ky_bot.design.typography import HEADING_LAYOUTS
 
 from .channel_picker import channel_picker
 from .custom_embeds import field
+from .role_editor import emojis
 from .roles import hidden, role_picker, select
 from .styling import editor as colors
 from .ticket_editor import emoji, fold
@@ -85,10 +86,24 @@ def destination(guild, feature, entry, config, channels):
             [config["access_channel"]],
             name="access_channel",
         )
+        content += select(
+            "publish_target",
+            "Panels to publish",
+            [
+                ("both", "Both panels"),
+                ("access", "Access & role panel only"),
+                ("entry", "Ask channel panel only"),
+            ],
+            "both",
+        )
     if feature == "askdm":
         content += channel_picker(
             guild, "Private staff log channel", [config["log_channel"]], name="log_channel"
         )
+    content += (
+        '<p class="ticket-help">Save draft leaves the live feature unchanged. '
+        "With Enable off, applying changes disables the feature without posting a new panel.</p>"
+    )
     return fold("Channels & status", content)
 
 
@@ -102,7 +117,10 @@ def panel_fields(data, palettes):
     ):
         content += field(key, label, data[key], maximum=maximum, multiline=key == "body")
         content += select(
-            key + "_style", label + " style", FIELD_STYLES.items(), data[key + "_style"]
+            "footer_style" if key == "footer_text" else key + "_style",
+            label + " style",
+            FIELD_STYLES.items(),
+            data["footer_style" if key == "footer_text" else key + "_style"],
         )
     result = fold("Content & sections", content)
     for kind in ("header", "footer"):
@@ -224,7 +242,7 @@ def anonymous_fields(guild, feature, data, palettes):
         result += fold(kind.title() + " artwork", controls)
     targets = dict(TARGETS)
     if feature == "advice":
-        for index in range(len(data["sections"])):
+        for index in range(4):
             targets[f"advice_section_{index}"] = f"Access section {index + 1} heading"
             targets[f"advice_section_{index}_lines"] = f"Access section {index + 1} lines"
     result += colors({"styling": seed(data)}, palettes=palettes, targets=targets)
@@ -277,8 +295,10 @@ def anonymous_fields(guild, feature, data, palettes):
             "Access panel sections & buttons",
             hidden("advice_sections", json.dumps(data["sections"]))
             + '<div data-advice-sections></div><div class="setting-actions">'
-            '<button class="button" type="button" data-add-advice-section>Add section</button></div>'
-            '<p class="ticket-help">Up to four sections, four rows per section, and six rows total.</p>',
+            '<button class="button" type="button" data-add-advice-section>'
+            "Add section</button></div>"
+            '<p class="ticket-help">Up to four sections, four rows per section, '
+            "and six rows total.</p>",
         )
         result += fold(
             "Channel visibility",
@@ -300,8 +320,10 @@ def anonymous_fields(guild, feature, data, palettes):
     logs += channel_picker(
         guild, "Private author log channel", [data["log_channel"]], name="log_channel"
     )
-    logs += '<p class="ticket-help">Public submissions remain anonymous. Reviewers can see authors '
-    logs += "privately. Log styling is standardized.</p>"
+    logs += (
+        '<p class="ticket-help">Public submissions remain anonymous. '
+        "Reviewers can see authors privately. Log styling is standardized.</p>"
+    )
     return result + fold("Approval & private logs", logs)
 
 
@@ -337,7 +359,8 @@ def request_fields(guild, config, palettes):
         "Request visibility",
         check("public", "Show request cards in the member channel", config["public"])
         + '<p class="ticket-help">Private reasons stay private. Staff logging remains on. '
-        "Hiding requests also hides existing public cards; older private requests are not published.</p>",
+        "Hiding requests also hides existing public cards; "
+        "older private requests are not published.</p>",
     )
     result += fold(
         "Role permissions & restrictions",
@@ -365,7 +388,6 @@ def request_fields(guild, config, palettes):
 def editor(guild, feature, entry, config, revision, draft, channels, palettes):
     if feature == "askdm":
         controls = request_fields(guild, config, palettes)
-        sections = (config.get("design") or {}).get("panel", {}).get("sections", [])
     elif feature == "media-removal":
         controls = panel_fields(config["panel"], palettes)
         controls += fold(
@@ -387,10 +409,8 @@ def editor(guild, feature, entry, config, revision, draft, channels, palettes):
             "stickers and links stay. Missing access gives a partial result. No media files "
             "or message text are stored. Disabling pauses running cleanups.</p>",
         )
-        sections = config["panel"]["sections"]
     else:
         controls = anonymous_fields(guild, feature, config | {"_entry": entry}, palettes)
-        sections = []
     surfaces = {
         "confessions": [
             ("entry", "Submission panel"),
@@ -417,17 +437,18 @@ def editor(guild, feature, entry, config, revision, draft, channels, palettes):
     initial = surfaces[0][0]
     form = hidden("entry", entry) + hidden("revision", revision or "")
     form += hidden("draft_revision", draft["revision"] if draft else "")
-    if feature == "askdm" and not config.get("design"):
-        form += hidden("sections", json.dumps(sections)) if not sections else ""
-        # panel_fields already supplies the sections field for request designs.
-        form = form.replace(hidden("sections", json.dumps(sections)), "")
+    layouts = escape(json.dumps([("", "Follow default"), *HEADING_LAYOUTS.items()]), quote=True)
+    publish_label = "Publish panel" if config["enabled"] else "Apply disabled settings"
     return navigation(feature, entry, "setup") + (
         '<section class="community-editor" data-community-editor '
-        f'data-feature="{feature}">'
+        f'data-feature="{feature}" '
+        f'data-layouts="{layouts}" '
+        f'data-emojis="{escape(json.dumps(emojis(guild)), quote=True)}">'
         + select("", "Member-facing preview", surfaces, initial).replace(
             '<select name=""', "<select data-community-surface"
         )
-        + '<div data-community-preview></div><p data-community-status class="ticket-help" role="status"></p>'
+        + "<div data-community-preview></div>"
+        '<p data-community-status class="ticket-help" role="status"></p>'
         '<form method="post" enctype="multipart/form-data">'
         + form
         + hidden("surface", initial)
@@ -435,5 +456,5 @@ def editor(guild, feature, entry, config, revision, draft, channels, palettes):
         + controls
         + '<div class="setting-actions"><button class="button" name="action" value="save">'
         'Save draft</button><button class="button primary" name="action" value="publish" '
-        "data-community-publish>Publish panel</button></div></form></section>"
+        f"data-community-publish>{publish_label}</button></div></form></section>"
     )

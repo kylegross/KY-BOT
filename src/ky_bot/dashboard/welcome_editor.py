@@ -214,7 +214,7 @@ def editor(guild, config, revision, source, palettes=None):
     access = (
         toggle(
             "config.require_staff",
-            "Require staff verification before entry",
+            "Verification step · require staff approval before entry",
             config["require_staff"],
         )
         + access

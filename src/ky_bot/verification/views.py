@@ -127,12 +127,30 @@ class Admin(Panel):
                     PAGES[key], description, "Manage" if key != "review" else "Review", self.go(key)
                 )
         elif page == "journey":
+            self.text(
+                "**ARRIVAL CHANNEL · OPTIONAL**\n-# Members first land here. "
+                "The welcome post links to the rules/verification channel and reposts on joins."
+            )
             self.channel(
                 "initial_channel", "Initial welcome channel · repost on every join", optional=True
             )
+            self.text(
+                "**RULES & VERIFICATION CHANNEL**\n-# Members begin here: accept rules "
+                "for direct entry, or open a private ticket when staff review is on."
+            )
             self.channel("channel", "Read rules & verify destination")
+            self.text(
+                "**ROLE-SELECTION CHANNEL · OPTIONAL**\n-# The success panel links here "
+                "only after the member has completed verification."
+            )
             self.channel(
                 "role_channel", "Role-selection destination · after verification", optional=True
+            )
+            self.toggle(
+                "require_staff",
+                "VERIFICATION STEP",
+                "On: open a ticket for staff approval. Off: accept the rules and enter directly. "
+                "Welcome and permanent rules panels remain available.",
             )
             self.row(
                 "GUIDED JOURNEY PANEL",
@@ -147,16 +165,18 @@ class Admin(Panel):
                 "Customize",
                 self.go("design", "welcome"),
             )
-            self.text(
-                "**DELIVERY**\n-# Publish & Enable applies your panel designs. "
-                "Each new member moves the welcome journey panel to the bottom "
-                "of the initial channel. "
-                "The previous copy is removed after the new one is sent."
+            self.row(
+                "ONBOARDING IS " + ("ON" if config["enabled"] else "OFF"),
+                "Disable to stop new entry-role assignments and onboarding starts. "
+                "Existing roles, channel permissions and open tickets are preserved. "
+                "Staff review is a separate option in Roles & Access.",
+                "Disable onboarding" if config["enabled"] else "Set up & enable",
+                self.disable if config["enabled"] else self.go("review"),
             )
         elif page == "roles":
             self.toggle(
                 "require_staff",
-                "STAFF VERIFICATION",
+                "VERIFICATION STEP · STAFF APPROVAL",
                 "On: rules and a staff-reviewed ticket. "
                 "Off: accept the rules and receive access directly.",
             )

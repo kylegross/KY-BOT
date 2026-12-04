@@ -99,12 +99,9 @@ class DashboardCommunity:
 
     async def page(self, request):
         guild, member = await self.center.administrator(request)
-        feature, entry, view = (
-            self.feature(request),
-            number(request.query, "entry"),
-            request.query.get("view", "setup"),
-        )
+        feature, entry, view = self.feature(request), 0, request.query.get("view", "setup")
         try:
+            entry = number(request.query, "entry")
             revision, live = await self.load(guild, feature, entry)
             draft = await Drafts(self.cog(feature).store, feature).get(guild.id, entry)
             if view == "setup":
@@ -114,6 +111,11 @@ class DashboardCommunity:
                     if feature in {"confessions", "advice"}
                     else []
                 )
+                if feature in {"confessions", "advice"}:
+                    known = {row[1] for row in channels}
+                    for cid in await Drafts(self.cog(feature).store, feature).entries(guild.id):
+                        if cid not in known and guild.get_channel(cid):
+                            channels.append((guild.id, cid, {}))
                 content = editor(
                     guild,
                     feature,
@@ -179,6 +181,11 @@ class DashboardCommunity:
             return web.json_response(dict(error=str(error)), status=400)
 
     async def render_preview(self, guild, member, feature, entry, config, surface):
+        return await asyncio.to_thread(
+            self._render_preview, guild, member, feature, entry, config, surface
+        )
+
+    def _render_preview(self, guild, member, feature, entry, config, surface):
         if feature == "askdm":
             from ky_bot.askdm.design import customize, defaults
             from ky_bot.askdm.views import Form, Inbox, PublicPanel
@@ -296,8 +303,9 @@ class DashboardCommunity:
                     if config[key] in {entry, config.get("access_channel")}:
                         raise ValueError("Use separate private log and review destinations.")
                     destination(guild, config[key], private=True)
-            if feature == "advice" and config["enabled"]:
-                await self.cog(feature).validate_setup(guild, entry, config)
+            if feature == "advice":
+                if config["enabled"]:
+                    await self.cog(feature).validate_setup(guild, entry, config)
                 for block in config["sections"]:
                     for row in block["rows"]:
                         if row["emoji"]:
@@ -324,6 +332,8 @@ class DashboardCommunity:
         self.origin(request)
         guild, member = await self.center.administrator(request)
         feature, entry = self.feature(request), 0
+        saved_revision = draft_revision = None
+        applied = False
         try:
             async with submitted(request) as fields:
                 entry = number(fields, "entry")
@@ -345,15 +355,17 @@ class DashboardCommunity:
                                 if feature in {"confessions", "advice"}
                                 else await store.configure(guild.id, revision, **config)
                             )
-                            await self.publish(
-                                guild,
-                                member,
-                                feature,
-                                entry,
-                                config,
-                                saved_revision,
-                                fields.get("surface", "entry"),
-                            )
+                            applied = True
+                            if config["enabled"]:
+                                await self.publish(
+                                    guild,
+                                    member,
+                                    feature,
+                                    entry,
+                                    config,
+                                    saved_revision,
+                                    fields.get("publish_target", "both"),
+                                )
                             await drafts.delete(guild.id, entry, draft_revision)
                         style = (
                             config.get("styling")
@@ -367,6 +379,8 @@ class DashboardCommunity:
                             "Draft saved. Live settings and published panels are unchanged."
                             if action == "save"
                             else "Panel published."
+                            if config["enabled"]
+                            else "Feature disabled. Published controls will reject new requests."
                         )
                     elif action in {
                         "approve",
@@ -384,23 +398,57 @@ class DashboardCommunity:
                     request.path + "?" + urlencode(dict(entry=entry, notice=notice))
                 )
         except (ValueError, TypeError, KeyError, discord.HTTPException) as error:
-            return self.layout(
+            detail = str(error)
+            if applied:
+                detail = "Settings were applied, but publishing did not finish: " + detail
+            if request.headers.get("Accept") == "application/json":
+                if applied and draft_revision:
+                    current, live = await self.load(guild, feature, entry)
+                    try:
+                        if current != saved_revision:
+                            raise ValueError("Live settings changed during publication.")
+                        draft_revision = await Drafts(self.cog(feature).store, feature).save(
+                            guild.id,
+                            entry,
+                            draft_revision,
+                            current,
+                            self.working(live, {"data": config}),
+                        )
+                        saved_revision = current
+                    except ValueError:
+                        detail += " Another editor changed this draft; reload before retrying."
+                        saved_revision = draft_revision = None
+                return web.json_response(
+                    dict(
+                        error=detail,
+                        entry=entry,
+                        revision=saved_revision,
+                        draft_revision=draft_revision,
+                    ),
+                    status=400,
+                )
+            response = self.layout(
                 guild,
                 member,
                 feature,
                 '<a class="button" href="?entry=' + str(entry) + '">Reload feature settings</a>',
-                str(error),
+                detail,
                 True,
             )
+            response.set_status(400)
+            return response
 
-    async def publish(self, guild, member, feature, entry, config, revision, surface):
+    async def publish(self, guild, member, feature, entry, config, revision, target):
         cog = self.cog(feature)
         if feature == "confessions":
             await cog.publish_panel(guild, entry, expected=revision)
         elif feature == "advice":
-            await cog.publish_panel(
-                guild, entry, access=surface == "access", configure_access=False, expected=revision
-            )
+            if target not in {"both", "entry", "access"}:
+                raise ValueError("Choose which advice panels to publish.")
+            for access in [True, False] if target == "both" else [target == "access"]:
+                await cog.publish_panel(
+                    guild, entry, access=access, configure_access=False, expected=revision
+                )
         elif feature == "askdm":
             await cog.publish(guild, expected=revision)
         else:
@@ -427,7 +475,8 @@ class DashboardCommunity:
             + hidden("access_role", config["access_role"])
             + '<label class="check"><input type="checkbox" name="confirm" required value="yes">'
             'I confirm the listed channel and role changes.</label><div class="setting-actions">'
-            '<button class="button" name="action" value="apply-access">Apply reviewed access</button>'
+            '<button class="button" name="action" value="apply-access">'
+            "Apply reviewed access</button>"
             "</div></form></article>"
         )
 
@@ -443,9 +492,11 @@ class DashboardCommunity:
                 + hidden("entry", entry)
                 + hidden("revision", revision or "")
                 + '<label>Member ID<input name="member" maxlength="20" required></label>'
-                '<label>Reason<textarea name="reason" maxlength="400"></textarea></label><div class="setting-actions">'
+                '<label>Reason<textarea name="reason" maxlength="400"></textarea></label>'
+                '<div class="setting-actions">'
                 '<button class="button" name="action" value="ban">Ban from confessions</button>'
-                '<button class="button" name="action" value="unban">Lift confession ban</button></div></form></article>'
+                '<button class="button" name="action" value="unban">Lift confession ban</button>'
+                "</div></form></article>"
             )
         store = self.cog(feature).store
         if view == "reports":
@@ -501,7 +552,10 @@ class DashboardCommunity:
             + hidden("revision", revision or "")
             + hidden("post", post["id"])
         )
-        content += '<label>Reason<textarea name="reason" maxlength="400"></textarea></label><div class="setting-actions">'
+        content += (
+            '<label>Reason<textarea name="reason" maxlength="400"></textarea></label>'
+            '<div class="setting-actions">'
+        )
         actions = (
             ("approve", "reject", "ban")
             if view == "queue" and feature == "confessions"

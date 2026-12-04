@@ -326,9 +326,14 @@ class Confessions(commands.Cog):
             config,
             form,
             "ANONYMOUS REPLY" if parent else "SUBMIT CONFESSION",
-            "Your words get the spotlight—your name stays off the public post.",
+            "Your words get the spotlight—your name and avatar stay off the public post.",
             "Write reply" if parent else "Write confession",
-            detail=privacy(config),
+            detail=(
+                "-# Administrator approval is on. Administrators can see your identity "
+                "in the private review queue."
+                if config["approval"]
+                else None
+            ),
         )
         files = uploads(config, view)
         try:
