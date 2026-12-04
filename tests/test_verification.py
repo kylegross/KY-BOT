@@ -153,6 +153,25 @@ class VerificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(saved["rules_list"], ["Be kind", "Respect privacy"])
         self.assertEqual(saved["rules_message"], 200)
         self.assertEqual(deliver.call_args.kwargs["controls"], [])
+
+    async def test_republishing_permanent_rules_removes_return_button_when_onboarding_enabled(self):
+        config = self.config | dict(
+            rules_channel=50,
+            rules_list=["Be kind"],
+            rules_message=200,
+            rules_message_channel=50,
+        )
+        revision = await self.store.save(1, self.revision, config)
+        with (
+            patch("ky_bot.confessions.command.destination", return_value=SimpleNamespace(id=50)),
+            patch(
+                "ky_bot.verification.command.deliver",
+                new=AsyncMock(return_value=SimpleNamespace(id=200)),
+            ) as deliver,
+        ):
+            await self.cog.publish_rules(self.guild, SimpleNamespace(id=8), revision)
+        self.assertEqual(deliver.call_args.kwargs["controls"], [])
+        self.assertEqual(deliver.call_args.kwargs["message"], 200)
         self.assertFalse(self.ticket["settings"]["user_close"])
 
     async def test_full_newcomer_journey_rules_intake_approval_and_archive(self):

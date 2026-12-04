@@ -529,17 +529,12 @@ class Verification(commands.Cog):
         ).strip():
             raise ValueError("Add at least one rule before publishing.")
         target = destination(guild, config["rules_channel"])
-        controls = (
-            [button(config["generation"], "return", design(config, "rules"))]
-            if (config["enabled"] and config["panel"] and config["generation"])
-            else []
-        )
         message = await deliver(
             target,
             "rules",
             config,
             guild,
-            controls=controls,
+            controls=[],
             message=config["rules_message"]
             if config["rules_message_channel"] == target.id
             else None,
@@ -736,7 +731,7 @@ class Verification(commands.Cog):
                 "rules",
                 config,
                 guild,
-                controls=[button(config["generation"], "return", design(config, "rules"))],
+                controls=[],
                 message=config["rules_message"]
                 if config["rules_message_channel"] == rules.id
                 else None,

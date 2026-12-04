@@ -3,15 +3,30 @@
 import io
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from PIL import Image
 
 from ky_bot.verification.model import defaults
 from ky_bot.verification.panels import render_panel
-from ky_bot.verification.rules_art import rules_images
+from ky_bot.verification.rules_art import BODY_FONT, rules_images
 
 
 class RulesArtworkTests(unittest.IsolatedAsyncioTestCase):
+    async def test_only_markers_use_branded_lettering_and_body_uses_ordinary_font(self):
+        from ky_bot.verification import rules_art
+
+        with (
+            patch.object(rules_art, "text_mask", wraps=rules_art.text_mask) as marker,
+            patch.object(rules_art, "text_image", wraps=rules_art.text_image) as body,
+        ):
+            rules_images(["Keep it respectful."], "numbered", "")
+        self.assertEqual(marker.call_args.args[0], "1.")
+        self.assertEqual(marker.call_args.kwargs["role"], "display")
+        self.assertTrue(body.call_args_list)
+        self.assertTrue(all(call.args[2] == BODY_FONT for call in body.call_args_list))
+        self.assertIn("NotoSans-Regular.ttf", BODY_FONT)
+
     async def test_every_marker_format_uses_one_shared_rules_renderer(self):
         for style, marker in (
             ("numbered", "1."),

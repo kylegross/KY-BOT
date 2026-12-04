@@ -1,13 +1,17 @@
 """Readable rules with metallic KY BOT list markers and aligned wrapped text."""
 
 import io
+from pathlib import Path
 
 from PIL import Image
 
 from ky_bot.design.footers import text_ink
 from ky_bot.design.metallic import using_palette
-from ky_bot.design.typography import font_file, text_mask
+from ky_bot.design.typography import text_mask
 from ky_bot.design.unicode_text import text_image, wrap_text
+
+# Only list markers use VONCA. Rule wording uses the bundled ordinary sans-serif face.
+BODY_FONT = str(Path(__file__).resolve().parents[1] / "design/assets/fonts/NotoSans-Regular.ttf")
 
 
 def rules_images(
@@ -50,7 +54,7 @@ def rules_images(
         left = 14 + indent + (22 if indent else 0)
         rows, y = [], 12
         for (mark, rule), label in zip(group, labels):
-            lines = wrap_text(rule, 36, str(font_file("body")), 1580 - left, max_lines=200)
+            lines = wrap_text(rule, 36, BODY_FONT, 1580 - left, max_lines=200)
             rows.append((label, lines, y))
             y += max(52, len(lines) * 52) + 18
         image = Image.new("RGBA", (1600, y + 2))
@@ -58,7 +62,7 @@ def rules_images(
             if label is not None:
                 image.alpha_composite(label, (14 + indent - label.width, top + 3))
             for index, line in enumerate(lines):
-                ink = text_image(line, 36, str(font_file("body")), body_color)
+                ink = text_image(line, 36, BODY_FONT, body_color)
                 image.alpha_composite(ink, (left, top + index * 52))
         stream = io.BytesIO()
         image.save(stream, "PNG")
