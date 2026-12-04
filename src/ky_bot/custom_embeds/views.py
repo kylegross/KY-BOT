@@ -153,6 +153,7 @@ class Library(Base):
         self.parent = parent
         if notice:
             self.text(notice)
+
         page = min(max(0, page), max(0, (len(rows) - 1) // 25))
         self.text(
             "Choose the saved embed you want to delete. You will confirm before it is removed."
@@ -638,6 +639,9 @@ class Editor(Base):
         revision = row["revision"]
         self.strip_menu = "custom_embeds" if page == "main" else f"custom_embeds:{page}"
         self.text(f"**{safe(data['name'])}**\nSaved draft · Changes go live only when you publish.")
+        extend = getattr(s.cog, "extend_editor", None)
+        if extend is not None:
+            extend(self, s)
         if notice:
             self.text(notice)
 
@@ -731,6 +735,8 @@ class Editor(Base):
                 ("body", "MESSAGE", "body_style"),
                 ("footer_text", "FOOTER TEXT", "footer_style"),
             ):
+                if key == "body" and getattr(s.cog, "structured_rules", False):
+                    continue
                 self.text(f"**{label} STYLE**\nApplies to this entire field.")
                 style_select = discord.ui.Select(
                     placeholder=f"Choose {label.lower()} style",

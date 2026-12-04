@@ -38,6 +38,7 @@ def defaults():
         recipient_roles=[],
         blocked_sender_roles=[],
         blocked_recipient_roles=[],
+        design=None,
     )
 
 
@@ -114,6 +115,10 @@ class Store:
             if revision != expected:
                 raise ValueError("Settings changed. Refresh this menu and try again.")
             config.update(changes)
+            if config.get("design") is not None:
+                from .design import validate
+
+                config["design"] = validate(config["design"])
             if config["enabled"] and not (config["channel"] and config["log_channel"]):
                 raise ValueError("Choose request and staff log channels before enabling.")
             if config["channel"] and config["channel"] == config["log_channel"]:

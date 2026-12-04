@@ -53,6 +53,9 @@ class Panel(discord.ui.LayoutView):
     def __init__(self, config, *, banner=True):
         super().__init__(timeout=None)
         self.files = {}
+        from ky_bot.confessions.styling import active
+
+        self.styling = active(config)
         self.panel = discord.ui.Container(accent_colour=int(config["color"], 16))
         self.add_item(self.panel)
         if banner:
@@ -64,12 +67,33 @@ class Panel(discord.ui.LayoutView):
         self.files[name] = data
         self.panel.add_item(discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://" + name)))
 
-    def heading(self, text, config, decorated=False, *, centered=False, numbered=False):
+    def heading(
+        self, text, config, decorated=False, *, centered=False, numbered=False, target="sections"
+    ):
         if text.strip():
-            self.image(
-                f"advice_heading_{len(self.files)}.png",
-                heading_image(text, config, decorated, centered=centered, numbered=numbered),
+            from ky_bot.design.embed_styling import resolve
+            from ky_bot.design.metallic import using_palette
+
+            key = target if self.styling and target in self.styling["overrides"] else "sections"
+            with using_palette(resolve(self.styling, key)[1] if self.styling else None):
+                self.image(
+                    f"advice_heading_{len(self.files)}.png",
+                    heading_image(text, config, decorated, centered=centered, numbered=numbered),
+                )
+
+    def introduction(self, config):
+        if config.get("introduction"):
+            from ky_bot.askdm.design import introduction
+            from ky_bot.design.embed_styling import resolve
+
+            file = introduction(
+                config["introduction"],
+                color=(resolve(self.styling, "body")[2] if self.styling else None),
             )
+            try:
+                self.image(file.filename, file.fp.read())
+            finally:
+                file.close()
 
     def footer(self, config, *, divider=True):
         if config["footer_text"] and config["footer_text"] != "KY BOT · Ask for Advice":
@@ -87,13 +111,16 @@ def access_panel(channel, config, *, preview=False):
     from .command import Action
 
     view = Panel(config)
+    view.introduction(config)
     for index, section in enumerate(config["sections"]):
         if index:
             view.panel.add_item(
                 discord.ui.Separator(visible=False, spacing=discord.SeparatorSpacing.small)
             )
         style = config | config.get("section_styles", {}).get(str(index), {})
-        view.heading(section["heading"], style, section["decorated"])
+        view.heading(
+            section["heading"], style, section["decorated"], target=f"advice_section_{index}"
+        )
         for row_index, row in enumerate(section["rows"]):
             text = safe(row["text"])
             if row_index < len(section["rows"]) - 1:
@@ -117,6 +144,7 @@ def submission_panel(channel, config, *, preview=False):
     from .command import Action
 
     view = Panel(config)
+    view.introduction(config)
     view.heading(config["panel_title"], config, centered=True)
     button = Action(channel, "ask", label=config["submit_label"])
     button.item.disabled = preview

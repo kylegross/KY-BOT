@@ -71,6 +71,9 @@ def validate(value):
     allowed_targets |= {"before_lines", "after_lines"} | {
         f"ticket_{side}_{index}_lines" for side in ("before", "after") for index in range(3)
     }
+    allowed_targets |= {
+        f"advice_section_{index}{suffix}" for index in range(4) for suffix in ("", "_lines")
+    }
     if not isinstance(overrides, dict) or set(overrides) - allowed_targets:
         raise ValueError("Choose an available styling element.")
     return dict(

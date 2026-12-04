@@ -515,6 +515,16 @@ article:target { border-color: var(--accent); }
 .embed-editor .role-message-preview > img:last-child { margin-bottom: 0; }
 .ticket-editor, .ticket-editor > form, [data-ticket-surface-fields],
 .ticket-inherited-setting { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8rem; min-width: 0; }
+.community-editor, .community-editor > form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8rem; min-width: 0; }
+.community-editor .setting { margin: 0; }
+.community-editor [hidden] { display: none !important; }
+.community-editor > label { display: grid; gap: 0.5rem; }
+.community-editor > label select { width: 100%; padding: 0.55rem; border: 1px solid var(--border); border-radius: 0.4rem; background: #10141b; color: inherit; font: inherit; }
+.community-editor .role-message-preview > img:first-child { margin-top: 0; }
+.community-editor .role-message-preview > img:last-child { margin-bottom: 0; }
+.community-editor .role-config-body { display: grid; grid-template-columns: minmax(0, 1fr); }
+.community-preview-select { display: grid; gap: 0.5rem; flex: 1; min-width: 0; }
+.community-preview-select select { width: 100%; padding: 0.55rem; border: 1px solid var(--border); border-radius: 0.4rem; background: #10141b; color: inherit; font: inherit; }
 .ticket-navigation { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0; }
 .ticket-editor .setting { margin: 0; }
 .ticket-editor [hidden] { display: none !important; }

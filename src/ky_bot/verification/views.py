@@ -151,6 +151,12 @@ class Admin(Panel):
                 "The previous copy is removed after the new one is sent."
             )
         elif page == "roles":
+            self.toggle(
+                "require_staff",
+                "STAFF VERIFICATION",
+                "On: rules and a staff-reviewed ticket. "
+                "Off: accept the rules and receive access directly.",
+            )
             self.role("entry_role", "Entry role given when a member joins", multiple=False)
             self.role("verified_role", "Verified role given after approval", multiple=False)
             self.role("staff_roles", "Verification staff roles", multiple=True)
@@ -201,25 +207,37 @@ class Admin(Panel):
             self.toggle(
                 "require_rules",
                 "RULES ACKNOWLEDGMENT",
-                "Require agreement before requesting staff review.",
-            )
-            self.row(
-                "SHARED RULES CONTENT",
-                "The private thread and optional permanent rules panel use the same saved rules.",
-                "Edit rules",
-                self.go("design", "rules"),
+                "Require agreement before entering or requesting staff review.",
             )
             self.toggle(
                 "public_rules",
                 "PERMANENT RULES CHANNEL",
-                "An optional reference channel; newcomers do not have to visit it twice.",
+                "Keep a permanent rules panel in a channel members can revisit at any time.",
             )
-            self.channel("rules_channel", "Optional permanent rules channel")
+            self.channel("rules_channel", "Publish permanent rules in this channel")
             self.row(
                 "CREATE RULES CHANNEL",
                 "Create a permanent reference channel for the saved server rules.",
                 "Create",
                 self.create_channel("rules_channel", "server-rules"),
+            )
+            self.row(
+                "RULES PANEL DESIGN",
+                "Customize the permanent rules header, footer, and text.",
+                "Customize",
+                self.go("design", "rules"),
+            )
+            self.row(
+                "PREVIEW RULES",
+                "Review the rules list and panel before publishing.",
+                "Preview",
+                self.preview_rules,
+            )
+            self.row(
+                "PUBLISH PERMANENT RULES",
+                "Post or refresh this rules panel without enabling verification.",
+                "Publish rules",
+                self.publish_rules,
             )
         elif page == "tickets":
             self.role("staff_roles", "Verification staff roles", multiple=True)
@@ -320,7 +338,12 @@ class Admin(Panel):
             spec = design(config, selected, published=False)
             self.text(
                 f"**{PANELS[selected][0]}**\n-# Changes save as drafts. "
-                "Review & Enable applies them to published panels."
+                + (
+                    "This is the shared rules post. Publish rules in Rules Setup posts it "
+                    "without a verification button. Verification adds its own acceptance control."
+                    if selected == "rules"
+                    else "Review & Enable applies them to published panels."
+                )
             )
             self.row(
                 "FULL EMBED CUSTOMIZATION",
@@ -469,6 +492,8 @@ class Admin(Panel):
         if not await self.interaction_check(i):
             return
         config = copy.deepcopy(self.config) | changes
+        if changes.get("require_staff") is False:
+            config["require_rules"] = True
         async with self.cog.tickets.config_lock:
             await self.cog.store.save(i.guild_id, self.revision, config)
         await open_menu(
@@ -478,6 +503,24 @@ class Admin(Panel):
             page=self.page,
             selected=self.selected,
             notice="Settings saved.",
+        )
+
+    async def preview_rules(self, i):
+        self.selected = "rules"
+        await self.preview(i)
+
+    async def publish_rules(self, i):
+        if not await self.interaction_check(i):
+            return
+        await i.response.defer()
+        async with self.cog.tickets.config_lock:
+            await self.cog.publish_rules(i.guild, i.user, self.revision)
+        await open_menu(
+            self.cog,
+            i,
+            self.parent,
+            page="rules",
+            notice="Permanent rules published. Verification settings were not enabled or changed.",
         )
 
     def role(self, key, placeholder, *, multiple):
@@ -723,7 +766,7 @@ class Admin(Panel):
             config,
             i.guild,
             controls=[]
-            if self.selected == "journey"
+            if self.selected in {"journey", "rules"}
             else [member_button("0" * 32, "start", design(config, self.selected))],
             preview=True,
         )

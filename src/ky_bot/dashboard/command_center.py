@@ -29,6 +29,10 @@ SECTIONS = {
     "logs": "Logs",
     "custom-embeds": "Custom Embeds",
     "tickets": "Ticketing Panels",
+    "community-confessions": "Confessions",
+    "community-advice": "Ask for Advice",
+    "community-askdm": "Ask to DM/FR",
+    "community-media-removal": "Media Removal",
 }
 CONTEST_SECTION = "invite-contest"
 LOG_SECTIONS = {f"log-{kind}": title for kind, title in LOG_TYPES.items()}
@@ -201,6 +205,10 @@ class DashboardCommandCenter:
 
         self.tickets = DashboardTickets(self)
         self.tickets.register(router)
+        from .community import DashboardCommunity
+
+        self.community = DashboardCommunity(self)
+        self.community.register(router)
         self.roles = DashboardRoles(self)
         self.roles.register(router)
         self.welcome = DashboardWelcome(self)
@@ -335,6 +343,8 @@ class DashboardCommandCenter:
     def server_sidebar(self, guild_id, section=None, *, help_current=""):
         if section and section.startswith("roles-"):
             section = "roles"
+        if section in {"log-confessions", "log-advice", "log-askdm"}:
+            section = "community-" + section.removeprefix("log-")
         base = f"{MANAGE}{guild_id}/"
 
         def page_link(key, label):
@@ -361,6 +371,11 @@ class DashboardCommandCenter:
         ]
         for title, kinds in FEATURE_LOG_GROUPS.items():
             entries = [(f"log-{kind}", LOG_SECTIONS[f"log-{kind}"]) for kind in kinds]
+            if title == "Community Features":
+                entries = [
+                    ("community-" + key, SECTIONS["community-" + key])
+                    for key in ("confessions", "advice", "askdm", "media-removal")
+                ]
             if title == "General Settings":
                 entries.insert(0, ("autoreact", SECTIONS["autoreact"]))
                 entries.insert(1, ("roles", "Role Management"))
@@ -411,7 +426,9 @@ class DashboardCommandCenter:
             else SECTIONS[section]
         )
         intro_key = (
-            "verification"
+            section.removeprefix("community-").replace("-", "_")
+            if section.startswith("community-")
+            else "verification"
             if section in {"welcome-setup", "welcome-active"}
             else ROLE_MENUS[section.removeprefix("roles-")][1]
             if section.startswith("roles-")
@@ -454,6 +471,7 @@ class DashboardCommandCenter:
 {f'<script src="{ROOT}welcome-setup.js" defer></script>' if section == "welcome-setup" else ""}
 {f'<script src="{ROOT}custom-embeds.js" defer></script>' if section == "custom-embeds" else ""}
 {f'<script src="{ROOT}tickets.js" defer></script>' if section == "tickets" else ""}
+{f'<script src="{ROOT}community.js" defer></script>' if section.startswith("community-") else ""}
 <script src="{ROOT}styling.js" defer></script>
 </body></html>""",
         )

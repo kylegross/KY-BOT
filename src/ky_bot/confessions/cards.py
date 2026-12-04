@@ -58,6 +58,8 @@ def uploads(config, view=None):
         result.append(discord.File(io.BytesIO(data), filename="confession_" + key + ".png"))
     if view is not None and getattr(view, "title_art", None):
         result.append(discord.File(io.BytesIO(view.title_art), filename="confession_title.png"))
+    if view is not None and getattr(view, "introduction_file", None):
+        result.append(view.introduction_file)
     return result
 
 
@@ -81,14 +83,32 @@ class Card(discord.ui.LayoutView):
         panel.add_item(
             discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://confession_header.png"))
         )
-        self.title_art = title_image(
-            title,
-            config.get("text_finish", "silver_neon"),
-            config.get("text_color"),
-            line_color=config.get("line_color"),
-            centered=submission_prompt,
-            numbered=numbered_title,
-        )
+        from ky_bot.design.embed_styling import resolve
+        from ky_bot.design.metallic import using_palette
+
+        from .styling import active
+
+        style = active(config)
+        if submission_prompt and config.get("introduction"):
+            from ky_bot.askdm.design import introduction
+
+            self.introduction_file = introduction(
+                config["introduction"], color=(resolve(style, "body")[2] if style else None)
+            )
+            panel.add_item(
+                discord.ui.MediaGallery(
+                    NoAltMediaGalleryItem("attachment://" + self.introduction_file.filename)
+                )
+            )
+        with using_palette(resolve(style, "sections")[1] if style else None):
+            self.title_art = title_image(
+                title,
+                config.get("text_finish", "silver_neon"),
+                config.get("text_color"),
+                line_color=config.get("line_color"),
+                centered=submission_prompt,
+                numbered=numbered_title,
+            )
         panel.add_item(
             discord.ui.MediaGallery(NoAltMediaGalleryItem("attachment://confession_title.png"))
         )

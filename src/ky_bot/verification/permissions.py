@@ -95,12 +95,19 @@ async def validate_setup(cog, guild, actor, config):
         or config["verified_role"] in config["staff_roles"]
     ):
         raise ValueError("Member roles cannot also be verification staff roles.")
-    parent = validate_parent(guild.get_channel(config["channel"]))
+    parent = guild.get_channel(config["channel"])
+    if config.get("require_staff", True):
+        parent = validate_parent(parent)
+    else:
+        from ky_bot.confessions.command import destination
+
+        parent = destination(guild, config["channel"])
     for key in config["staff_roles"]:
         role = guild.get_role(key)
         if role is None or role.is_default():
             raise ValueError("Reselect the verification staff roles.")
-        validate_parent(parent, role)
+        if config.get("require_staff", True):
+            validate_parent(parent, role)
     for channel in await channel_records(guild):
         if channel["type"] == 4:
             continue
@@ -217,7 +224,11 @@ def audit_member(member, config):
     leaks = [
         c
         for c in member.guild.channels
-        if c.id not in allowed_channels(config) and c.permissions_for(member).view_channel
+        # Category visibility alone grants no access to its children. The gate
+        # intentionally updates child channels only, preserving category settings.
+        if getattr(c, "type", None) != discord.ChannelType.category
+        and c.id not in allowed_channels(config)
+        and c.permissions_for(member).view_channel
     ]
     if leaks:
         raise ValueError(

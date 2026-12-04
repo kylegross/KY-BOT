@@ -98,6 +98,18 @@ class VerificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(other["enabled"])
         _, ordinary = await self.tickets_store.config(1)
         self.assertEqual(ordinary["defaults"]["support_roles"], [])
+
+    async def test_rules_editor_uses_shared_numbered_list_and_keeps_it_on_artwork_edits(self):
+        config = self.config | {"rules_list": ["Be kind", "Respect privacy"]}
+        revision = await self.store.save(1, self.revision, config)
+        adapter = Designs(self.cog)
+        row = await adapter.get(1, "rules")
+        self.assertEqual(row["draft"]["body"], "1. Be kind\n2. Respect privacy")
+        self.assertEqual(row["rules_style"], "numbered")
+        await adapter.save(1, "rules", revision, header_title="SERVER RULES")
+        _, saved = await self.store.config(1)
+        self.assertEqual(saved["rules_list"], ["Be kind", "Respect privacy"])
+        self.assertEqual((await adapter.get(1, "rules"))["draft"]["body"], row["draft"]["body"])
         self.assertFalse(self.ticket["settings"]["user_close"])
 
     async def test_full_newcomer_journey_rules_intake_approval_and_archive(self):
@@ -808,6 +820,24 @@ class PermissionTests(unittest.IsolatedAsyncioTestCase):
             id=22, permissions_for=lambda member: SimpleNamespace(view_channel=True)
         )
         member = SimpleNamespace(guild=SimpleNamespace(channels=[channel]))
+        with self.assertRaisesRegex(ValueError, "overrides"):
+            audit_member(member, configuration())
+
+    async def test_visible_category_does_not_block_restricted_newcomer(self):
+        category = SimpleNamespace(
+            id=30,
+            type=discord.ChannelType.category,
+            permissions_for=Mock(return_value=SimpleNamespace(view_channel=True)),
+        )
+        channel = SimpleNamespace(
+            id=22,
+            type=discord.ChannelType.text,
+            permissions_for=lambda _: SimpleNamespace(view_channel=False),
+        )
+        member = SimpleNamespace(guild=SimpleNamespace(channels=[category, channel]))
+        audit_member(member, configuration())
+        category.permissions_for.assert_not_called()
+        channel.permissions_for = lambda _: SimpleNamespace(view_channel=True)
         with self.assertRaisesRegex(ValueError, "overrides"):
             audit_member(member, configuration())
 

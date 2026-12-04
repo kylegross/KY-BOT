@@ -185,6 +185,17 @@ class Verification(commands.Cog):
         await self.bot.wait_until_ready()
 
     async def start(self, i, generation):
+        _, current = await self.store.config(i.guild_id)
+        if not current.get("require_staff", True):
+            if (
+                not i.message
+                or i.message.id != current["panel"]
+                or i.channel_id != current["panel_channel"]
+            ):
+                raise ValueError("Use the current welcome verification panel.")
+            from .rules_only import enter
+
+            return await enter(self, i, generation)
         async with self.tickets.lock(i.guild_id):
             _, config = await self.store.config(i.guild_id)
             if (
@@ -472,6 +483,12 @@ class Verification(commands.Cog):
         _, config = await self.store.config(i.guild_id)
         if token != config["generation"]:
             raise ValueError("Use the current welcome panel.")
+        if not config.get("require_staff", True):
+            return await send_private(
+                i,
+                f"[Return to verification](https://discord.com/channels/"
+                f"{i.guild_id}/{config['panel_channel']}/{config['panel']})",
+            )
         ticket = next(
             (
                 t
@@ -488,6 +505,47 @@ class Verification(commands.Cog):
             i,
             f"[Return to verification](https://discord.com/channels/{i.guild_id}/{destination}{suffix})",
         )
+
+    async def publish_rules(self, guild, actor, expected, draft=None):
+        """Publish permanent rules without enabling verification or changing channel access."""
+        from ky_bot.confessions.command import destination
+        from .model import rules_body, validate
+
+        current, live = await self.store.config(guild.id)
+        if current != expected:
+            raise ValueError("Settings changed. Reload before publishing the rules.")
+        config = copy.deepcopy(live)
+        source = draft or config
+        for key in ("rules_channel", "rules_list", "rules_list_style", "rules_marker"):
+            config[key] = copy.deepcopy(source[key])
+        config["panels"]["rules"] = copy.deepcopy(design(source, "rules", published=False))
+        config["published_panels"]["rules"] = copy.deepcopy(config["panels"]["rules"])
+        config["public_rules"] = True
+        validate(config)
+        body = rules_body(config)
+        if not (
+            body if body is not None else design(config, "rules")["appearance"]["body"]
+        ).strip():
+            raise ValueError("Add at least one rule before publishing.")
+        target = destination(guild, config["rules_channel"])
+        controls = (
+            [button(config["generation"], "return", design(config, "rules"))]
+            if (config["enabled"] and config["panel"] and config["generation"])
+            else []
+        )
+        message = await deliver(
+            target,
+            "rules",
+            config,
+            guild,
+            controls=controls,
+            message=config["rules_message"]
+            if config["rules_message_channel"] == target.id
+            else None,
+        )
+        config.update(rules_message=message.id, rules_message_channel=target.id)
+        await self.store.save(guild.id, expected, config)
+        return message
 
     async def archive(self, ticket, guild, reason):
         meta = copy.deepcopy(ticket["verification"])

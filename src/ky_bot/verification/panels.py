@@ -180,7 +180,7 @@ def button(token, action, spec=None, *, label=None, disabled=False):
 
 class VerifyButton(
     discord.ui.DynamicItem[discord.ui.Button],
-    template=r"kyverify:(?P<token>[0-9a-f]{32}):(?P<action>start|return|ack|review|approve|deny)",
+    template=r"kyverify:(?P<token>[0-9a-f]{32}):(?P<action>start|return|ack|review|approve|deny|accept)",
 ):
     def __init__(self, token, action, *, label=None, emoji=None, color="secondary", disabled=False):
         self.token, self.action = token, action
@@ -221,6 +221,10 @@ class VerifyButton(
             await i.response.defer(ephemeral=True, thinking=True)
             if self.action == "start":
                 await cog.start(i, self.token)
+            elif self.action == "accept":
+                from .rules_only import enter
+
+                await enter(cog, i, self.token, accepted=True)
             elif self.action == "return":
                 await cog.return_to_panel(i, self.token)
             else:

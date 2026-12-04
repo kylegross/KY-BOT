@@ -23,6 +23,7 @@ EDITABLE = {
     "verified_role",
     "staff_roles",
     "require_rules",
+    "require_staff",
     "public_rules",
     "rules_channel",
     "log_enabled",
@@ -242,7 +243,14 @@ class DashboardWelcome:
                         "Command Center settings changed. Reload or reset this draft first."
                     )
                 action = form.get("action", "save")
-                if action not in {"save", "publish", "apply-access", "check-access", "check-log"}:
+                if action not in {
+                    "save",
+                    "publish",
+                    "publish-rules",
+                    "apply-access",
+                    "check-access",
+                    "check-log",
+                }:
                     raise ValueError("Choose a supported welcome setup action.")
                 revision = await cog.store.save_dashboard_draft(guild.id, revision, source, config)
                 saved_revision = revision
@@ -276,6 +284,15 @@ class DashboardWelcome:
                     await cog.store.clear_dashboard_draft(guild.id, revision)
                     revision, source, _ = await cog.store.dashboard_draft(guild.id)
                     message = "Welcome setup published and enabled."
+                elif action == "publish-rules":
+                    await cog.publish_rules(guild, member, source, config)
+                    source, live = await cog.store.config(guild.id)
+                    for key in ("rules_message", "rules_message_channel", "public_rules"):
+                        config[key] = live[key]
+                    revision = await cog.store.save_dashboard_draft(
+                        guild.id, revision, source, config
+                    )
+                    message = "Permanent rules published. Verification was not enabled or changed."
                 return web.json_response(
                     dict(revision=revision, source_revision=source, message=message)
                 )

@@ -170,6 +170,7 @@ def defaults():
         verified_role=0,
         staff_roles=[],
         require_rules=True,
+        require_staff=True,
         public_rules=False,
         rules_channel=0,
         log_enabled=False,
@@ -187,7 +188,7 @@ def defaults():
         questions=[],
         saved_replies={},
         rules_list=None,
-        rules_list_style="bullets",
+        rules_list_style="numbered",
         rules_marker="→",
     )
 
@@ -198,6 +199,32 @@ def design(config, key, *, published=True):
     saved = source.get(key, {})
     value.update({k: v for k, v in saved.items() if k != "appearance"})
     value["appearance"].update(copy.deepcopy(saved.get("appearance", {})))
+    if not config.get("require_staff", True):
+        if key in {"welcome", "journey"} and value["button_label"] == PANELS[key][2]:
+            value["button_label"] = "Read rules & enter"
+        if key == "welcome" and value["appearance"]["body"] in {PANELS[key][1], NAMED.get(key)}:
+            value["appearance"]["body"] = (
+                "Welcome! Read and accept the server rules to receive {verified_role}. "
+                "No staff review or verification ticket is required."
+            )
+        if key == "approved" and value["appearance"]["body"] in {PANELS[key][1], NAMED.get(key)}:
+            value["appearance"]["body"] = (
+                "You’re in! {verified_role} has been assigned and {entry_role} has been removed. "
+                "You can now enter the server."
+            )
+        if key == "journey":
+            for section in value["appearance"]["sections"]:
+                section["body"] = (
+                    section.get("body", "")
+                    .replace(
+                        "Open your private verification ticket and meet the team.",
+                        "Read the server rules before entering.",
+                    )
+                    .replace(
+                        "**2 · Staff approval**\nThe verification team will review your request.",
+                        "**2 · Accept the rules**\nYour member role is assigned automatically.",
+                    )
+                )
     if key == "journey":
         old_step = "**2 · Choose your roles**\nAfter approval, pick the roles that fit you."
         for section in value["appearance"]["sections"]:
@@ -230,6 +257,10 @@ def expand(text, values):
 
 
 def validate(config):
+    if type(config.get("require_staff", True)) is not bool:
+        raise ValueError("Choose whether staff verification is required.")
+    if not config.get("require_staff", True) and not config["require_rules"]:
+        raise ValueError("Rules-only entry requires rules agreement.")
     rules = config.get("rules_list")
     if rules is not None and (
         not isinstance(rules, list)

@@ -9,7 +9,8 @@ from ky_bot.custom_embeds.model import render, validate
 from ky_bot.custom_embeds.views import Session
 from ky_bot.views.menu_context import private_parent
 
-from .model import design
+from .model import design, rules_body
+from .model import validate as validate_verification
 
 
 class Designs:
@@ -20,6 +21,8 @@ class Designs:
         revision, config = await self.cog.store.config(guild)
         panel = design(config, key, published=False)
         data = panel["appearance"]
+        if key == "rules" and rules_body(config) is not None:
+            data["body"] = rules_body(config)
         for kind in ("header", "footer"):
             if data[kind] is None and panel["use_" + kind]:
                 data[kind] = standard_image(kind, data[kind + "_finish"])
@@ -32,6 +35,9 @@ class Designs:
             message=0,
             channel=0,
             name=data["name"],
+            rules=config.get("rules_list"),
+            rules_style=config.get("rules_list_style", "numbered"),
+            rules_marker=config.get("rules_marker", "→"),
         )
 
     async def save(self, guild, key, expected, **changes):
@@ -64,7 +70,92 @@ class EditorAdapter:
         self.verification, self.bot, self.parent = cog, cog.bot, parent
         self.store = Designs(cog)
         self.owner, self.key = owner, key
+        self.structured_rules = key == "rules"
         self.locks = {}
+
+    def extend_editor(self, view, session):
+        if not self.structured_rules or session.page not in {"main", "content"}:
+            return
+        view.text(
+            "**SERVER RULES**\nOne shared rules list for verification and the optional "
+            "permanent post. Edit the rules here; artwork controls below style this same panel."
+        )
+
+        async def save(i, **changes):
+            if not await session.allowed(i):
+                return
+            async with self.verification.tickets.config_lock:
+                revision, config = await self.verification.store.config(session.guild)
+                if revision != session.row["revision"]:
+                    raise ValueError("Settings changed. Reopen the rules editor before saving.")
+                config.update(changes)
+                validate_verification(config)
+                await self.verification.store.save(session.guild, revision, config)
+            await session.show(i, session.page, "Rules list saved as a draft.")
+
+        async def edit(i):
+            if not await session.allowed(i):
+                return
+            rules = session.row["rules"]
+            if rules is None:
+                rules = session.row["draft"]["body"].splitlines()
+            modal = discord.ui.Modal(title="Edit server rules")
+            content = discord.ui.TextInput(
+                label="One rule per line · numbering is automatic",
+                style=discord.TextStyle.paragraph,
+                default="\n".join(rules),
+                max_length=3000,
+            )
+            marker = discord.ui.TextInput(
+                label="Custom marker · used with Custom format",
+                default=session.row["rules_marker"],
+                required=False,
+                max_length=30,
+            )
+            modal.add_item(content)
+            modal.add_item(marker)
+
+            async def submit(event):
+                await event.response.defer()
+                await save(
+                    event,
+                    rules_list=[
+                        line.strip() for line in content.value.splitlines() if line.strip()
+                    ],
+                    rules_marker=marker.value,
+                )
+
+            modal.on_submit = submit
+            await i.response.send_modal(modal)
+
+        edit_button = discord.ui.Button(label="Edit rules list")
+        edit_button.callback = edit
+        view.row(
+            "**RULES LIST**\nAdd or edit one rule per line, without typing numbers.", edit_button
+        )
+        formats = discord.ui.Select(
+            placeholder="Rules list format",
+            options=[
+                discord.SelectOption(
+                    label=label, value=value, default=session.row["rules_style"] == value
+                )
+                for value, label in (
+                    ("numbered", "Numbered: 1. 2. 3."),
+                    ("bullets", "Bullets: •"),
+                    ("arrows", "Arrows: →"),
+                    ("dashes", "Dashes: —"),
+                    ("custom", "Custom marker"),
+                    ("plain", "Plain lines"),
+                )
+            ],
+        )
+
+        async def change_format(i):
+            await i.response.defer()
+            await save(i, rules_list_style=formats.values[0])
+
+        formats.callback = change_format
+        view.panel.add_item(discord.ui.ActionRow(formats))
 
     def lock(self, key):
         return self.locks.setdefault(key, asyncio.Lock())

@@ -193,6 +193,14 @@ def editor(guild, config, revision, source, palettes=None):
     )
 
     access = roles(guild, "entry_role", "Entry role on join", config["entry_role"])
+    access = (
+        toggle(
+            "config.require_staff",
+            "Require staff verification before entry",
+            config["require_staff"],
+        )
+        + access
+    )
     access += roles(guild, "verified_role", "Verified role after approval", config["verified_role"])
     access += roles(guild, "staff_roles", "Verification staff role(s)", config["staff_roles"])
     access += (
@@ -206,7 +214,7 @@ def editor(guild, config, revision, source, palettes=None):
     )
     rules = toggle(
         "config.require_rules",
-        "Require rules agreement before staff review",
+        "Require rules agreement before entry or staff review",
         config["require_rules"],
     )
     rules += select(
@@ -242,8 +250,10 @@ def editor(guild, config, revision, source, palettes=None):
         guild, "rules_channel", "Optional permanent rules channel", config["rules_channel"]
     )
     rules += (
-        '<p class="welcome-help">The private check and optional reference '
-        "channel use the same saved rules.</p>"
+        '<p class="welcome-help">Keep a permanent rules list members can revisit. '
+        "You can publish it without enabling verification.</p>"
+        '<div class="setting-actions"><button class="button" type="button" '
+        'data-welcome-action="publish-rules">Publish permanent rules</button></div>'
     )
     settings.append(
         fold("Roles & access", "Entry · Verified · Staff", access, opened=True)

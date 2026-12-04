@@ -89,6 +89,9 @@ def defaults():
         footer=None,
         allowed_roles=[],
         blocked_roles=[],
+        introduction="",
+        styling=None,
+        styling_baseline=None,
     )
 
 
@@ -98,6 +101,11 @@ def validate(config):
     parse_palette(config.get("header_palette"))
     parse_palette(config.get("footer_palette"))
     result = defaults() | config
+    from ky_bot.design.embed_styling import validate as validate_styling
+
+    result["styling"] = validate_styling(result.get("styling"))
+    if not isinstance(result["introduction"], str) or len(result["introduction"]) > 250:
+        raise ValueError("Keep the centered description within 250 characters.")
     if set(result) != set(defaults()):
         raise ValueError("Unknown confession setting.")
     for key in (

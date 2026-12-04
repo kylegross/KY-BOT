@@ -158,6 +158,12 @@ class AskDM(commands.Cog):
         return revision, config, sender, recipient
 
     async def appearance(self, guild_id, view=None):
+        if guild_id and view is not None and not isinstance(view, Admin):
+            _, settings = await self.store.config(guild_id)
+            if settings.get("design") is not None:
+                from .design import customize
+
+                return await asyncio.to_thread(customize, view, settings["design"])
         service = getattr(self.bot, "server_settings", None)
         profile = None
         if guild_id and service is not None:
@@ -373,9 +379,11 @@ class AskDM(commands.Cog):
             for file in attachments:
                 file.close()
 
-    async def publish(self, guild):
+    async def publish(self, guild, *, expected=None):
         async with self.config_lock:
-            _, config = await self.store.config(guild.id)
+            revision, config = await self.store.config(guild.id)
+            if expected is not None and expected != revision:
+                raise ValueError("Settings changed. Review the panel before publishing.")
             await self.validate_channels(guild, config)
             channel = await self.channel(config["channel"], guild.id)
             view = PublicPanel(self)

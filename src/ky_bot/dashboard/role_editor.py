@@ -478,6 +478,23 @@ def preview_html(view, files):
                 else:
                     lines.append(line)
             return '<div class="role-preview-text">' + "<br>".join(lines) + "</div>"
+        if isinstance(
+            node,
+            (
+                discord.ui.Select,
+                discord.ui.UserSelect,
+                discord.ui.RoleSelect,
+                discord.ui.ChannelSelect,
+            ),
+        ):
+            label = escape(node.placeholder or "Choose an option")
+            return (
+                '<label class="community-preview-select">'
+                + label
+                + "<select disabled><option>"
+                + label
+                + "</option></select></label>"
+            )
         if isinstance(node, discord.ui.Button) or hasattr(node, "item"):
             button = node.item if hasattr(node, "item") else node
             emoji = escape(str(button.emoji or ""))

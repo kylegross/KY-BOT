@@ -559,14 +559,19 @@ class Advice(commands.Cog):
                 target, overwrite=overwrite, reason="Ask for Advice: configure joined-member access"
             )
 
-    async def publish_panel(self, guild, channel, *, access=False):
+    async def publish_panel(
+        self, guild, channel, *, access=False, configure_access=True, expected=None
+    ):
         async with self.panel_locks.setdefault((guild.id, channel, access), asyncio.Lock()):
-            _, config = await self.store.config(guild.id, channel)
+            revision, config = await self.store.config(guild.id, channel)
+            if expected is not None and expected != revision:
+                raise ValueError("Settings changed. Review before publishing.")
             if not config["enabled"]:
                 raise ValueError("Enable Ask for Advice first.")
             target_id = config["access_channel"] if access else channel
             if access:
-                await self.apply_access(guild, channel, config)
+                if configure_access:
+                    await self.apply_access(guild, channel, config)
                 await self.store.access_panel(guild.id, channel)
             target = destination(guild, target_id)
             view = access_panel(channel, config) if access else submission_panel(channel, config)

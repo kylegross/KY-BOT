@@ -666,10 +666,12 @@ class Confessions(commands.Cog):
             return
         await send_private(interaction, "Your report was sent privately to administrators.")
 
-    async def publish_panel(self, guild, channel_id):
+    async def publish_panel(self, guild, channel_id, *, expected=None):
         key = guild.id, channel_id
         async with self.panel_locks.setdefault(key, asyncio.Lock()):
-            _, config = await self.store.config(*key)
+            revision, config = await self.store.config(*key)
+            if expected is not None and expected != revision:
+                raise ValueError("Settings changed. Review before publishing.")
             if not config["enabled"]:
                 raise ValueError("Enable this confession channel first.")
             channel = destination(guild, channel_id)
