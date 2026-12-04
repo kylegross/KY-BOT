@@ -1,5 +1,45 @@
 # Ticketing
 
+## Web dashboard
+
+Administrators can open **Tickets → Ticketing Panels** in the web dashboard. It edits
+the same server configuration as `/ticket setup` and the Command Center:
+
+- **Panel Builder:** choose a destination and topics, customize the public panel or
+  opened-ticket panel, and preview the current draft above the collapsible settings.
+  Opened-ticket previews include open, approval, and closed states. Topic order is
+  editable, and longer public panels have preview pagination.
+- **Saved Panels:** reopen, publish, or delete individual panels. Multiple panels
+  can use the same channel. Deletion removes that panel and its published message;
+  existing ticket threads keep their saved configuration.
+- **Ticket Types:** configure category headings, button text and emoji, descriptions,
+  up to five intake questions, and individual workflow overrides.
+- **Shared Defaults:** configure all staff, approval, access, limits, support hours,
+  messages, saved replies, automation, log destinations, transcripts, and server-wide
+  ticketing status. Panel overrides take precedence over shared defaults; topic
+  overrides take precedence over both. Clearing an enabled override means an explicit
+  empty selection; switching it off restores inheritance.
+- **Active Tickets:** view current threads and queue statistics, then open a ticket
+  in Discord to use its staff controls.
+
+Each design uses the shared **Colors & Styling** editor: one overall palette, optional
+element overrides, Main/Highlight/Shadow/Shimmer controls, HEX and wheel adjustments,
+and named colors/palettes. Artwork uploads and text options remain in their own sections.
+The optional centered italic KY BOT introduction sits below the header artwork.
+
+**Save draft** never republishes the public message. **Publish panel** uses the existing
+ticket service and its destination/privacy checks. Neither action changes channel
+permissions. **Check saved log privacy** is read-only. **Review log access changes**
+lists the saved log/transcript destinations and intended viewer roles; applying those
+changes requires a separate confirmation and a current settings revision. These
+explicit changes affect only the listed log destinations, preserving unrelated
+permission bits. Staff log artwork is fixed rather than editable.
+
+Dashboard requests require fresh server-administrator authorization and same-origin
+form submissions. Preview requests do not save configuration or send Discord messages.
+
+## In-server setup
+
 Open **Command Center → TICKETS** or run **`/ticket setup`**. Setup requires
 Administrator. Both entry points edit the same guild settings and use the existing
 inline Components V2 menus, silver artwork, category strips and Home/Back routing.

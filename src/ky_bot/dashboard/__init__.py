@@ -112,6 +112,13 @@ async def response_headers(request, handler):
         "frame-ancestors 'none'; "
         "base-uri 'none'; form-action 'self'"
     )
+    # Ticket body images are administrator-selected HTTPS URLs, rendered only by the browser.
+    if request.path.startswith(ROOT + "manage/") and request.path.endswith("/tickets"):
+        response.headers["Content-Security-Policy"] = response.headers[
+            "Content-Security-Policy"
+        ].replace(
+            "https://cdn.discordapp.com/icons/ https://cdn.discordapp.com/emojis/", "https:"
+        )
     if isinstance(response, web.HTTPException):
         raise response
     return response

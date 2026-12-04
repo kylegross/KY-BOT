@@ -5,6 +5,7 @@ import copy
 import string
 
 import discord
+
 from ky_bot.views.media import NoAltMediaGalleryItem
 
 from .artwork import public_files
@@ -58,6 +59,12 @@ class OpenedPanel(Panel):
         ):
             self.text("## " + safe(design["title"]))
         context = template_context(design, ticket, preview=preview)
+        if design.get("introduction"):
+            self.panel.add_item(
+                discord.ui.MediaGallery(
+                    NoAltMediaGalleryItem("attachment://ticket_introduction.png")
+                )
+            )
         for key in ("info_title", "info_status"):
             content = render_template(design.get(key, ""), context)
             if content.strip():

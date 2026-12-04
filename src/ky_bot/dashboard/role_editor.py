@@ -436,8 +436,10 @@ def preview_html(view, files):
 
         if isinstance(node, discord.ui.MediaGallery):
             return "".join(
-                f'<img src="{images[image.media.url]}" alt="KY BOT role menu artwork">'
+                f'<img src="{escape(images.get(image.media.url, image.media.url), quote=True)}" '
+                'alt="KY BOT message artwork" referrerpolicy="no-referrer">'
                 for image in node.items
+                if image.media.url in images or image.media.url.startswith("https://")
             )
         if isinstance(node, discord.ui.TextDisplay):
             text = escape(node.content)
@@ -478,10 +480,18 @@ def preview_html(view, files):
             return '<div class="role-preview-text">' + "<br>".join(lines) + "</div>"
         if isinstance(node, discord.ui.Button) or hasattr(node, "item"):
             button = node.item if hasattr(node, "item") else node
+            emoji = escape(str(button.emoji or ""))
+            if button.emoji and button.emoji.id:
+                emoji = (
+                    f'<img class="role-preview-emoji" src="{escape(str(button.emoji.url))}" '
+                    f'alt="{escape(button.emoji.name or "emoji")}">'
+                )
             return (
-                '<button type="button" class="button" disabled>'
-                f"{escape(str(button.emoji or ''))} {escape(button.label or '')}</button>"
+                f'<button type="button" class="button discord-button-{button.style.name}" disabled>'
+                f"{emoji} {escape(button.label or '')}</button>"
             )
+        if isinstance(node, discord.ui.Separator):
+            return '<hr class="role-preview-divider">' if node.visible else ""
         if isinstance(node, discord.ui.Section):
             return (
                 '<div class="role-preview-section">'

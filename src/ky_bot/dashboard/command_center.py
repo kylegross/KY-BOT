@@ -28,6 +28,7 @@ SECTIONS = {
     "autoreact": "AutoReact",
     "logs": "Logs",
     "custom-embeds": "Custom Embeds",
+    "tickets": "Ticketing Panels",
 }
 CONTEST_SECTION = "invite-contest"
 LOG_SECTIONS = {f"log-{kind}": title for kind, title in LOG_TYPES.items()}
@@ -196,6 +197,10 @@ class DashboardCommandCenter:
 
         self.embeds = DashboardEmbeds(self)
         self.embeds.register(router)
+        from .tickets import DashboardTickets
+
+        self.tickets = DashboardTickets(self)
+        self.tickets.register(router)
         self.roles = DashboardRoles(self)
         self.roles.register(router)
         self.welcome = DashboardWelcome(self)
@@ -359,6 +364,8 @@ class DashboardCommandCenter:
             if title == "General Settings":
                 entries.insert(0, ("autoreact", SECTIONS["autoreact"]))
                 entries.insert(1, ("roles", "Role Management"))
+            if title == "Tickets":
+                entries.insert(0, ("tickets", "Ticketing Panels"))
             groups.append(group(title, entries))
         navigation = (
             '<div class="nav-group"><p class="nav-heading">'
@@ -446,6 +453,7 @@ class DashboardCommandCenter:
 {f'<script src="{ROOT}role-management.js" defer></script>' if section.startswith("roles-") else ""}
 {f'<script src="{ROOT}welcome-setup.js" defer></script>' if section == "welcome-setup" else ""}
 {f'<script src="{ROOT}custom-embeds.js" defer></script>' if section == "custom-embeds" else ""}
+{f'<script src="{ROOT}tickets.js" defer></script>' if section == "tickets" else ""}
 <script src="{ROOT}styling.js" defer></script>
 </body></html>""",
         )

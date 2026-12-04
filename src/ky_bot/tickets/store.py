@@ -92,6 +92,7 @@ def new_panel(name, channel=0):
         enabled=True,
         title="Contact Staff",
         description="Choose a topic below to open a private ticket.",
+        introduction=None,
         color="BDC3CA",
         image="",
         footer="KY BOT • Private support",
@@ -173,6 +174,11 @@ def validate(config):
     if len(config["types"]) > 100 or len(config["panels"]) > 100:
         raise ValueError("A server can configure up to 100 panels and 100 ticket types.")
     for panel in config["panels"].values():
+        introduction = panel.get("introduction")
+        if introduction is not None and (
+            not isinstance(introduction, str) or len(introduction) > 250
+        ):
+            raise ValueError("Keep the centered panel description under 250 characters.")
         from .sections import validate_sections
 
         validate_sections(panel)

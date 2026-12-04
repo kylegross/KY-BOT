@@ -112,7 +112,7 @@ def validate_sections(panel):
 def content_budget(panel):
     from .presentation import format_text
 
-    count, images, characters = 0, 0, 0
+    count, images, characters = (2, 1, 0) if panel.get("introduction") else (0, 0, 0)
     for position in ("before", "after"):
         for block in blocks(panel, position):
             if not (block.get("heading", "").strip() or block.get("body", "").strip()):

@@ -2379,6 +2379,12 @@ class PublicPanel(Panel):
             or (item.get("header_mode") == "custom" and item.get("header_title"))
         ):
             self.text(f"## {safe(item['title'])}")
+        if item.get("introduction"):
+            self.panel.add_item(
+                discord.ui.MediaGallery(
+                    NoAltMediaGalleryItem("attachment://ticket_introduction.png")
+                )
+            )
         self.text_block(item, "before")
         if item["image"]:
             self.panel.add_item(discord.ui.MediaGallery(NoAltMediaGalleryItem(item["image"])))

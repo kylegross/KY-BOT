@@ -106,6 +106,9 @@ def published_layout(config, token):
     import copy
 
     panel_keys = (
+        "introduction",
+        "styling",
+        "styling_baseline",
         "title",
         "description",
         "color",
@@ -118,6 +121,8 @@ def published_layout(config, token):
         "header_finish",
         "header_custom",
         "header_title",
+        "header_text_color",
+        "footer_text_color",
         "footer_mode",
         "footer_finish",
         "footer_custom",
@@ -146,6 +151,8 @@ def published_layout(config, token):
         "after_sections",
     )
     type_keys = (
+        "styling",
+        "styling_baseline",
         "name",
         "description",
         "emoji",

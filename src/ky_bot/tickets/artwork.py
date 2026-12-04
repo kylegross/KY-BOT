@@ -57,6 +57,12 @@ def standard(
 
 
 def public_files(panel, config=None, token=None, page=0):
+    from ky_bot.design.embed_styling import resolve
+    from ky_bot.design.metallic import using_palette
+
+    from .styling import active
+
+    style = active(panel)
     result = []
     try:
         for index, kind in enumerate(("header", "footer")):
@@ -114,6 +120,22 @@ def public_files(panel, config=None, token=None, page=0):
                     footer_color=panel.get("footer_text_color"),
                 )[1]
             result.append(discord.File(io.BytesIO(data), filename=f"ticket_panel_{kind}.png"))
+        if panel.get("introduction"):
+            from ky_bot.design.menu_introductions import introduction_band
+            from ky_bot.design.typography import font_file
+
+            band = introduction_band(
+                "tickets", 1600, str(font_file("body")), font_size=44, text=panel["introduction"]
+            )
+            if style:
+                ink = Image.new("RGBA", band.size, resolve(style, "body")[2])
+                ink.putalpha(band.getchannel("A"))
+                band = ink
+            stream = io.BytesIO()
+            band.save(stream, "PNG")
+            result.append(
+                discord.File(io.BytesIO(stream.getvalue()), filename="ticket_introduction.png")
+            )
         if config is not None:
             from ky_bot.checklists.artwork import title_image
 
@@ -122,30 +144,50 @@ def public_files(panel, config=None, token=None, page=0):
             entries, _, _ = visible_types(config, token, page)
             for key, kind in entries:
                 if kind.get("heading_style", "bold") == "decorative":
-                    data = title_image(
-                        heading(kind),
-                        kind.get("heading_finish") or panel.get("header_finish", "dark_silver"),
-                        kind.get("heading_color"),
-                        kind.get("heading_line_color"),
-                        layout=kind.get("heading_line_layout"),
+                    topic_style = active(kind)
+                    palette = (
+                        resolve(topic_style, "title")[1]
+                        if topic_style
+                        else (
+                            resolve(style, "sections")[1]
+                            if style
+                            and not kind.get("heading_finish")
+                            and not kind.get("heading_color")
+                            else None
+                        )
                     )
+                    color = kind.get("heading_color") or (
+                        resolve(style, "sections")[2] if style else None
+                    )
+                    with using_palette(palette):
+                        data = title_image(
+                            heading(kind),
+                            kind.get("heading_finish") or panel.get("header_finish", "dark_silver"),
+                            color,
+                            kind.get("heading_line_color")
+                            or (resolve(style, "lines")[2] if style else None),
+                            layout=kind.get("heading_line_layout"),
+                        )
                     result.append(discord.File(io.BytesIO(data), filename=heading_file(key)))
         from .sections import blocks, image_file
 
         for position in ("before", "after"):
-            for block in blocks(panel, position):
+            for index, block in enumerate(blocks(panel, position)):
                 for part in ("heading", "body"):
                     text = block.get(part, "")
                     if text.strip() and block.get(part + "_style", "plain") == "decorative":
                         from ky_bot.checklists.artwork import title_image
 
-                        data = title_image(
-                            text,
-                            block.get("finish") or panel.get("header_finish", "dark_silver"),
-                            block.get("color"),
-                            block.get("line_color"),
-                            layout=block.get(part + "_line_layout"),
-                        )
+                        target = position if index == 0 else f"ticket_{position}_{index - 1}"
+                        palette = resolve(style, target)[1] if style else None
+                        with using_palette(palette):
+                            data = title_image(
+                                text,
+                                block.get("finish") or panel.get("header_finish", "dark_silver"),
+                                block.get("color"),
+                                block.get("line_color"),
+                                layout=block.get(part + "_line_layout"),
+                            )
                         result.append(
                             discord.File(
                                 io.BytesIO(data),
