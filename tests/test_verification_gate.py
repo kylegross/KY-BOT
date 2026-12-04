@@ -2,12 +2,17 @@ import copy
 import json
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import discord
 
 from ky_bot.verification.model import defaults
-from ky_bot.verification.permissions import apply_gate, permission_snapshot, restrict_channel
+from ky_bot.verification.permissions import (
+    apply_gate,
+    permission_snapshot,
+    restrict_channel,
+    validate_setup,
+)
 from ky_bot.verification.store import Store
 
 
@@ -17,6 +22,7 @@ class VerificationGateTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.store.close)
         self.guild = SimpleNamespace(id=1, get_member=lambda _: None)
         self.state = SimpleNamespace(http=SimpleNamespace())
+        self.guild._state = self.state
         self.roles = {
             ident: discord.Role(
                 guild=self.guild,
@@ -52,6 +58,12 @@ class VerificationGateTests(unittest.IsolatedAsyncioTestCase):
         self.guild.get_channel = channel
         self.guild.fetch_channel = AsyncMock(side_effect=channel)
         self.guild.fetch_channels = AsyncMock(side_effect=lambda: [channel(i) for i in self.data])
+        self.state.http.get_all_guild_channels = AsyncMock(
+            side_effect=lambda _: copy.deepcopy(list(self.data.values()))
+        )
+        self.state.http.get_channel = AsyncMock(
+            side_effect=lambda ident: copy.deepcopy(self.data[ident])
+        )
 
         async def edit(channel_id, role_id, allow, deny, kind, reason=None):
             self.assertEqual(role_id, 10)
@@ -71,12 +83,12 @@ class VerificationGateTests(unittest.IsolatedAsyncioTestCase):
         self.config = defaults() | dict(channel=20, entry_role=10, verified_role=11)
 
     async def test_real_role_specific_requests_preserve_all_other_overwrites(self):
-        before = {i: permission_snapshot(self.channel(i)) for i in self.data}
+        before = {i: permission_snapshot(self.data[i]) for i in self.data}
         await apply_gate(self.cog, self.guild, SimpleNamespace(id=50), self.config)
         self.assertEqual(self.state.http.edit_channel_permissions.await_count, 2)
-        self.assertEqual(permission_snapshot(self.channel(30)), before[30])
+        self.assertEqual(permission_snapshot(self.data[30]), before[30])
         for ident in (20, 22):
-            after = permission_snapshot(self.channel(ident))
+            after = permission_snapshot(self.data[ident])
             for target in ("role:1", "role:11", "role:12", "member:991"):
                 self.assertEqual(after[target], before[ident][target])
             self.assertEqual(
@@ -114,4 +126,39 @@ class VerificationGateTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_category_creation_is_not_modified(self):
         await restrict_channel(self.cog, self.guild, 30, self.roles[10], False)
+        self.state.http.edit_channel_permissions.assert_not_awaited()
+
+    async def test_unknown_channel_type_is_restricted_and_checked_without_factory(self):
+        self.data[40] = copy.deepcopy(self.data[22]) | dict(id="40", type=20)
+        self.guild.fetch_channels.side_effect = discord.InvalidData("Unknown channel type 20")
+        self.guild.fetch_channel.side_effect = discord.InvalidData("Unknown channel type 20")
+        await apply_gate(self.cog, self.guild, SimpleNamespace(id=50), self.config)
+        value = permission_snapshot(self.data[40])["role:10"]
+        self.assertTrue(discord.Permissions(value[1]).view_channel)
+        self.assertEqual(permission_snapshot(self.data[40])["member:991"], [1024, 0])
+        with patch(
+            "ky_bot.verification.permissions.validate_parent", return_value=self.channel(20)
+        ):
+            await validate_setup(
+                self.cog,
+                self.guild,
+                SimpleNamespace(id=50),
+                self.config | dict(require_rules=False),
+            )
+        self.guild.fetch_channels.assert_not_awaited()
+        self.guild.fetch_channel.assert_not_awaited()
+
+    async def test_unknown_channel_without_entry_restriction_prevents_publish(self):
+        self.data[40] = copy.deepcopy(self.data[22]) | dict(id="40", type=20)
+        self.config["require_rules"] = False
+        await apply_gate(self.cog, self.guild, SimpleNamespace(id=50), self.config)
+        self.data[40]["permission_overwrites"] = [
+            r for r in self.data[40]["permission_overwrites"] if r["id"] != "10"
+        ]
+        self.state.http.edit_channel_permissions.reset_mock()
+        with patch(
+            "ky_bot.verification.permissions.validate_parent", return_value=self.channel(20)
+        ):
+            with self.assertRaisesRegex(ValueError, "Apply Roles & Access"):
+                await validate_setup(self.cog, self.guild, SimpleNamespace(id=50), self.config)
         self.state.http.edit_channel_permissions.assert_not_awaited()

@@ -101,12 +101,11 @@ async def validate_setup(cog, guild, actor, config):
         if role is None or role.is_default():
             raise ValueError("Reselect the verification staff roles.")
         validate_parent(parent, role)
-    entry = guild.get_role(config["entry_role"])
-    for channel in await guild.fetch_channels():
-        if isinstance(channel, discord.CategoryChannel):
+    for channel in await channel_records(guild):
+        if channel["type"] == 4:
             continue
-        permitted = channel.id in allowed_channels(config)
-        if channel.overwrites_for(entry).view_channel is not permitted:
+        permitted = int(channel["id"]) in allowed_channels(config)
+        if entry_overwrite(channel, config["entry_role"]).view_channel is not permitted:
             raise ValueError("Apply Roles & Access permissions before enabling verification.")
     if config["public_rules"]:
         channel = guild.get_channel(config["rules_channel"])
@@ -129,48 +128,76 @@ async def apply_gate(cog, guild, actor, config):
     if not isinstance(guild.get_channel(config["channel"]), discord.TextChannel):
         raise ValueError("Choose the welcome verification channel first.")
     allowed = allowed_channels(config)
-    for channel in await guild.fetch_channels():
-        if isinstance(channel, discord.CategoryChannel):
+    for channel in await channel_records(guild):
+        if channel["type"] == 4:
             continue
-        await restrict_channel(cog, guild, channel.id, entry, channel.id in allowed, actor.id)
+        ident = int(channel["id"])
+        await restrict_channel(cog, guild, ident, entry, ident in allowed, actor.id)
+
+
+async def channel_records(guild):
+    # Guild.fetch_channels constructs library channel classes and crashes on
+    # newer Discord channel types. Inspect every REST record without dropping
+    # unsupported types from the access check or applying a full-channel edit.
+    return await guild._state.http.get_all_guild_channels(guild.id)
+
+
+def entry_overwrite(channel, role_id):
+    allow, deny = permission_snapshot(channel).get("role:" + str(role_id), (0, 0))
+    return discord.PermissionOverwrite.from_pair(
+        discord.Permissions(allow), discord.Permissions(deny)
+    )
 
 
 def permission_snapshot(channel):
+    if "permission_overwrites" not in channel:
+        raise ValueError(
+            "Discord did not return this channel's permissions. No update was attempted."
+        )
     # The public mapping omits uncached members; retain every REST target.
     return {
-        ("role:" if overwrite.is_role() else "member:") + str(overwrite.id): [
-            overwrite.allow,
-            overwrite.deny,
+        ("role:" if int(overwrite["type"]) == 0 else "member:") + str(overwrite["id"]): [
+            int(overwrite.get("allow", 0)),
+            int(overwrite.get("deny", 0)),
         ]
-        for overwrite in channel._overwrites
+        for overwrite in channel.get("permission_overwrites", ())
     }
 
 
 async def restrict_channel(cog, guild, channel_id, entry, allowed, actor_id=None):
     """Persist a fresh snapshot, PUT one role, then verify all other targets."""
-    channel = await guild.fetch_channel(channel_id)
-    if isinstance(channel, discord.CategoryChannel):
+    http = guild._state.http
+    channel = await http.get_channel(channel_id)
+    if int(channel.get("guild_id", guild.id)) != guild.id:
+        raise ValueError("The channel no longer belongs to this server.")
+    if channel["type"] == 4:
         return
     before = permission_snapshot(channel)
-    overwrite = channel.overwrites_for(entry)
+    overwrite = entry_overwrite(channel, entry.id)
     overwrite.view_channel = allowed
     if allowed:
         overwrite.read_message_history = True
         overwrite.send_messages = False
         overwrite.send_messages_in_threads = True
-    if isinstance(channel, (discord.VoiceChannel, discord.StageChannel)):
+    if channel["type"] in (2, 13):
         overwrite.connect = False
-    if overwrite.pair() == channel.overwrites_for(entry).pair():
+    if overwrite.pair() == entry_overwrite(channel, entry.id).pair():
         return
     token = await cog.store.record_permission_change(
-        guild.id, channel.id, entry.id, actor_id, before
+        guild.id, channel_id, entry.id, actor_id, before
     )
     # This uses PUT /channels/{channel}/permissions/{entry-role}; no full
     # channel overwrite map, category edit, or permission-sync request is sent.
-    await channel.set_permissions(
-        entry, overwrite=overwrite, reason="Welcome verification: Unverified role only"
+    allow, deny = overwrite.pair()
+    await http.edit_channel_permissions(
+        channel_id,
+        entry.id,
+        str(allow.value),
+        str(deny.value),
+        0,
+        reason="Welcome verification: Unverified role only",
     )
-    after = permission_snapshot(await guild.fetch_channel(channel.id))
+    after = permission_snapshot(await http.get_channel(channel_id))
     key = "role:" + str(entry.id)
     unchanged = {k: v for k, v in before.items() if k != key} == {
         k: v for k, v in after.items() if k != key
@@ -180,7 +207,7 @@ async def restrict_channel(cog, guild, channel_id, entry, allowed, actor_id=None
     await cog.store.finish_permission_change(token, after, "verified" if success else "conflict")
     if not success:
         raise ValueError(
-            f"Permission verification failed for channel {channel.id}. Stopped further changes. "
+            f"Permission verification failed for channel {channel_id}. Stopped further changes. "
             "The before/after records were saved; no automatic rollback was attempted."
         )
 
