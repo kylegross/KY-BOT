@@ -38,15 +38,15 @@ def lookups():
     )
 
 
-def fold(title, body, *, opened=False):
-    return section(title, "", body, opened=opened, name="ticket-settings").replace(
+def fold(title, body, *, opened=False, group="ticket-settings"):
+    return section(title, "", body, opened=opened, name=group).replace(
         "<details name=", '<details class="setting" name='
     )
 
 
 def navigation(view):
     return (
-        '<nav class="ticket-navigation" aria-label="Ticketing views">'
+        '<nav class="ticket-navigation role-rail embed-navigation" aria-label="Ticketing views">'
         + "".join(
             f'<a class="button" href="?view={key}"'
             f"{' aria-current=page' if key == view else ''}>{label}</a>"
@@ -141,7 +141,7 @@ def design_fields(guild, data, prefix, palettes, *, opened=False):
             "data-ticket-add-section>Add section</button></div>"
             '<p class="ticket-help">Up to three additional sections on this side.</p>'
         )
-        content += fold(side.title() + " the buttons", main)
+        content += fold(side.title() + " the buttons", main, group="ticket-text-sections")
     content += text("footer", "Caption beneath the footer", 200)
     content += text("image", "Body image URL · HTTPS", 500)
     groups = fold("Content & sections", content, opened=True)
@@ -207,7 +207,7 @@ def design_fields(guild, data, prefix, palettes, *, opened=False):
                 [("gray", "Gray"), ("blue", "Primary"), ("green", "Success"), ("red", "Danger")],
                 custom.get("style", "gray"),
             )
-            details += fold(label + " button", body)
+            details += fold(label + " button", body, group="ticket-control-settings")
         groups += fold("Details & buttons", details)
     return groups
 

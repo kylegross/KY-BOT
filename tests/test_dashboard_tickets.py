@@ -84,6 +84,25 @@ class Fields(HTMLParser):
             self.control = None
 
 
+class DisclosureGroups(HTMLParser):
+    def __init__(self, html):
+        super().__init__()
+        self.parents = []
+        self.conflicts = []
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "details":
+            name = dict(attrs).get("name")
+            if name and name in self.parents:
+                self.conflicts.append(name)
+            self.parents.append(name)
+
+    def handle_endtag(self, tag):
+        if tag == "details":
+            self.parents.pop()
+
+
 class DashboardTicketTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.store = await Store.open(":memory:")
@@ -181,6 +200,16 @@ class DashboardTicketTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.client.get(BASE, params={"view": view})).status, 200)
         self.assertEqual((await self.store.config(1))[0], self.revision)
         self.channel.send.assert_not_awaited()
+
+    async def test_nested_settings_remain_expandable_and_navigation_uses_shared_styling(self):
+        for surface in ("public", "opened"):
+            response = await self.client.get(
+                BASE, params=dict(view="builder", entry=PANEL, surface=surface)
+            )
+            html = await response.text()
+            self.assertEqual(DisclosureGroups(html).conflicts, [])
+            self.assertIn('class="ticket-navigation role-rail embed-navigation"', html)
+            self.assertIn('aria-current=page>Panel Builder', html)
 
     async def test_all_native_previews_and_paging_are_readonly(self):
         for view, entry in (("builder", PANEL), ("types", TOPIC)):
