@@ -380,8 +380,16 @@ class MenuRoutingTests(unittest.IsolatedAsyncioTestCase):
                 self.message.edit.assert_not_awaited()
 
     async def test_appearance_settings_are_shared_but_preview_and_its_back_are_private(self):
+        from ky_bot.custom_embeds.command import CustomEmbeds
+        from ky_bot.custom_embeds.store import Store
+        from ky_bot.custom_embeds.views import Library
         from ky_bot.design.editor import DesignSession
 
+        store = await Store.open(":memory:")
+        self.addAsyncCleanup(store.close)
+        embeds = CustomEmbeds(self.bot)
+        embeds.store = store
+        self.bot.get_cog = lambda name: embeds if name == "CustomEmbeds" else None
         interaction = self.interaction()
         interaction.client = self.bot
         session = DesignSession(interaction, self.service, 0, {})
@@ -408,7 +416,10 @@ class MenuRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Continue editing in the Command Center", str(closed.to_components()))
         self.assertEqual(self.message.edit.await_count, before)
         await control(shared_editor, "Back").callback(self.interaction())
-        self.assertEqual(self.manager.entries[1].view.section, "general")
+        library = self.manager.entries[1].view
+        self.assertIsInstance(library, Library)
+        self.assertIs(library.parent, self.parent)
+        self.assertTrue(shared_editor.is_finished())
 
     async def test_manage_embeds_entire_workflow_stays_shared_except_preview(self):
         from ky_bot.custom_embeds.command import CustomEmbeds
