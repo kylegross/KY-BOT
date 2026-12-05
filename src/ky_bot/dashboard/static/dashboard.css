@@ -658,6 +658,7 @@ main hr:has(+ .setting-actions), main hr:has(+ .welcome-footer) { display: none;
 .log-controls > p { grid-column: 1 / -1; }
 .setting input, .setting select, .setting textarea,
 .checklist-editor input, .checklist-editor select, .checklist-editor textarea,
+.automation-editor input, .automation-editor select, .automation-editor textarea,
 .ticket-editor input, .ticket-editor select, .ticket-editor textarea, .ticket-entry-picker select {
   min-width: 0;
   padding: 0.55rem;
@@ -668,6 +669,21 @@ main hr:has(+ .setting-actions), main hr:has(+ .welcome-footer) { display: none;
   font: inherit;
 }
 .ticket-editor > label, .ticket-entry-picker label, .checklist-editor > label { display: grid; gap: 0.5rem; }
+.automation-editor { min-width: 0; }
+.automation-editor > nav { margin-block: 1.2rem; }
+.automation-editor > form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.85rem; }
+.automation-editor .role-config-body { grid-template-columns: minmax(0, 1fr); }
+.automation-editor .role-config-body form { display: grid; gap: 0.75rem; min-width: 0; }
+.automation-editor label { display: grid; gap: 0.45rem; min-width: 0; }
+.automation-editor label.check { display: flex; align-items: center; gap: 0.6rem; }
+.automation-editor .settings-help { color: var(--muted); font-size: 0.85rem; }
+.automation-selected { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+.automation-selected .button { font-size: 0.85rem; padding: 0.35rem 0.6rem; }
+.automation-rule { padding-block: 0.85rem; }
+.automation-rule .setting { margin-block: 0.85rem; }
+.automation-behavior-preview { background: var(--surface); border: 1px solid var(--border); border-radius: 0.45rem; padding: 1rem; margin-bottom: 1rem; }
+.automation-starter-preview { white-space: normal; margin-bottom: 1.25rem; }
+.automation-editor [data-automation-confirm] form { display: grid; gap: 0.75rem; }
 .ticket-entry-picker { margin-bottom: 0.85rem; }
 .setting textarea { resize: vertical; }
 .channel-picker { display: grid; gap: 0.6rem; margin-bottom: 1rem; }

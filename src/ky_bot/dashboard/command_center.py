@@ -26,6 +26,8 @@ SECTIONS = {
     "welcome-setup": "Welcome Setup",
     "welcome-active": "Active Verifications",
     "autoreact": "AutoReact",
+    "autodelete": "AutoDelete",
+    "autothread": "AutoThread",
     "logs": "Logs",
     "custom-embeds": "Custom Embeds",
     "tickets": "Ticketing Panels",
@@ -214,6 +216,10 @@ class DashboardCommandCenter:
 
         self.checklists = DashboardChecklists(self)
         self.checklists.register(router)
+        from .automation import DashboardAutomation
+
+        self.automation = DashboardAutomation(self)
+        self.automation.register(router)
         self.roles = DashboardRoles(self)
         self.roles.register(router)
         self.welcome = DashboardWelcome(self)
@@ -384,6 +390,7 @@ class DashboardCommandCenter:
             if title == "General Settings":
                 entries.insert(0, ("autoreact", SECTIONS["autoreact"]))
                 entries.insert(1, ("roles", "Role Management"))
+                entries[0:0] = [("autodelete", "AutoDelete"), ("autothread", "AutoThread")]
             if title == "Tickets":
                 entries.insert(0, ("tickets", "Ticketing Panels"))
             if title == "Checklists":
@@ -459,6 +466,11 @@ class DashboardCommandCenter:
             if notice
             else ""
         )
+        automation_script = (
+            f'<script src="{ROOT}automation.js" defer></script>'
+            if section in {"autodelete", "autothread"}
+            else ""
+        )
         return web.Response(
             content_type="text/html",
             status=status_code,
@@ -481,6 +493,7 @@ class DashboardCommandCenter:
 {f'<script src="{ROOT}custom-embeds.js" defer></script>' if section == "custom-embeds" else ""}
 {f'<script src="{ROOT}tickets.js" defer></script>' if section == "tickets" else ""}
 {f'<script src="{ROOT}checklists.js" defer></script>' if section == "checklists" else ""}
+{automation_script}
 {f'<script src="{ROOT}community.js" defer></script>' if section.startswith("community-") else ""}
 <script src="{ROOT}styling.js" defer></script>
 </body></html>""",

@@ -1201,3 +1201,15 @@ Deletion requires confirmation. Task and checklist history/discussions follow th
 retention rules as the Command Center. Origin checks, fresh administrator authorization,
 channel access, server ownership and revision checks protect every write. Stale setup drafts
 can be explicitly discarded without modifying published settings.
+
+## AutoDelete and AutoThread dashboard
+
+General Settings includes AutoDelete and AutoThread with collapsible configuration sections,
+individual channel dropdowns, saved rules, private drafts and explicit Save & Apply actions.
+Both use the existing Command Center rule stores and services. AutoDelete includes content
+filters, bot-media exceptions, deletion age, activity logs and confirmed manual cleanup.
+Cleanup reviews expire after ten minutes, belong to the requesting administrator and can run
+only once; permissions are checked again before execution. Previewing never deletes content.
+AutoThread includes content triggers, attachment requirements, webhook filtering, auto-archive,
+accent colors and the Thread Starter Message editor with live preview. The Command Center
+uses the same Thread Starter Message label. Paused rules remain paused when edited.

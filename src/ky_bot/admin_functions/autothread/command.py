@@ -37,7 +37,7 @@ PAGE_TITLES = {
     "uploads": "ATTACHMENT RULES",
     "archive": "AUTO-ARCHIVE",
     "access": "ACCESS & FILTERS",
-    "welcome": "WELCOME MESSAGE",
+    "welcome": "THREAD STARTER MESSAGE",
     "review": "PREVIEW & SAVE",
     "toggle": "TURN ON / OFF",
     "delete": "REMOVE RULE",
@@ -133,7 +133,7 @@ class Session:
         return channels
 
 
-class WelcomeModal(discord.ui.Modal, title="Autothread welcome message"):
+class WelcomeModal(discord.ui.Modal, title="Autothread Thread Starter Message"):
     def __init__(self, session):
         super().__init__(timeout=300)
         self.session, self.generation = session, session.generation
@@ -243,7 +243,12 @@ class Menu(discord.ui.LayoutView):
                 "Edit",
                 "access",
             )
-            row("WELCOME MESSAGE", "Message, placeholders and embed color.", "Edit", "welcome")
+            row(
+                "THREAD STARTER MESSAGE",
+                "Message, placeholders and embed color.",
+                "Edit",
+                "welcome",
+            )
             row("PREVIEW & SAVE", "Review before applying to future posts.", "Preview", "review")
             if session.original:
                 row(
@@ -373,8 +378,18 @@ class Menu(discord.ui.LayoutView):
                 )
 
             row("MESSAGE", safe(session.draft["starter_message"])[:700], "Edit", callback=edit)
-            row("DEFAULT MESSAGE", "Restore the original welcome.", "Restore", callback=restore)
-            row("PREVIEW", "Use your profile to preview the welcome.", "Preview", callback=preview)
+            row(
+                "DEFAULT MESSAGE",
+                "Restore the default Thread Starter Message.",
+                "Restore",
+                callback=restore,
+            )
+            row(
+                "PREVIEW",
+                "Use your profile to preview the Thread Starter Message.",
+                "Preview",
+                callback=preview,
+            )
         elif page in ("rules", "all"):
             rules = [
                 r
@@ -474,7 +489,7 @@ class Menu(discord.ui.LayoutView):
                     f"**REQUIRE ATTACHMENT** · {session.draft['require_attachment']}\n"
                     f"**MEDIA-ONLY** · {session.draft['media_only']}\n"
                     f"**IGNORE WEBHOOKS** · {session.draft['ignore_webhooks']}\n"
-                    f"**WELCOME**\n{safe(session.draft['starter_message'])[:1500]}"
+                    f"**THREAD STARTER MESSAGE**\n{safe(session.draft['starter_message'])[:1500]}"
                 )
             )
 
