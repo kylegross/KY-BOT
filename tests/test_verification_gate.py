@@ -130,9 +130,9 @@ class VerificationGateTests(unittest.IsolatedAsyncioTestCase):
         self.state.http.edit_channel_permissions.assert_not_awaited()
 
     async def test_unknown_channel_type_is_restricted_and_checked_without_factory(self):
-        self.data[40] = copy.deepcopy(self.data[22]) | dict(id="40", type=20)
-        self.guild.fetch_channels.side_effect = discord.InvalidData("Unknown channel type 20")
-        self.guild.fetch_channel.side_effect = discord.InvalidData("Unknown channel type 20")
+        self.data[40] = copy.deepcopy(self.data[22]) | dict(id="40", type=21)
+        self.guild.fetch_channels.side_effect = discord.InvalidData("Unknown channel type 21")
+        self.guild.fetch_channel.side_effect = discord.InvalidData("Unknown channel type 21")
         await apply_gate(self.cog, self.guild, SimpleNamespace(id=50), self.config)
         value = permission_snapshot(self.data[40])["role:10"]
         self.assertTrue(discord.Permissions(value[1]).view_channel)
@@ -150,7 +150,7 @@ class VerificationGateTests(unittest.IsolatedAsyncioTestCase):
         self.guild.fetch_channel.assert_not_awaited()
 
     async def test_unknown_channel_with_inherited_denial_allows_publish(self):
-        self.data[40] = copy.deepcopy(self.data[22]) | dict(id="40", type=20)
+        self.data[40] = copy.deepcopy(self.data[22]) | dict(id="40", type=21)
         self.config["require_rules"] = False
         await apply_gate(self.cog, self.guild, SimpleNamespace(id=50), self.config)
         self.data[40]["permission_overwrites"] = [
@@ -180,8 +180,40 @@ class VerificationGateTests(unittest.IsolatedAsyncioTestCase):
         self.state.http.edit_channel_permissions.assert_not_awaited()
         self.assertEqual(before[20], self.data[20])
 
+    async def test_server_hub_is_not_checked_or_edited_as_a_regular_channel(self):
+        self.data[40] = dict(id="40", type=20, name="server-hub", permission_overwrites=[])
+        config = self.config | dict(require_rules=False)
+        await apply_gate(self.cog, self.guild, SimpleNamespace(id=50), config)
+        edited = [call.args[0] for call in self.state.http.edit_channel_permissions.call_args_list]
+        self.assertNotIn(40, edited)
+        with patch(
+            "ky_bot.verification.permissions.validate_parent", return_value=self.channel(20)
+        ):
+            await validate_setup(self.cog, self.guild, SimpleNamespace(id=50), config)
+        self.state.http.edit_channel_permissions.reset_mock()
+        await restrict_channel(self.cog, self.guild, 40, self.roles[10], False)
+        self.state.http.edit_channel_permissions.assert_not_awaited()
+
 
 class EffectiveEntryAccessTests(unittest.TestCase):
+    def test_member_audit_skips_hub_but_still_rejects_visible_regular_channels(self):
+        from discord.enums import try_enum
+
+        from ky_bot.verification.permissions import audit_member
+
+        hub = SimpleNamespace(id=40, type=try_enum(discord.ChannelType, 20))
+        member = SimpleNamespace(guild=SimpleNamespace(channels=[hub]))
+        audit_member(member, defaults())
+        member.guild.channels.append(
+            SimpleNamespace(
+                id=22,
+                type=discord.ChannelType.text,
+                permissions_for=lambda _: SimpleNamespace(view_channel=True),
+            )
+        )
+        with self.assertRaisesRegex(ValueError, "overrides"):
+            audit_member(member, defaults())
+
     def test_effective_visibility_respects_everyone_and_entry_only(self):
         from ky_bot.verification.permissions import entry_can_view
 

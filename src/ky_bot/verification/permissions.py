@@ -113,7 +113,7 @@ async def validate_setup(cog, guild, actor, config):
         if config.get("require_staff", True):
             validate_parent(parent, role)
     for channel in await channel_records(guild):
-        if channel["type"] == 4:
+        if channel["type"] in {4, 20}:
             continue
         permitted = int(channel["id"]) in allowed_channels(config)
         if entry_can_view(channel, guild, entry) is not permitted:
@@ -151,13 +151,14 @@ async def apply_gate(cog, guild, actor, config):
         raise ValueError("Choose the welcome verification channel first.")
     allowed = allowed_channels(config)
     for channel in await channel_records(guild):
-        if channel["type"] == 4:
+        if channel["type"] in {4, 20}:
             continue
         ident = int(channel["id"])
         await restrict_channel(cog, guild, ident, entry, ident in allowed, actor.id)
 
 
 async def channel_records(guild):
+    # Server Hub (type 20) is a Discord-managed page, not a role-gated channel.
     # Guild.fetch_channels constructs library channel classes and crashes on
     # newer Discord channel types. Inspect every REST record without dropping
     # unsupported types from the access check or applying a full-channel edit.
@@ -204,7 +205,7 @@ async def restrict_channel(cog, guild, channel_id, entry, allowed, actor_id=None
     channel = await http.get_channel(channel_id)
     if int(channel.get("guild_id", guild.id)) != guild.id:
         raise ValueError("The channel no longer belongs to this server.")
-    if channel["type"] == 4:
+    if channel["type"] in {4, 20}:
         return
     before = permission_snapshot(channel)
     overwrite = entry_overwrite(channel, entry.id)
@@ -253,7 +254,7 @@ def audit_member(member, config):
         for c in member.guild.channels
         # Category visibility alone grants no access to its children. The gate
         # intentionally updates child channels only, preserving category settings.
-        if getattr(c, "type", None) != discord.ChannelType.category
+        if getattr(getattr(c, "type", None), "value", getattr(c, "type", None)) not in {4, 20}
         and c.id not in allowed_channels(config)
         and c.permissions_for(member).view_channel
     ]
