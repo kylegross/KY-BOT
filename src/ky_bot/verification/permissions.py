@@ -122,9 +122,11 @@ async def validate_setup(cog, guild, actor, config):
                 if not permitted
                 else "cannot view a selected welcome channel"
             )
+            name = discord.utils.escape_markdown(channel.get("name") or "Unnamed channel")
             raise ValueError(
                 f"Newcomer access needs attention: <@&{entry.id}> {detail}: "
-                f"<#{channel['id']}>. Go to Roles & Access → Apply access, then try again. "
+                f"**#{name}** (channel ID: {channel['id']}). "
+                "Go to Roles & Access → Apply access, then try again. "
                 "This protects access before entry; it does not turn on staff verification."
             )
     if config["public_rules"]:

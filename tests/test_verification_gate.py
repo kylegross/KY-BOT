@@ -173,8 +173,10 @@ class VerificationGateTests(unittest.IsolatedAsyncioTestCase):
             self.data[22]["permission_overwrites"].append(
                 dict(id="10", type=0, allow="1024", deny="0")
             )
-            with self.assertRaisesRegex(ValueError, "Newcomer access.*outside"):
+            self.data[22]["name"] = "staff-chat"
+            with self.assertRaisesRegex(ValueError, "Newcomer access.*outside") as error:
                 await validate_setup(self.cog, self.guild, SimpleNamespace(id=50), config)
+            self.assertIn("**#staff-chat** (channel ID: 22)", str(error.exception))
         self.state.http.edit_channel_permissions.assert_not_awaited()
         self.assertEqual(before[20], self.data[20])
 
