@@ -561,6 +561,54 @@ class VerificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(saved["journey_routes"]["panel"], 200)
         self.assertEqual(await self.store.journey_post(1), (21, 201))
 
+    async def test_publish_rules_only_edits_existing_card_with_current_mode(self):
+        from ky_bot.verification.panels import deliver as real_deliver
+
+        config = copy.deepcopy(self.config) | dict(require_staff=False, require_rules=True)
+        config["panels"]["welcome"] = panel_defaults("welcome")
+        config["published_panels"]["welcome"] = panel_defaults("welcome")
+        revision = await self.store.save(1, self.revision, config)
+        message = SimpleNamespace(id=100, edit=AsyncMock(return_value=SimpleNamespace(id=100)))
+        channel = SimpleNamespace(
+            id=20, get_partial_message=Mock(return_value=message), send=AsyncMock()
+        )
+        self.guild.get_channel = lambda _: channel
+        with (
+            patch("ky_bot.verification.permissions.validate_setup", AsyncMock()),
+            patch("ky_bot.verification.command.deliver", side_effect=real_deliver),
+            patch.object(self.cog, "post_journey", AsyncMock()),
+            patch.object(self.tickets_store, "listed", AsyncMock(return_value=[])),
+        ):
+            await self.cog.publish(self.guild, SimpleNamespace(id=8), revision, config)
+        channel.get_partial_message.assert_called_once_with(100)
+        channel.send.assert_not_awaited()
+        shown = str(message.edit.call_args.kwargs["view"].to_components())
+        self.assertIn("Read the rules", shown)
+        self.assertIn("private rules panel", shown)
+        self.assertNotIn("Read rules & verify", shown)
+        self.assertNotIn("our team verifies", shown)
+        self.assertNotIn("after approval", shown)
+        self.assertFalse((await self.store.config(1))[1]["require_staff"])
+
+    async def test_changing_mode_refreshes_existing_card_while_paused(self):
+        config = self.config | dict(enabled=False)
+        revision = await self.store.save(1, self.revision, config)
+        parent = SimpleNamespace(interaction_check=AsyncMock(return_value=True))
+        view = Admin(self.cog, parent, revision, config, "review", None, [], None)
+        interaction = SimpleNamespace(
+            guild_id=1, guild=self.guild, response=SimpleNamespace(defer=AsyncMock())
+        )
+        with (
+            patch.object(self.cog, "refresh_entry_panels", AsyncMock()) as refresh,
+            patch("ky_bot.verification.views.open_menu", AsyncMock()),
+        ):
+            await view.commit(interaction, require_staff=False)
+        refresh.assert_awaited_once_with(self.guild)
+        saved = (await self.store.config(1))[1]
+        self.assertFalse(saved["require_staff"])
+        self.assertFalse(saved["enabled"])
+        view.stop()
+
     async def test_publishing_updates_can_keep_onboarding_off(self):
         self.guild.get_channel = lambda key: SimpleNamespace(id=key)
         with (

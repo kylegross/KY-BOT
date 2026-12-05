@@ -626,7 +626,7 @@ class Admin(Panel):
         notice = "Settings saved."
         async with self.cog.tickets.config_lock:
             await self.cog.store.save(i.guild_id, self.revision, config)
-            if config["enabled"] and {"require_staff", "require_rules"} & changes.keys():
+            if {"require_staff", "require_rules"} & changes.keys():
                 try:
                     await self.cog.refresh_entry_panels(i.guild)
                     notice = "Options saved and published entry messages updated."
@@ -1004,7 +1004,19 @@ class Admin(Panel):
                 i,
                 self.parent,
                 page=self.page,
-                notice="Welcome panels published. Onboarding is " + ("On." if enable else "Off."),
+                notice=(
+                    "Welcome panels published. Onboarding is "
+                    + ("On. " if enable else "Off. ")
+                    + "Entry card button: "
+                    + design(self.config, "welcome", published=False)["button_label"]
+                    + (
+                        " · staff approval."
+                        if self.config.get("require_staff", True)
+                        else " · private rules agreement; no staff ticket."
+                        if self.config["require_rules"]
+                        else " · direct entry."
+                    )
+                ),
             )
 
     async def disable(self, i):
