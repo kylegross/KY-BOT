@@ -659,6 +659,7 @@ main hr:has(+ .setting-actions), main hr:has(+ .welcome-footer) { display: none;
 .setting input, .setting select, .setting textarea,
 .checklist-editor input, .checklist-editor select, .checklist-editor textarea,
 .automation-editor input, .automation-editor select, .automation-editor textarea,
+.appearance-editor input, .appearance-editor select, .appearance-editor textarea,
 .ticket-editor input, .ticket-editor select, .ticket-editor textarea, .ticket-entry-picker select {
   min-width: 0;
   padding: 0.55rem;
@@ -862,3 +863,20 @@ main > p a { color: var(--accent); }
   .nav-home { grid-column: 1 / -1; }
   .nav-group { margin-top: 0; }
 }
+.appearance-editor { max-width: 100%; min-width: 0; }
+.appearance-editor [hidden] { display: none !important; }
+.appearance-editor form { display: block; }
+.appearance-editor .setting { width: 100%; margin: 1.1rem 0; }
+.appearance-editor .role-config-body { display: grid; gap: 0.8rem; min-width: 0; padding-top: 0.7rem; }
+.appearance-editor label { display: grid; gap: 0.45rem; min-width: 0; }
+.appearance-editor .check { display: flex; align-items: center; gap: 0.6rem; }
+.appearance-editor .check input { width: auto; }
+.appearance-selection { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.8rem; }
+.appearance-chip { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.65rem; background: var(--selected); border-radius: 0.35rem; }
+.appearance-chip button { padding: 0.2rem 0.5rem; }
+.appearance-preview-label { display: flex; justify-content: flex-end; align-items: end; gap: 0.7rem; flex-wrap: wrap; margin: 1rem 0; }
+.appearance-preview-label label { flex: 1; }
+.appearance-live-preview { margin-bottom: 1.4rem; }
+.appearance-live-preview .role-message-preview { width: 100%; max-width: none; }
+.appearance-status { color: var(--muted); font-size: 0.85rem; margin-top: 0.8rem; }
+.appearance-editor .settings-help { font-size: 0.85rem; color: var(--muted); }

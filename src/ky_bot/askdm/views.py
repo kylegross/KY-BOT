@@ -528,5 +528,6 @@ def uploads(profile=None, view=None):
         (profile or {}).get("style", "dark_silver"),
         (profile or {}).get("text_color"),
         (profile or {}).get("line_color"),
+        (profile or {}).get("text_palette"),
     )
     return introduce_files(attachments, "askdm" if isinstance(view, Admin) else "")

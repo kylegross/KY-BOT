@@ -1213,3 +1213,19 @@ only once; permissions are checked again before execution. Previewing never dele
 AutoThread includes content triggers, attachment requirements, webhook filtering, auto-archive,
 accent colors and the Thread Starter Message editor with live preview. The Command Center
 uses the same Thread Starter Message label. Paused rules remain paused when edited.
+
+## Menu Appearance dashboard
+
+Manage Embeds → Menu Appearance edits the same shared design profiles as the server Command
+Center. Select one or several menus, preview a selected menu, and change header/footer artwork,
+lettering, frames, dimensions, welcome-card darkening and colors in full-width collapsible
+sections. The shared Colors & Styling control supports inherited presets, custom metallic
+palettes, solid colors, element overrides and named server colors. Only changed fields are
+applied across a batch, preserving each menu's other settings and original title.
+
+Save Draft keeps an administrator's draft private. Apply to selected menus validates all
+designs and saves them together with revision protection against concurrent Command Center
+or dashboard changes. Checklists are edited separately from other menus; the welcome card
+is edited on its own. Applying refreshes existing checklist artwork and the Ask to DM/FR
+panel where available. Other server menus pick up changes when reopened or refreshed.
+Appearance changes do not alter channels, roles, permission overwrites or automation rules.

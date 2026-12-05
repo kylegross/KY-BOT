@@ -173,6 +173,9 @@ class DesignSession:
         mark_saved(self, "Draft updated. Preview and Apply design to save.")
         for key in self.selected:
             self.drafts[key].update(values)
+            for color in ("text_color", "header_text_color", "footer_text_color"):
+                if color in values:
+                    self.drafts[key][color.removesuffix("_color") + "_palette"] = None
 
     async def open_saved_colors(self, i, *, part=None):
         from ky_bot.design.saved_colors import open_library

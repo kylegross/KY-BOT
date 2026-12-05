@@ -23,6 +23,7 @@ class MenuRevisionTests(unittest.IsolatedAsyncioTestCase):
                 profile = default_profile("askdm") | dict(style="gold", title="ASK FIRST")
                 await repository.apply_designs(1, {"askdm": profile}, revision)
                 cog = AskDM(SimpleNamespace(server_settings=SimpleNamespace(repository=repository)))
+                cog.store = SimpleNamespace(config=AsyncMock(return_value=(None, {"design": None})))
                 channel = SimpleNamespace(guild=SimpleNamespace(id=1), send=AsyncMock())
                 view = PublicPanel(cog)
                 seen = []

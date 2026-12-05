@@ -63,6 +63,7 @@ def render_header(
     height: int = SIZE[1],
     rotated_divider: bool = False,
     text_color: str | None = None,
+    text_palette: dict | None = None,
 ) -> bytes:
     if not isinstance(height, int) or isinstance(height, bool) or not 240 <= height <= 800:
         raise FooterError("Header height must be between 240 and 800 pixels.")
@@ -126,8 +127,13 @@ def render_header(
         for rule_y in (top, bottom):
             pen.line((rule_left, rule_y, rule_left + rule_width, rule_y), fill=colour, width=3)
         from .image_text import metallic_ink
+        from .metallic import using_palette
 
-        text = metallic_ink(mask, style, text_color)
+        if text_palette:
+            with using_palette(text_palette):
+                text = metallic_ink(mask, style, text_color)
+        else:
+            text = metallic_ink(mask, style, text_color)
         image.alpha_composite(text, (x, y))
     image.alpha_composite(overlay(style, framed=framed, height=height, matte=framed))
     output = io.BytesIO()

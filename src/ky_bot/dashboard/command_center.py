@@ -30,6 +30,7 @@ SECTIONS = {
     "autothread": "AutoThread",
     "logs": "Logs",
     "custom-embeds": "Custom Embeds",
+    "menu-appearance": "Menu Appearance",
     "tickets": "Ticketing Panels",
     "checklists": "Checklist Setup",
     "community-confessions": "Confessions",
@@ -220,6 +221,10 @@ class DashboardCommandCenter:
 
         self.automation = DashboardAutomation(self)
         self.automation.register(router)
+        from .menu_appearance import DashboardAppearance
+
+        self.appearance = DashboardAppearance(self)
+        self.appearance.register(router)
         self.roles = DashboardRoles(self)
         self.roles.register(router)
         self.welcome = DashboardWelcome(self)
@@ -370,7 +375,10 @@ class DashboardCommandCenter:
             return f"<details{opened}><summary>{escape(title)}</summary>{links}</details>"
 
         groups = [
-            group("Manage Embeds", [("custom-embeds", "Custom Embeds")]),
+            group(
+                "Manage Embeds",
+                [("custom-embeds", "Custom Embeds"), ("menu-appearance", "Menu Appearance")],
+            ),
             group(
                 "Members & Invites",
                 [
@@ -452,6 +460,8 @@ class DashboardCommandCenter:
             if section == CONTEST_SECTION
             else "custom_embeds"
             if section == "custom-embeds"
+            else "menu_appearance"
+            if section == "menu-appearance"
             else "checklist_setup"
             if section == "checklists"
             else "settings:welcome"
@@ -494,6 +504,7 @@ class DashboardCommandCenter:
 {f'<script src="{ROOT}tickets.js" defer></script>' if section == "tickets" else ""}
 {f'<script src="{ROOT}checklists.js" defer></script>' if section == "checklists" else ""}
 {automation_script}
+{f'<script src="{ROOT}menu-appearance.js" defer></script>' if section == "menu-appearance" else ""}
 {f'<script src="{ROOT}community.js" defer></script>' if section.startswith("community-") else ""}
 <script src="{ROOT}styling.js" defer></script>
 </body></html>""",

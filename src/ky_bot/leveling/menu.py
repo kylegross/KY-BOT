@@ -98,7 +98,11 @@ class Session:
             await asyncio.to_thread(artwork, self.design, page)
             if page in HEADINGS
             else category_files(
-                [PAGE_TITLES[page]], self.design["style"], self.design.get("text_color")
+                [PAGE_TITLES[page]],
+                self.design["style"],
+                self.design.get("text_color"),
+                self.design.get("line_color"),
+                self.design.get("text_palette"),
             )
         )
         try:
@@ -777,6 +781,10 @@ def artwork(design, page="main"):
     from ky_bot.design.menu_introductions import introduce_files
 
     attachments = _base_artwork(design, page) + strip_files(
-        "leveling", design["style"], design.get("text_color")
+        "leveling",
+        design["style"],
+        design.get("text_color"),
+        design.get("line_color"),
+        design.get("text_palette"),
     )
     return introduce_files(attachments, "leveling" if page == "main" else "")

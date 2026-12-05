@@ -46,7 +46,6 @@ GROUPS = {
     "settings:general": (
         ("AUTOMATION", ("AUTODELETE", "AUTOTHREAD", "AUTOREACT")),
         ("ROLE MANAGEMENT", ("MEMBER ROLES", "AUTOROLES", "SELF-ASSIGN ROLES", "ROLE HISTORY")),
-        ("MENU APPEARANCE", ("MENU APPEARANCE",)),
     ),
     "settings:welcome": (
         ("CHANNEL & DELIVERY", ("WELCOME & VERIFICATION", "DESTINATION", "DELIVERY")),
@@ -193,13 +192,15 @@ def filename(title):
     return "ky_strip_" + re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_") + ".png"
 
 
-def strip_files(menu, style="dark_silver", text_color=None, line_color=None):
+def strip_files(menu, style="dark_silver", text_color=None, line_color=None, text_palette=None):
     return category_files(
-        (title for title, _ in GROUPS.get(menu, ())), style, text_color, line_color
+        (title for title, _ in GROUPS.get(menu, ())), style, text_color, line_color, text_palette
     )
 
 
-def category_files(titles, style="dark_silver", text_color=None, line_color=None):
+def category_files(
+    titles, style="dark_silver", text_color=None, line_color=None, text_palette=None
+):
     if style not in {"dark_silver", "gold", "silver_neon", "red_iridescent"}:
         raise ValueError("Choose a supported menu finish.")
     result = []
@@ -222,10 +223,12 @@ def category_files(titles, style="dark_silver", text_color=None, line_color=None
                 # enlarging the gap between this heading and its own controls.
                 image = Image.new("RGBA", (ink.width, ink.height + 24))
                 image.alpha_composite(ink, (0, 18))
-            if text_color:
+            if text_color or text_palette:
                 from ky_bot.design.footers import text_ink
+                from ky_bot.design.metallic import using_palette
 
-                image = text_ink(image.getchannel("A"), style, text_color)
+                with using_palette(text_palette):
+                    image = text_ink(image.getchannel("A"), style, text_color)
             if line_color:
                 from PIL import ImageColor
 

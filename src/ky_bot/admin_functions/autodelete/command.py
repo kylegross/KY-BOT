@@ -94,7 +94,11 @@ class Session:
             await asyncio.to_thread(artwork, self.design, match_frames=self.clean)
             if page in ("main", "configure", "rules", "all", "clean")
             else category_files(
-                [PAGE_TITLES[page]], self.design["style"], self.design.get("text_color")
+                [PAGE_TITLES[page]],
+                self.design["style"],
+                self.design.get("text_color"),
+                self.design.get("line_color"),
+                self.design.get("text_palette"),
             )
         )
         try:

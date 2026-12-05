@@ -104,7 +104,11 @@ class SettingsService:
 
                 def render_background():
                     with using_palette(design.get("header_palette")):
-                        style = "dark_silver" if design.get("header_palette") else design["style"]
+                        style = (
+                            "dark_silver"
+                            if design.get("header_palette")
+                            else design.get("header_finish") or design["style"]
+                        )
                         return png(floral_background(style, (1200, 800)))
 
                 background = await asyncio.to_thread(render_background)
@@ -130,6 +134,7 @@ class SettingsService:
             message=message,
             avatar=avatar,
             title_style=design.get("style") if design else None,
+            title_palette=design.get("header_text_palette") if design else None,
             title_color=(
                 design.get("header_text_color")
                 or design.get("text_color")

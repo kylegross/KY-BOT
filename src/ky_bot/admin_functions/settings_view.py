@@ -906,6 +906,8 @@ def settings_files(section: str, design=None, *, home_page: int = 1):
         settings_group(section, home_page),
         (design or {}).get("style", "silver_neon"),
         (design or {}).get("text_color"),
+        (design or {}).get("line_color"),
+        (design or {}).get("text_palette"),
     )
     key = "logs" if section == "logging" else "settings:" + section
     return introduce_files(attachments, key)

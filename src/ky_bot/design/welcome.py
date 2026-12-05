@@ -44,6 +44,7 @@ def render_welcome(
     avatar: bytes | None = None,
     title_style: str | None = None,
     title_color: str | None = None,
+    title_palette: dict | None = None,
 ) -> bytes:
     background = (
         artwork.background
@@ -91,10 +92,11 @@ def render_welcome(
         tile = fit_text(
             readable(artwork.title.upper()), 70, str(font("display", 70).path), "#FFFFFF", 1040
         )
-        image.alpha_composite(
-            metallic_ink(tile.getchannel("A"), title_style, title_color),
-            (600 - tile.width // 2, 320),
-        )
+        from ky_bot.design.metallic import using_palette
+
+        with using_palette(title_palette):
+            ink = metallic_ink(tile.getchannel("A"), title_style, title_color)
+        image.alpha_composite(ink, (600 - tile.width // 2, 320))
     else:
         centered(artwork.title.upper(), 320, "display", 70, accent)
     centered(member_name, 415, "display", 68, "#F5F1E8")

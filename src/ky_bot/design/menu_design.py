@@ -72,7 +72,11 @@ def automation_files(key, profile, names, *, match_frames=False):
     attachments = menu_files(
         profile, profile["title"], key.upper() + " SETTINGS", names, match_frames=match_frames
     ) + strip_files(
-        "automation", profile["style"], profile.get("text_color"), profile.get("line_color")
+        "automation",
+        profile["style"],
+        profile.get("text_color"),
+        profile.get("line_color"),
+        profile.get("text_palette"),
     )
     return introduce_files(attachments, key)
 
@@ -106,6 +110,7 @@ def render_menu(profile, title, *, match_frames=False):
             title=profile["title"] or title,
             rotated_divider=profile.get("_rotated_divider", False),
             text_color=profile.get("header_text_color") or profile.get("text_color"),
+            text_palette=profile.get("header_text_palette"),
         )
     with using_palette(profile.get("footer_palette")):
         style = (
@@ -126,9 +131,12 @@ def render_menu(profile, title, *, match_frames=False):
             )
             from .image_text import metallic_ink
 
-            ink = metallic_ink(
-                mask, style, profile.get("footer_text_color") or profile.get("text_color")
-            )
+            color = profile.get("footer_text_color") or profile.get("text_color")
+            if profile.get("footer_text_palette"):
+                with using_palette(profile["footer_text_palette"]):
+                    ink = metallic_ink(mask, style, color)
+            else:
+                ink = metallic_ink(mask, style, color)
             footer.alpha_composite(ink, ((1600 - mask.width) // 2, (150 - mask.height) // 2))
         elif profile["footer_icon"]:
             icon = ImageOps.contain(
@@ -153,7 +161,11 @@ def menu_files(profile, title, heading, names, *, match_frames=False):
 
     header, footer = render_menu(profile, title, match_frames=match_frames)
     category = category_files(
-        [heading], profile["style"], profile.get("text_color"), profile.get("line_color")
+        [heading],
+        profile["style"],
+        profile.get("text_color"),
+        profile.get("line_color"),
+        profile.get("text_palette"),
     )[0]
     try:
         category_data = category.fp.read()
