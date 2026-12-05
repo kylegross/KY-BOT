@@ -17,6 +17,7 @@ def channel_picker(
     required=False,
     placeholder="Disabled",
     include_categories=False,
+    labeler=None,
 ):
     selected = {value for value in selected if value}
     choices = guild.text_channels if channels is None else channels
@@ -30,7 +31,7 @@ def channel_picker(
             continue
         parent = getattr(channel, "category_id", None)
         parent = parent if isinstance(parent, int) else 0
-        groups[parent].append((channel.id, "#" + channel.name))
+        groups[parent].append((channel.id, labeler(channel) if labeler else "#" + channel.name))
 
     def option(value, text, active=False):
         return f'<option value="{value}"{" selected" if active else ""}>{escape(text)}</option>'

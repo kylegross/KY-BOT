@@ -31,6 +31,7 @@ SECTIONS = {
     "logs": "Logs",
     "custom-embeds": "Custom Embeds",
     "menu-appearance": "Menu Appearance",
+    "leveling": "Leveling",
     "tickets": "Ticketing Panels",
     "checklists": "Checklist Setup",
     "community-confessions": "Confessions",
@@ -225,6 +226,10 @@ class DashboardCommandCenter:
 
         self.appearance = DashboardAppearance(self)
         self.appearance.register(router)
+        from .leveling import DashboardLeveling
+
+        self.leveling = DashboardLeveling(self)
+        self.leveling.register(router)
         self.roles = DashboardRoles(self)
         self.roles.register(router)
         self.welcome = DashboardWelcome(self)
@@ -384,6 +389,7 @@ class DashboardCommandCenter:
                 [
                     ("log-members", "Member & Invite Log"),
                     (CONTEST_SECTION, SECTIONS[CONTEST_SECTION]),
+                    ("leveling", "Leveling"),
                 ],
             ),
             group("Logs", [("log-server", LOG_TYPES["server"])]),
@@ -505,6 +511,7 @@ class DashboardCommandCenter:
 {f'<script src="{ROOT}checklists.js" defer></script>' if section == "checklists" else ""}
 {automation_script}
 {f'<script src="{ROOT}menu-appearance.js" defer></script>' if section == "menu-appearance" else ""}
+{f'<script src="{ROOT}leveling.js" defer></script>' if section == "leveling" else ""}
 {f'<script src="{ROOT}community.js" defer></script>' if section.startswith("community-") else ""}
 <script src="{ROOT}styling.js" defer></script>
 </body></html>""",

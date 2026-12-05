@@ -660,6 +660,7 @@ main hr:has(+ .setting-actions), main hr:has(+ .welcome-footer) { display: none;
 .checklist-editor input, .checklist-editor select, .checklist-editor textarea,
 .automation-editor input, .automation-editor select, .automation-editor textarea,
 .appearance-editor input, .appearance-editor select, .appearance-editor textarea,
+.leveling-editor input, .leveling-editor select, .leveling-editor textarea,
 .ticket-editor input, .ticket-editor select, .ticket-editor textarea, .ticket-entry-picker select {
   min-width: 0;
   padding: 0.55rem;
@@ -880,3 +881,26 @@ main > p a { color: var(--accent); }
 .appearance-live-preview .role-message-preview { width: 100%; max-width: none; }
 .appearance-status { color: var(--muted); font-size: 0.85rem; margin-top: 0.8rem; }
 .appearance-editor .settings-help { font-size: 0.85rem; color: var(--muted); }
+.leveling-editor { min-width: 0; max-width: 100%; }
+.leveling-editor [hidden] { display: none !important; }
+.leveling-editor .setting { width: 100%; margin: 1.1rem 0; }
+.leveling-editor .role-config-body { display: grid; gap: 0.8rem; min-width: 0; padding-top: 0.7rem; }
+.leveling-editor label { display: grid; gap: 0.45rem; min-width: 0; }
+.leveling-editor .check { display: flex; align-items: center; gap: 0.6rem; }
+.leveling-editor .check input { width: auto; }
+.leveling-editor .settings-help, .leveling-status { font-size: 0.85rem; color: var(--muted); margin: 0.8rem 0; }
+.leveling-editor [data-leveling-rewards] { display: grid; gap: 0.7rem; }
+.leveling-editor [data-leveling-rewards] .setting { margin: 0; }
+.leveling-chips { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.8rem; }
+.leveling-chip { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.65rem; background: var(--selected); border-radius: 0.35rem; }
+.leveling-chip button { padding: 0.2rem 0.5rem; }
+.leveling-announcement { white-space: pre-wrap; margin: 0.8rem 0; }
+.leveling-card { display: block; width: 100%; height: auto; border-radius: 0.5rem; margin-bottom: 1.3rem; }
+.leveling-confirm { padding: 1rem; margin: 1rem 0; background: var(--surface); border: 1px solid var(--border); border-radius: 0.5rem; }
+.leveling-empty { min-height: 9rem; display: grid; place-content: center; text-align: center; color: var(--muted); padding: 1.5rem; }
+.leveling-rank { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.8rem 0; flex-wrap: wrap; }
+.leveling-rank > span { display: flex; align-items: center; gap: 0.7rem; }
+.leveling-rank-number { display: inline-block; width: auto; height: 1.25rem; max-width: 2.5rem; object-fit: contain; }
+.leveling-editor .leveling-leaderboard { width: 100%; max-width: none; }
+.leveling-editor .leveling-leaderboard > img { display: block; width: 100%; height: auto; }
+.leveling-member-summary { padding: 0.8rem 0; }

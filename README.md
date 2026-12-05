@@ -1229,3 +1229,23 @@ or dashboard changes. Checklists are edited separately from other menus; the wel
 is edited on its own. Applying refreshes existing checklist artwork and the Ask to DM/FR
 panel where available. Other server menus pick up changes when reopened or refreshed.
 Appearance changes do not alter channels, roles, permission overwrites or automation rules.
+
+## Leveling dashboard
+
+Members & Invites → Leveling includes XP Setup, Role Rewards, Level-Up Messages, Leaderboard
+and Member XP. It uses the same Leveling settings, XP store and reward service as the server
+Command Center. Message/voice earning, cooldowns, exclusions, rewards and announcement delivery
+are configured in full-width collapsible sections. Save Draft is private to the administrator;
+Save & Apply checks the settings revision and preserves existing XP and member roles.
+
+Level-up messages provide a live native-card preview, heading/message placeholders, card and
+text dimensions, and the shared Colors & Styling editor. Card palettes support floral artwork,
+heading, member-name and frame/accent overrides, with named server colors and palettes. Older
+configurations keep their original silver card until a palette is explicitly changed. Saved
+colors are also used by live announcements and previews in the Command Center.
+
+Rankings are server-scoped and paginated. Member adjustments require a private, expiring,
+one-use confirmation. Membership is checked again, and XP/settings are checked atomically.
+Adjustments use the native audit/idempotency path and work while earning is paused. Increasing
+a member's level can grant eligible reward roles; removing XP or rewards does not revoke roles.
+Admin corrections never send public level-up announcements or change channel permissions.

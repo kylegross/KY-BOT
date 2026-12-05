@@ -103,10 +103,18 @@ class LevelingService:
             raise ValueError("Choose a human member of this server.")
         return member
 
-    async def adjust_member(self, guild, member_id, action, value, *, actor, operation):
+    async def adjust_member(
+        self, guild, member_id, action, value, *, actor, operation, expected=None
+    ):
         member = await self.resolve_member(guild, member_id)
         result = await self.store.adjust(
-            guild.id, member.id, action, value, actor=actor, operation=operation
+            guild.id,
+            member.id,
+            action,
+            value,
+            actor=actor,
+            operation=operation,
+            **({"expected": expected} if expected is not None else {}),
         )
         if not result["replayed"] and result["level"] > result["before"]:
             await self.after_award(member, result, announce=False)

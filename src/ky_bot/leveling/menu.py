@@ -337,7 +337,7 @@ class Menu(discord.ui.LayoutView):
             )
             row(
                 "LEVEL-UP MESSAGES",
-                "Wide silver card · No role announcements.",
+                "Customizable level-up card · No role announcements.",
                 "Manage",
                 go("announcements"),
             )
@@ -632,7 +632,7 @@ class Menu(discord.ui.LayoutView):
 
             row(
                 "LEVEL-UP CARD",
-                "Compact card · Lotus heading · Iridescent silver name.",
+                "Preview the saved card design, heading and member name.",
                 "Preview",
                 preview,
             )

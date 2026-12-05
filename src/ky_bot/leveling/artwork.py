@@ -22,21 +22,33 @@ def announcement(config, member, level):
 
 def level_card(name, level, date, avatar=None, settings=None):
     config = defaults() | (settings or {})
+    from ky_bot.design.collection import floral_background
+    from ky_bot.design.embed_styling import resolve
+    from ky_bot.design.metallic import using_palette
+    from ky_bot.leveling.styling import validate
+
+    styling = validate(config.get("card_styling"))
+    accent = resolve(styling, "accent")[2] if styling else "#D6E2F3"
     height = config["card_height"]
     size = (1440, height)
     background = (
         files("ky_bot.design").joinpath("assets", "welcome", "ky_silver_flowers.png").read_bytes()
     )
+    if styling:
+        finish, palette, _ = resolve(styling, "header")
+        if finish != "silver_neon" or palette:
+            with using_palette(palette):
+                background = png(floral_background(finish, size))
     image = ImageOps.fit(read_upload(background), size, Image.Resampling.LANCZOS)
     image.alpha_composite(Image.new("RGBA", size, (0, 0, 0, 65)))
     draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle((9, 9, 1430, height - 10), radius=18, outline="#D6E2F3", width=3)
+    draw.rounded_rectangle((9, 9, 1430, height - 10), radius=18, outline=accent, width=3)
     brand = asset("silver_neon_brand.png").crop((100, 68, 371, 149))
     image.alpha_composite(brand.resize((158, 47), Image.Resampling.LANCZOS), (28, 25))
-    draw.text((1403, 30), date, font=font("body", 22), fill="#D6E2F3", anchor="rt")
+    draw.text((1403, 30), date, font=font("body", 22), fill=accent, anchor="rt")
     portrait_layer = Image.new("RGBA", (1440, 480))
     draw = ImageDraw.Draw(portrait_layer)
-    draw.ellipse((187, 121, 425, 359), outline="#D6E2F3", width=4)
+    draw.ellipse((187, 121, 425, 359), outline=accent, width=4)
     if avatar:
         try:
             portrait = ImageOps.fit(read_upload(avatar), (222, 222), Image.Resampling.LANCZOS)
@@ -64,20 +76,31 @@ def level_card(name, level, date, avatar=None, settings=None):
         min_size=24,
         max_width=830,
     )
-    layer = Image.new("RGBA", title.size, "#D6E2F3")
-    layer.putalpha(title)
+    if styling:
+        from ky_bot.design.image_text import metallic_ink
+
+        finish, palette, color = resolve(styling, "title")
+        with using_palette(palette):
+            layer = metallic_ink(title, finish, color if palette else None)
+    else:
+        layer = Image.new("RGBA", title.size, "#D6E2F3")
+        layer.putalpha(title)
     center = 830
     image.alpha_composite(layer, (center - title.width // 2, cy - 75))
     text = readable(name) or "Member"
-    name_layer = fit_text(
-        text,
-        config["name_size"],
-        str(font("display", config["name_size"]).path),
-        "#D6E2F3",
-        820,
-        metallic="silver_neon",
-        height=max(1, height - cy - 28),
+    finish, palette, color = (
+        resolve(styling, "body") if styling else ("silver_neon", None, "#D6E2F3")
     )
+    with using_palette(palette):
+        name_layer = fit_text(
+            text,
+            config["name_size"],
+            str(font("display", config["name_size"]).path),
+            color,
+            820,
+            metallic=finish,
+            height=max(1, height - cy - 28),
+        )
     image.alpha_composite(name_layer, (center - name_layer.width // 2, cy + 8))
     return png(image)
 

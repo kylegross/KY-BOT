@@ -53,6 +53,7 @@ def defaults():
         card_height=340,
         title_size=66,
         name_size=92,
+        card_styling=None,
     )
 
 
@@ -60,6 +61,9 @@ def validate(settings):
     result = defaults() | settings
     if set(result) != set(defaults()):
         raise ValueError("Unknown leveling setting.")
+    from .styling import validate as validate_styling
+
+    result["card_styling"] = validate_styling(result["card_styling"])
     for key, limit in (("card_title", 40), ("announcement_text", 500)):
         value = result[key]
         if (
@@ -275,7 +279,7 @@ class LevelStore:
             )
             return row[0] if row else 0
 
-    async def adjust(self, guild, member, action, value, *, actor, operation):
+    async def adjust(self, guild, member, action, value, *, actor, operation, expected=None):
         """Apply an admin correction once, without resetting earning cooldowns or replay guards."""
         if action not in ("add", "remove", "level"):
             raise ValueError("Choose Add XP, Remove XP, or Set level.")
@@ -283,7 +287,7 @@ class LevelStore:
         if type(value) is not int or not minimum <= value <= maximum:
             raise ValueError(f"Use a whole number from {minimum:,} to {maximum:,}.")
         async with self.transaction(guild):
-            _, config = await self._config(guild)
+            revision, config = await self._config(guild)
             prior = await self.execute(
                 "SELECT member,actor,action,value,before_xp,after_xp "
                 "FROM leveling_adjustments WHERE guild=? AND operation=?",
@@ -294,6 +298,13 @@ class LevelStore:
                     raise ValueError("This interaction already applied a different adjustment.")
                 before, after = prior[4:]
             else:
+                current = await self.execute(
+                    "SELECT xp FROM leveling_members WHERE guild=? AND member=?", (guild, member)
+                )
+                if expected is not None and (current[0] if current else 0, revision) != expected:
+                    raise ValueError(
+                        "This member’s XP or settings changed. Review the adjustment again."
+                    )
                 await self.execute(
                     "INSERT INTO leveling_members(guild,member) VALUES (?,?) "
                     "ON CONFLICT(guild,member) DO NOTHING",
