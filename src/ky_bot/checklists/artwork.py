@@ -107,9 +107,21 @@ def board_artwork(board, categories, tasks=None):
     result["checklist_footer.png"] = png(footer)
     if board.get("_menu_profile"):
         from ky_bot.design.menu_design import render_menu
+        from ky_bot.design.menu_introductions import introduction_band
+        from ky_bot.design.typography import font_file
 
         result["checklist_header.png"], result["checklist_footer.png"] = render_menu(
             board["_menu_profile"], board["name"]
+        )
+        result["checklist_introduction.png"] = png(
+            introduction_band(
+                "checklist_setup",
+                1600,
+                str(font_file("body")),
+                font_size=44,
+                text="Type a message in this channel to add a task. "
+                "Use Manage to edit or complete it.",
+            )
         )
     visible_names = None
     if tasks is not None:
@@ -118,13 +130,22 @@ def board_artwork(board, categories, tasks=None):
         entries, _, _ = page_entries(board, tasks, categories)
         visible_names = {name or "Uncategorized" for name, _, _ in entries}
     if visible_names is None or "Uncategorized" in visible_names:
-        result["category_none.png"] = title_image(
-            "UNCATEGORIZED", style, text_color, board.get("_menu_profile", {}).get("line_color")
-        )
+        from ky_bot.design.metallic import using_palette
+
+        with using_palette(board.get("_menu_profile", {}).get("text_palette")):
+            result["category_none.png"] = title_image(
+                "UNCATEGORIZED", style, text_color, board.get("_menu_profile", {}).get("line_color")
+            )
     for category in categories:
         if visible_names is not None and category["name"] not in visible_names:
             continue
-        result[f"category_{category['id']}.png"] = title_image(
-            category["name"], style, text_color, board.get("_menu_profile", {}).get("line_color")
-        )
+        from ky_bot.design.metallic import using_palette
+
+        with using_palette(board.get("_menu_profile", {}).get("text_palette")):
+            result[f"category_{category['id']}.png"] = title_image(
+                category["name"],
+                style,
+                text_color,
+                board.get("_menu_profile", {}).get("line_color"),
+            )
     return result

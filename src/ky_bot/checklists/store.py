@@ -1,6 +1,7 @@
 """Durable checklist tasks, channel setup and completion-log outbox."""
 
 import json
+import secrets
 import sqlite3
 import time
 from pathlib import Path
@@ -57,6 +58,11 @@ class ChecklistStore:
                     "ALTER TABLE tasks ADD COLUMN source_deleted INTEGER NOT NULL DEFAULT 0"
                 )
         with self.db:
+            self.db.execute(
+                "CREATE TABLE IF NOT EXISTS checklist_dashboard_drafts ("
+                "guild INTEGER NOT NULL, channel INTEGER NOT NULL, revision TEXT NOT NULL, "
+                "source_revision INTEGER, data TEXT NOT NULL, PRIMARY KEY(guild,channel))"
+            )
             self.db.execute(
                 "CREATE TABLE IF NOT EXISTS categories (id INTEGER PRIMARY KEY AUTOINCR"
                 "EMENT, channel INTEGER NOT NULL, name TEXT NOT NULL, name_key TEXT NOT"
@@ -259,6 +265,134 @@ class ChecklistStore:
     def board(self, channel):
         row = self.db.execute("SELECT * FROM boards WHERE channel=?", (channel,)).fetchone()
         return dict(row) if row else None
+
+    def dashboard_draft(self, guild, channel):
+        row = self.db.execute(
+            "SELECT * FROM checklist_dashboard_drafts WHERE guild=? AND channel=?",
+            (guild, channel),
+        ).fetchone()
+        return dict(row) | {"data": json.loads(row["data"])} if row else None
+
+    def save_dashboard_draft(self, guild, channel, data, expected, source_revision):
+        with self.db:
+            current = self.dashboard_draft(guild, channel)
+            if (current["revision"] if current else "") != expected:
+                raise ValueError("This draft changed. Reload before saving.")
+            revision = secrets.token_hex(16)
+            self.db.execute(
+                "INSERT INTO checklist_dashboard_drafts VALUES(?,?,?,?,?) "
+                "ON CONFLICT(guild,channel) DO UPDATE SET revision=excluded.revision, "
+                "source_revision=excluded.source_revision,data=excluded.data",
+                (guild, channel, revision, source_revision, json.dumps(data)),
+            )
+        return revision
+
+    def clear_dashboard_draft(self, guild, channel):
+        with self.db:
+            self.db.execute(
+                "DELETE FROM checklist_dashboard_drafts WHERE guild=? AND channel=?",
+                (guild, channel),
+            )
+
+    def save_dashboard_task(
+        self,
+        channel,
+        actor,
+        *,
+        tid=None,
+        revision=None,
+        title,
+        category,
+        priority,
+        due_at,
+        reminder_at=None,
+        reminder_before=None,
+        move=None,
+    ):
+        """Save one complete editor draft atomically; category creation is independent."""
+        title = title.strip()
+        if not 1 <= len(title) <= 4000:
+            raise ValueError("Use 1–4,000 characters for a task.")
+        if priority not in {"high", "medium", "low"}:
+            raise ValueError("Choose High, Medium, or Low.")
+        if category is not None:
+            self.category(category, channel)
+        old = self.task(tid) if tid is not None else None
+        if old and (old["channel"] != channel or old["revision"] != revision):
+            raise ValueError("This task changed. Reload before saving.")
+        if move not in {None, "", "up", "down", "top", "bottom"}:
+            raise ValueError("Choose a valid task position.")
+        with self.db:
+            if old:
+                self.db.execute(
+                    "UPDATE tasks SET title=?,category_id=?,priority=?,due_at=?,"
+                    "awaiting_category=0,revision=revision+1 WHERE id=?",
+                    (title, category, priority, due_at, tid),
+                )
+            else:
+                cursor = self.db.execute(
+                    "INSERT INTO tasks(channel,source,author,title,attachments,source_deleted,"
+                    "source_title,position,category_id,priority,due_at) "
+                    "VALUES(?,?,?,?,?,1,?,?,?,?,?)",
+                    (
+                        channel,
+                        -secrets.randbits(62),
+                        actor,
+                        title,
+                        "[]",
+                        title,
+                        self.next_position(channel),
+                        category,
+                        priority,
+                        due_at,
+                    ),
+                )
+                tid = cursor.lastrowid
+            if not old or not old["done"]:
+                self.db.execute(
+                    "DELETE FROM checklist_reminders WHERE task=? AND member=?", (tid, actor)
+                )
+                if due_at is None:
+                    self.db.execute(
+                        "DELETE FROM checklist_reminders WHERE task=? AND before_due IS NOT NULL",
+                        (tid,),
+                    )
+                if reminder_at is not None or reminder_before is not None:
+                    self.db.execute(
+                        "INSERT INTO checklist_reminders VALUES(?,?,?,?)",
+                        (tid, actor, reminder_at, reminder_before),
+                    )
+            self.db.execute(
+                "UPDATE tasks SET discussion_dirty=1,discussion_revision=discussion_revision+1 "
+                "WHERE id=?",
+                (tid,),
+            )
+            if move:
+                items = [
+                    t
+                    for t in self.tasks(channel)
+                    if t["category_id"] == category
+                    and t["priority"] == priority
+                    and bool(t["done"]) == bool(old and old["done"])
+                ]
+                ids = [t["id"] for t in items]
+                index = ids.index(tid)
+                target = {
+                    "up": max(0, index - 1),
+                    "down": min(len(ids) - 1, index + 1),
+                    "top": 0,
+                    "bottom": len(ids) - 1,
+                }[move]
+                ids.insert(target, ids.pop(index))
+                for position, ident in enumerate(ids):
+                    self.db.execute(
+                        "UPDATE tasks SET position=?,revision=revision+1 WHERE id=?",
+                        (position, ident),
+                    )
+            self.db.execute(
+                "UPDATE boards SET dirty=1,revision=revision+1 WHERE channel=?", (channel,)
+            )
+        return tid
 
     def create(self, channel, guild, log_channel, name=None):
         with self.db:

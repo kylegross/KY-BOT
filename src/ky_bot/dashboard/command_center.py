@@ -29,6 +29,7 @@ SECTIONS = {
     "logs": "Logs",
     "custom-embeds": "Custom Embeds",
     "tickets": "Ticketing Panels",
+    "checklists": "Checklist Setup",
     "community-confessions": "Confessions",
     "community-advice": "Ask for Advice",
     "community-askdm": "Ask to DM/FR",
@@ -209,6 +210,10 @@ class DashboardCommandCenter:
 
         self.community = DashboardCommunity(self)
         self.community.register(router)
+        from .checklists import DashboardChecklists
+
+        self.checklists = DashboardChecklists(self)
+        self.checklists.register(router)
         self.roles = DashboardRoles(self)
         self.roles.register(router)
         self.welcome = DashboardWelcome(self)
@@ -381,6 +386,8 @@ class DashboardCommandCenter:
                 entries.insert(1, ("roles", "Role Management"))
             if title == "Tickets":
                 entries.insert(0, ("tickets", "Ticketing Panels"))
+            if title == "Checklists":
+                entries.insert(0, ("checklists", "Checklist Setup"))
             groups.append(group(title, entries))
         navigation = (
             '<div class="nav-group"><p class="nav-heading">'
@@ -438,6 +445,8 @@ class DashboardCommandCenter:
             if section == CONTEST_SECTION
             else "custom_embeds"
             if section == "custom-embeds"
+            else "checklist_setup"
+            if section == "checklists"
             else "settings:welcome"
             if section == "welcome"
             else section
@@ -471,6 +480,7 @@ class DashboardCommandCenter:
 {f'<script src="{ROOT}welcome-setup.js" defer></script>' if section == "welcome-setup" else ""}
 {f'<script src="{ROOT}custom-embeds.js" defer></script>' if section == "custom-embeds" else ""}
 {f'<script src="{ROOT}tickets.js" defer></script>' if section == "tickets" else ""}
+{f'<script src="{ROOT}checklists.js" defer></script>' if section == "checklists" else ""}
 {f'<script src="{ROOT}community.js" defer></script>' if section.startswith("community-") else ""}
 <script src="{ROOT}styling.js" defer></script>
 </body></html>""",

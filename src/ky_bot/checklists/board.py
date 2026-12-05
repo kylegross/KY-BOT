@@ -42,7 +42,8 @@ class BoardView(discord.ui.LayoutView):
         categories = service.store.categories(channel)
         entries, page, pages = page_entries(board, tasks, categories)
         dots = dots or {"high": "🔴", "medium": "🟡", "low": "🟢"}
-        panel = discord.ui.Container(accent_colour=int(COLOURS[board["style"]][1:], 16))
+        accent = board.get("_menu_profile", {}).get("accent_color") or COLOURS[board["style"]]
+        panel = discord.ui.Container(accent_colour=int(accent.removeprefix("#"), 16))
 
         def gallery(filename):
             panel.add_item(
@@ -57,13 +58,16 @@ class BoardView(discord.ui.LayoutView):
             return button
 
         gallery("checklist_header.png")
-        panel.add_item(
-            discord.ui.TextDisplay(
-                "-# *Type a message within this channel to add a task to the checklist. "
-                'Select the "Manage" button to the right of each task to edit, reorder, '
-                "open its discussion thread, or mark the task as complete.*"
+        if board.get("_menu_profile"):
+            gallery("checklist_introduction.png")
+        else:
+            panel.add_item(
+                discord.ui.TextDisplay(
+                    "-# *Type a message within this channel to add a task to the checklist. "
+                    'Select the "Manage" button to the right of each task to edit, reorder, '
+                    "open its discussion thread, or mark the task as complete.*"
+                )
             )
-        )
 
         async def switch(interaction):
             await interaction.response.defer()

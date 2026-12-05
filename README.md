@@ -1181,3 +1181,23 @@ that channel, and agreeing assigns the member role and removes the entry role wi
 Publish updates applies the saved entry-card design. Existing posts need refreshing with the
 updated bot before their old wording changes. Publishing checks effective newcomer visibility;
 it does not write channel permissions. Apply access remains a separate, explicit action.
+
+
+## Checklist dashboard
+
+The administrator dashboard’s Checklists category includes Checklist Setup alongside the
+existing completion logs. Setup & Design provides a live native-message preview, separate
+channel and authorized-role selectors, initial categories, optional logs, header/footer
+uploads, and the shared inherited color/palette editor. Save Draft persists an isolated draft;
+Create & Publish or Update & Publish applies it through the existing checklist renderer.
+Each channel has one checklist. Published tasks are preserved during setup updates.
+
+Categories supports adding, renaming and manual ordering. Tasks & Reminders provides open
+and completed views, category filtering and paging, task text/category/priority editing,
+manual ordering, UTC due dates, private reminders for the signed-in administrator, subtasks,
+and the existing private discussion thread. Adding a category in a task editor selects it
+without saving the task; Save Task commits its text, category, priority and schedule together.
+Deletion requires confirmation. Task and checklist history/discussions follow the same
+retention rules as the Command Center. Origin checks, fresh administrator authorization,
+channel access, server ownership and revision checks protect every write. Stale setup drafts
+can be explicitly discarded without modifying published settings.
